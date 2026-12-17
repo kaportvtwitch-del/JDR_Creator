@@ -227,6 +227,13 @@ module.exports = (client) => {
       // ==================================================
       if (id.startsWith("delete_jdr_")) {
 
+        if (!canGestion(member, guildData)) {
+          return safeReply(interaction, {
+            content: "⛔ Tu n’as pas la permission",
+            ephemeral: true
+          });
+        }
+
         const jdrId = id.replace("delete_jdr_", "");
         const jdr = await getJdr(guild.id, jdrId);
 
@@ -250,6 +257,13 @@ module.exports = (client) => {
       }
 
       if (id.startsWith("confirm_delete_")) {
+
+        if (!canGestion(member, guildData)) {
+          return safeReply(interaction, {
+            content: "⛔ Tu n’as pas la permission",
+            ephemeral: true
+          });
+        }
 
         const jdrId = id.replace("confirm_delete_", "");
         const jdr = await getJdr(guild.id, jdrId);

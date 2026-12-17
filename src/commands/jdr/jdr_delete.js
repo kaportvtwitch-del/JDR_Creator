@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr, deleteJdr } = require("../../database/jdrRepository");
+const { isAllowed } = require("../../utils/permissions");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -12,6 +13,13 @@ module.exports = {
     ),
 
   async execute(interaction) {
+    if (!(await isAllowed(interaction))) {
+      return interaction.reply({
+        content: "⛔ Tu n’as pas la permission",
+        ephemeral: true
+      });
+    }
+
     const id = interaction.options.getString("id");
     const guild = interaction.guild;
 

@@ -1,0 +1,114 @@
+const { SlashCommandBuilder } = require("discord.js");
+const { getJdr } = require("../../database/jdrRepository");
+const { createSession, getSession, skipPastReminders } = require("../../database/sessionRepository");
+const {
+  parseDateInput,
+  parseDuration,
+  fmtDateTime,
+  fmtDuration,
+  canManageJdr,
+  findConflicts,
+  formatConflicts,
+  sendAnnouncement
+} = require("../../utils/sessionUtils");
+const { updateCalendar } = require("../../utils/calendar");
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName("jdr_session_add")
+    .setDescription("Ajouter une session à un JDR")
+    .addStringOption(o =>
+      o.setName("jdr").setDescription("JDR concerné").setRequired(true).setAutocomplete(true)
+    )
+    .addStringOption(o =>
+      o.setName("titre").setDescription("Titre de la session").setRequired(true).setMaxLength(100)
+    )
+    .addStringOption(o =>
+      o.setName("date")
+        .setDescription("Début : JJ/MM/AAAA HH:mm (heure de Paris), ex 20/12/2026 20:30")
+        .setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("duree").setDescription("Durée estimée : 3h, 2h30, 90min").setRequired(true)
+    )
+    .addStringOption(o =>
+      o.setName("description").setDescription("Description de la session").setRequired(true).setMaxLength(1500)
+    )
+    .addBooleanOption(o =>
+      o.setName("forcer").setDescription("Valider malgré un conflit de créneau")
+    ),
+
+  async execute(interaction) {
+    if (!interaction.guild) {
+      return interaction.reply({ content: "❌ Commande utilisable sur un serveur uniquement", ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    try {
+      const guild = interaction.guild;
+      const jdr = await getJdr(guild.id, interaction.options.getString("jdr"));
+
+      if (!jdr) return interaction.editReply("❌ JDR introuvable");
+
+      if (!(await canManageJdr(interaction, jdr))) {
+        return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
+      }
+
+      const startTs = parseDateInput(interaction.options.getString("date"));
+      if (startTs === null) {
+        return interaction.editReply("❌ Date invalide. Format attendu : `JJ/MM/AAAA HH:mm` (ex : `20/12/2026 20:30`)");
+      }
+      if (startTs < Date.now()) {
+        return interaction.editReply("❌ Cette date est déjà passée");
+      }
+
+      const durationMin = parseDuration(interaction.options.getString("duree"));
+      if (durationMin === null) {
+        return interaction.editReply("❌ Durée invalide. Exemples : `3h`, `2h30`, `90min` (entre 15 min et 24 h)");
+      }
+
+      const forcer = interaction.options.getBoolean("forcer") === true;
+      const conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, null);
+
+      if (conflicts.length && !forcer) {
+        return interaction.editReply(
+          `⚠️ **Conflit de créneau** — session NON créée :\n${formatConflicts(conflicts)}\n\n` +
+          "Relance la commande avec `forcer: True` pour valider quand même."
+        );
+      }
+
+      const title = interaction.options.getString("titre").trim();
+      const description = interaction.options.getString("description").replace(/\\n/g, "\n").trim();
+
+      const id = await createSession({
+        guildId: guild.id,
+        jdrId: jdr.id,
+        title,
+        description,
+        startTs,
+        durationMin,
+        createdBy: interaction.user.id
+      });
+
+      await skipPastReminders(id, startTs);
+
+      const session = await getSession(guild.id, id);
+      const announced = await sendAnnouncement(guild, jdr, session, "created");
+      await updateCalendar(interaction.client, guild.id);
+
+      let reply =
+        `✅ Session **${title}** ajoutée (#${id}) pour **${jdr.name}**\n` +
+        `📅 ${fmtDateTime(startTs)} · ⏱ ${fmtDuration(durationMin)}`;
+
+      if (!announced) reply += "\n⚠️ Annonce non envoyée (salon « annonces » introuvable ou accès refusé)";
+      if (conflicts.length) reply += `\n⚠️ Créée malgré des conflits :\n${formatConflicts(conflicts)}`;
+
+      return interaction.editReply(reply);
+
+    } catch (err) {
+      console.log(err);
+      return interaction.editReply("❌ Erreur lors de l’ajout de la session");
+    }
+  }
+};

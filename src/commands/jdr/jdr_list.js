@@ -7,6 +7,7 @@ const {
 } = require("discord.js");
 
 const { getAllJdr } = require("../../database/jdrRepository");
+const { isAllowed } = require("../../utils/permissions");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -14,6 +15,13 @@ module.exports = {
     .setDescription("Liste des JDR du serveur"),
 
   async execute(interaction) {
+
+    if (!(await isAllowed(interaction))) {
+      return interaction.reply({
+        content: "⛔ Tu n’as pas la permission",
+        ephemeral: true
+      });
+    }
 
     const jdrs = await getAllJdr(interaction.guild.id);
 

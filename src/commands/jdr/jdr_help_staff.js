@@ -1,0 +1,94 @@
+const {
+  SlashCommandBuilder,
+  EmbedBuilder
+} = require("discord.js");
+const { isAllowed } = require("../../utils/permissions");
+const { canViewWeek } = require("../../utils/sessionUtils");
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName("jdr_help_staff")
+    .setDescription("Aide du staff : admins, gestionnaires et CM"),
+
+  async execute(interaction) {
+    if (!interaction.guild) {
+      return interaction.reply({ content: "❌ Commande utilisable sur un serveur uniquement", ephemeral: true });
+    }
+
+    // Réservé au staff : admins, gestionnaires et rôles CM (pas les MJ / joueurs)
+    if (!(await canViewWeek(interaction))) {
+      return interaction.reply({ content: "⛔ Commande réservée au staff", ephemeral: true });
+    }
+
+    const full = await isAllowed(interaction);
+
+    // ======================
+    // CM : lecture seule
+    // ======================
+    if (!full) {
+      const cmEmbed = new EmbedBuilder()
+        .setTitle("📣 Aide CM")
+        .setColor(0xE67E22)
+        .setDescription("Ton accès est en lecture seule 👇")
+        .addFields({
+          name: "📅 Sessions de la semaine",
+          value:
+            "`/jdr_session_semaine` → Sessions de la semaine en cours, avec leurs descriptifs\n" +
+            "`/jdr_session_semaine semaine:51` → Une autre semaine (option `annee` possible)\n\n" +
+            "✔ Tous les JDR sont visibles, pratique pour préparer les annonces\n" +
+            "❌ Pas d’accès à la gestion des sessions"
+        })
+        .setFooter({ text: "Système JDR Bot • Aide CM" });
+
+      return interaction.reply({ embeds: [cmEmbed], ephemeral: true });
+    }
+
+    // ======================
+    // ADMIN / GESTIONNAIRES
+    // ======================
+    const embed = new EmbedBuilder()
+      .setTitle("🛡️ Aide du staff")
+      .setColor(0xE74C3C)
+      .setDescription("Commandes réservées aux admins, gestionnaires et CM 👇")
+
+      .addFields({
+        name: "👑 Admin (serveur)",
+        value:
+          "`/jdr_gestion_add` → Ajouter un rôle gestionnaire\n" +
+          "`/jdr_gestion_del` → Retirer un rôle gestionnaire\n" +
+          "`/jdr_gestion_list` → Liste des gestionnaires\n\n" +
+          "✔ Seuls les admins gèrent les gestionnaires"
+      })
+
+      .addFields({
+        name: "🛠️ Gestionnaires — JDR",
+        value:
+          "`/jdr_create` → Créer un JDR\n" +
+          "`/jdr_delete` → Supprimer un JDR\n" +
+          "`/jdr_list` → Voir tous les JDR\n\n" +
+          "✔ Gèrent les sessions, le profil, les rappels et le salon d’annonces de TOUS les JDR " +
+          "(mêmes commandes que les MJ : `/jdr_session_*`, `/jdr_profil`, `/jdr_rappel`, `/jdr_annonce_salon`)"
+      })
+
+      .addFields({
+        name: "📅 Gestionnaires — Calendrier et listes",
+        value:
+          "`/jdr_calendrier_set` → Salon du calendrier (mois en cours + suivant)\n" +
+          "`/jdr_liste_send` → Publier la liste des JDR par style (mise à jour automatique)\n" +
+          "`/jdr_session_semaine` → Sessions d’une semaine avec descriptifs (pour les annonces)"
+      })
+
+      .addFields({
+        name: "📣 CM (community managers)",
+        value:
+          "`/jdr_cm_add` → Ajouter un rôle CM\n" +
+          "`/jdr_cm_del` → Retirer un rôle CM\n" +
+          "`/jdr_cm_list` → Liste des rôles CM\n\n" +
+          "✔ Les CM n’ont accès qu’à `/jdr_session_semaine` (lecture seule)"
+      })
+
+      .setFooter({ text: "Système JDR Bot • Aide staff" });
+
+    return interaction.reply({ embeds: [embed], ephemeral: true });
+  }
+};

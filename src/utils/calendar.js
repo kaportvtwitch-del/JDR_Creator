@@ -1,0 +1,219 @@
+const { EmbedBuilder } = require("discord.js");
+const { getAllJdr } = require("../database/jdrRepository");
+const {
+  getUpcomingSessions,
+  getCalendar,
+  listCalendars,
+  setCalendar
+} = require("../database/sessionRepository");
+const {
+  MONTHS,
+  parisParts,
+  fmtDateShort,
+  fmtTime,
+  fmtDuration
+} = require("./sessionUtils");
+
+// ==================================================
+// GRILLE DU MOIS (bloc de code) — • = jour avec session
+// ==================================================
+function buildGrid(y, m, markedDays) {
+  const first = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7; // lundi = 0
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+  let out = "Lu  Ma  Me  Je  Ve  Sa  Di\n";
+  let row = "    ".repeat(first);
+  let col = first;
+
+  for (let d = 1; d <= daysInMonth; d++) {
+    row += String(d).padStart(2, " ") + (markedDays.has(d) ? "•" : " ") + " ";
+    col++;
+    if (col === 7) {
+      out += row.trimEnd() + "\n";
+      row = "";
+      col = 0;
+    }
+  }
+  if (row.trim()) out += row.trimEnd() + "\n";
+
+  return out.trimEnd();
+}
+
+// ==================================================
+// DESCRIPTION D'UN MOIS (grille + liste)
+// ==================================================
+function buildMonthDescription(y, m, sessions, jdrMap) {
+  const mine = sessions.filter(s => {
+    const p = parisParts(s.startTs);
+    return p.y === y && p.m === m;
+  });
+
+  const marked = new Set(mine.map(s => parisParts(s.startTs).d));
+  let text = "```\n" + buildGrid(y, m, marked) + "\n```\n";
+
+  if (!mine.length) {
+    return text + "*Aucune session prévue*";
+  }
+
+  const lines = mine.map(s => {
+    const jdrName = jdrMap.get(s.jdrId)?.name || "?";
+    return (
+      `**${fmtDateShort(s.startTs)}** · ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)}\n` +
+      `↳ ${s.title} — *${jdrName}* \`#${s.id}\``
+    );
+  });
+
+  let shown = 0;
+  for (const line of lines) {
+    // Discord limite l'ensemble des embeds d'un message à 6000 caractères :
+    // on plafonne chaque mois à ~2800 pour que les 2 embeds passent toujours.
+    if (text.length + line.length + 30 > 2800) break;
+    text += line + "\n";
+    shown++;
+  }
+  if (shown < lines.length) text += `… et ${lines.length - shown} autre(s)`;
+
+  return text.trimEnd();
+}
+
+// ==================================================
+// EMBEDS : mois en cours + mois suivant
+// ==================================================
+async function buildCalendarEmbeds(guildId) {
+  const now = Date.now();
+  const cur = parisParts(now);
+  const next = cur.m === 12 ? { y: cur.y + 1, m: 1 } : { y: cur.y, m: cur.m + 1 };
+
+  const jdrs = await getAllJdr(guildId);
+  const jdrMap = new Map(jdrs.map(j => [j.id, j]));
+
+  // sessions à venir/en cours, dont le JDR existe encore
+  const sessions = (await getUpcomingSessions(guildId, now)).filter(s => jdrMap.has(s.jdrId));
+
+  return [
+    new EmbedBuilder()
+      .setTitle(`📅 ${MONTHS[cur.m - 1]} ${cur.y}`)
+      .setColor(0x5865f2)
+      .setDescription(buildMonthDescription(cur.y, cur.m, sessions, jdrMap)),
+    new EmbedBuilder()
+      .setTitle(`📅 ${MONTHS[next.m - 1]} ${next.y}`)
+      .setColor(0x5865f2)
+      .setDescription(buildMonthDescription(next.y, next.m, sessions, jdrMap))
+      .setFooter({ text: "Heure de Paris • mis à jour" })
+      .setTimestamp()
+  ];
+}
+
+// ==================================================
+// MISE À JOUR DU MESSAGE CALENDRIER (ne casse jamais l'appelant)
+// ==================================================
+async function updateCalendar(client, guildId) {
+  try {
+    const cfg = await getCalendar(guildId);
+    if (!cfg) return false;
+
+    const guild = client.guilds.cache.get(guildId);
+    if (!guild) return false;
+
+    const channel = await guild.channels.fetch(cfg.channelId).catch(() => null);
+    if (!channel || !channel.isTextBased()) return false;
+
+    const embeds = await buildCalendarEmbeds(guildId);
+
+    let msg = null;
+    if (cfg.messageId) {
+      msg = await channel.messages.fetch(cfg.messageId).catch(() => null);
+    }
+
+    if (msg) {
+      await msg.edit({ content: "", embeds });
+    } else {
+      msg = await channel.send({ embeds });
+      await setCalendar(guildId, channel.id, msg.id);
+    }
+
+    return true;
+  } catch (err) {
+    console.log("[CALENDAR] mise à jour impossible :", err.message);
+    return false;
+  }
+}
+
+async function refreshAllCalendars(client) {
+  try {
+    const calendars = await listCalendars();
+    for (const c of calendars) {
+      await updateCalendar(client, c.guildId);
+    }
+  } catch (err) {
+    console.log("[CALENDAR] refresh global impossible :", err.message);
+  }
+}
+
+// ==================================================
+// SEMAINE : un bloc autonome par session (pour teaser / copier-coller)
+// ==================================================
+const FULL_DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+
+function buildWeekChunks(sessions, jdrMap) {
+  const pad = (n) => String(n).padStart(2, "0");
+
+  return [...sessions]
+    .sort((a, b) => a.startTs - b.startTs)
+    .map(s => {
+      const p = parisParts(s.startTs);
+      const endTs = s.startTs + s.durationMin * 60000;
+      const wd = new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
+      const nextDay = parisParts(endTs).d !== p.d ? " (+1j)" : "";
+      const jdrName = jdrMap.get(s.jdrId)?.name || "?";
+
+      return (
+        `**${FULL_DAYS[wd]} ${pad(p.d)}/${pad(p.m)} · ${fmtTime(s.startTs)} → ${fmtTime(endTs)}${nextDay}**\n` +
+        `**${s.title}** — *${jdrName}* \`#${s.id}\`\n` +
+        s.description
+      );
+    });
+}
+
+// Regroupe les blocs en embeds (<= 3500 car.) puis en messages
+// (<= 10 embeds et ~5000 car. au total : limite Discord = 6000 par message)
+function packWeek(chunks) {
+  const embeds = [];
+  let cur = "";
+
+  for (const c of chunks) {
+    if (cur && cur.length + c.length + 2 > 3500) {
+      embeds.push(cur);
+      cur = "";
+    }
+    cur += (cur ? "\n\n" : "") + c;
+  }
+  if (cur) embeds.push(cur);
+
+  const messages = [];
+  let msg = [];
+  let size = 0;
+
+  for (const e of embeds) {
+    if (msg.length && (msg.length >= 10 || size + e.length > 5000)) {
+      messages.push(msg);
+      msg = [];
+      size = 0;
+    }
+    msg.push(e);
+    size += e.length;
+  }
+  if (msg.length) messages.push(msg);
+
+  return messages;
+}
+
+module.exports = {
+  buildWeekChunks,
+  packWeek,
+  buildGrid,
+  buildMonthDescription,
+  buildCalendarEmbeds,
+  updateCalendar,
+  refreshAllCalendars
+};

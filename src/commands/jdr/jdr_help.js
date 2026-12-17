@@ -6,54 +6,72 @@ const {
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("jdr_help")
-    .setDescription("Affiche l'aide complète du système JDR"),
+    .setDescription("Affiche l'aide du système JDR (MJ et joueurs)"),
 
   async execute(interaction) {
 
     const embed = new EmbedBuilder()
       .setTitle("📘 Aide du système JDR")
       .setColor(0x00AEFF)
-      .setDescription("Voici toutes les commandes et leur utilisation par rôle 👇")
+      .setDescription("Voici les commandes et le fonctionnement pour les MJ et les joueurs 👇")
 
       // ======================
-      // ADMIN
+      // MJ : JOUEURS
       // ======================
       .addFields({
-        name: "👑 Admin (serveur)",
-        value:
-          "`/jdr_gestion_add` → Ajouter un rôle gestionnaire\n" +
-          "`/jdr_gestion_del` → Retirer un rôle gestionnaire\n" +
-          "`/jdr_gestion_list` → Liste des gestionnaires\n" +
-          "`/jdr_create` → Créer un JDR\n" +
-          "`/jdr_delete` → Supprimer un JDR\n" +
-          "`/jdr_list` → Liste de tous les JDR\n\n" +
-          "✔ Accès à tous les panels (Admin / Gestion / MJ)"
-      })
-
-      // ======================
-      // GESTIONNAIRE
-      // ======================
-      .addFields({
-        name: "🛠 Gestionnaire",
-        value:
-          "`/jdr_create` → Créer un JDR\n" +
-          "`/jdr_delete` → Supprimer un JDR\n" +
-          "`/jdr_list` → Voir les JDR\n\n" +
-          "✔ Peut gérer tous les JDR du serveur\n" +
-          "❌ Ne peut pas gérer les gestionnaires"
-      })
-
-      // ======================
-      // MJ
-      // ======================
-      .addFields({
-        name: "🎲 MJ (Maître du Jeu)",
+        name: "🎲 MJ — Joueurs",
         value:
           "`/jdr_joueur_add` → Ajouter un joueur à un JDR\n" +
           "`/jdr_joueur_del` → Retirer un joueur d’un JDR\n" +
-          "`/jdr_joueur_list` → Liste des joueurs d’un JDR\n\n" +
-          "✔ Accès uniquement à ses JDR (role MJ_nomduJDR)\n" +
-          "✔ Gestion des joueurs de ses parties"
+          "`/jdr_joueur_list` → Liste des joueurs d’un JDR"
+      })
+
+      // ======================
+      // MJ : SESSIONS
+      // ======================
+      .addFields({
+        name: "🗓️ MJ — Sessions",
+        value:
+          "`/jdr_session_add` → Planifier une session (date, durée, description)\n" +
+          "`/jdr_session_edit` → Modifier une session (avec son numéro `#id`)\n" +
+          "`/jdr_session_del` → Supprimer une session\n" +
+          "`/jdr_session_list` → Voir tes sessions à venir (avec leur `#id`)\n\n" +
+          "✔ Chaque ajout, modification ou annulation est annoncé aux joueurs\n" +
+          "✔ Un conflit de créneau (joueur déjà pris) t’est signalé"
+      })
+
+      // ======================
+      // MJ : PRÉSENTATION & ANNONCES
+      // ======================
+      .addFields({
+        name: "📣 MJ — Présentation et annonces",
+        value:
+          "`/jdr_profil` → Style et description de ton JDR (affichés dans la liste des JDR)\n" +
+          "`/jdr_rappel` → Activer / désactiver les rappels (24h et 1h avant)\n" +
+          "`/jdr_annonce_salon` → Définir le salon d’annonces de ton JDR"
+      })
+
+      // ======================
+      // ASTUCES
+      // ======================
+      .addFields({
+        name: "💡 Astuces",
+        value:
+          "• Date : `JJ/MM/AAAA HH:mm` (heure de Paris), ex : `20/12/2026 20:30`\n" +
+          "• Durée : `3h`, `2h30` ou `90min`\n" +
+          "• `forcer: True` valide une session malgré un conflit de créneau\n" +
+          "• `\\n` dans une description = retour à la ligne"
+      })
+
+      // ======================
+      // JOUEURS
+      // ======================
+      .addFields({
+        name: "🎭 Joueurs",
+        value:
+          "• Une annonce avec mention de ton rôle `Joueur_nomduJDR` est postée dans le salon « annonces » à chaque nouvelle session\n" +
+          "• Des rappels sont envoyés 24h puis 1h avant (si ton MJ les a activés)\n" +
+          "• Le calendrier et la liste des JDR sont consultables dans leurs salons dédiés"
       })
 
       // ======================
@@ -65,9 +83,6 @@ module.exports = {
           "• Un JDR crée 2 rôles automatiquement :\n" +
           "  - `MJ_nomduJDR`\n" +
           "  - `Joueur_nomduJDR`\n\n" +
-          "• Les permissions sont basées sur :\n" +
-          "  - Rôles Discord\n" +
-          "  - Base de données SQL\n\n" +
           "• Un MJ ne peut gérer QUE ses JDR"
       })
 

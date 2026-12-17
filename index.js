@@ -30,6 +30,7 @@ for (const file of commandFiles) {
 // Events
 require("./src/events/ready")(client);
 require("./src/events/interactionCreate")(client);
+require("./src/utils/scheduler")(client);
 
 (async () => {
   await deployCommands();

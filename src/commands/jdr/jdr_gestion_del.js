@@ -1,4 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { isAdmin } = require("../../utils/permissions");
 const { getGuild, updateGuild } = require("../../database/guildRepository");
 
 module.exports = {
@@ -10,6 +11,13 @@ module.exports = {
     ),
 
   async execute(interaction) {
+    if (!isAdmin(interaction)) {
+      return interaction.reply({
+        content: "⛔ Admin uniquement",
+        ephemeral: true
+      });
+    }
+
     const role = interaction.options.getRole("role");
 
     const guildData = await getGuild(interaction.guild.id);
