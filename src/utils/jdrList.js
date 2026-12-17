@@ -8,7 +8,7 @@ const {
   listListMessages
 } = require("../database/profileRepository");
 
-const NO_STYLE = { key: "none", label: "Sans style défini", emoji: "❔", color: 0x4f545c };
+const { NO_STYLE } = require("../config/styleDefaults");
 const EMBED_MAX = 2400;     // caractères par embed (2 embeds tiennent dans un message de ~5000)
 const MESSAGE_MAX = 5000;   // caractères cumulés par message (limite Discord : 6000)
 const lastSignature = new Map();

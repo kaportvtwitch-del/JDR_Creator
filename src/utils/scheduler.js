@@ -1,11 +1,12 @@
 const { refreshAllCalendars } = require("./calendar");
 const { checkReminders } = require("./reminders");
 const { refreshAllJdrLists } = require("./jdrList");
+const { syncCategoryNames } = require("./categoryName");
 
 // Branché dans index.js : require("./src/utils/scheduler")(client);
 module.exports = (client) => {
   client.once("ready", () => {
-    // Calendrier : au démarrage puis toutes les heures (changement de mois, sessions passées)
+    // Calendrier : mise à jour forcée au démarrage puis chaque heure (message supprimé, changement de mois…)
     refreshAllCalendars(client);
     setInterval(() => refreshAllCalendars(client), 60 * 60 * 1000);
 
@@ -17,6 +18,8 @@ module.exports = (client) => {
       try {
         await checkReminders(client);
         await refreshAllJdrLists(client);
+        await refreshAllCalendars(client, { onlyIfChanged: true });
+        await syncCategoryNames(client);
       } catch (err) {
         console.log("[REMINDER] erreur :", err.message);
       } finally {

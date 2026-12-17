@@ -51,6 +51,13 @@ async function deleteJdr(guildId, id) {
     `DELETE FROM jdr WHERE guildId = ? AND id = ?`,
     [guildId, id]
   );
+
+  // Supprime aussi sessions, rappels et réglages du JDR (ne bloque jamais la suppression)
+  try {
+    await require("./jdrExtraRepository").purgeJdrData(id);
+  } catch (err) {
+    console.log("[JDR] nettoyage des sessions impossible :", err.message);
+  }
 }
 
 // ======================

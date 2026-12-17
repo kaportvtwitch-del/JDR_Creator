@@ -1,53 +1,317 @@
+const STYLES = require("../config/styles");
+const { getJdr } = require("../database/jdrRepository");
+const { getProfile } = require("../database/profileRepository");
+const { getSession, getUpcomingSessions, getSettings } = require("../database/sessionRepository");
 const {
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle
-} = require("discord.js");
+  canManageJdr, parseDateInput, parseDuration, fmtDateShort, fmtTime, fmtDuration
+} = require("../utils/sessionUtils");
+const {
+  cid, button, row, embed, stringSelect, userSelect, channelSelect, modal,
+  render, say, runCommand, toInputDate, ButtonStyle
+} = require("./panelCore");
+const { pickerScreen } = require("./jdrPicker");
 
-const { getAllJdr } = require("../database/jdrRepository");
+// ==================================================
+// GARDES : on recharge le JDR / la session et on revérifie les droits
+// (les commandes les revérifient encore une fois)
+// ==================================================
+const withJdr = (fn) => async (interaction, args) => {
+  const jdr = await getJdr(interaction.guild.id, args[0]);
+  if (!jdr) return say(interaction, "❌ JDR introuvable");
 
-module.exports = async (interaction) => {
+  if (!(await canManageJdr(interaction, jdr))) return say(interaction, "⛔ Tu n’es pas MJ de ce JDR");
 
-  const member = interaction.member;
-  const jdrs = await getAllJdr(interaction.guild.id);
-
-  const myJdrs = jdrs.filter(j =>
-    member.roles.cache.has(j.mjRoleId)
-  );
-
-  if (!myJdrs.length) {
-    return interaction.reply({
-      content: "❌ Aucun JDR trouvé",
-      ephemeral: true
-    });
-  }
-
-  const embed = new EmbedBuilder()
-    .setTitle("🎲 Panel MJ")
-    .setColor(0x57f287)
-    .setDescription("Vos JDR disponibles");
-
-  const row = new ActionRowBuilder();
-
-  myJdrs.slice(0, 5).forEach(j => {
-    row.addComponents(
-      new ButtonBuilder()
-        .setCustomId(`mj_select_${j.id}`)
-        .setLabel(j.name)
-        .setStyle(ButtonStyle.Primary)
-    );
-  });
-
-  const back = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("back_panel")
-      .setLabel("⬅ Retour")
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  return interaction.update({
-    embeds: [embed],
-    components: [row, back]
-  });
+  return fn(interaction, jdr, args.slice(1));
 };
+
+const withSession = (fn) => async (interaction, args) => {
+  const session = await getSession(interaction.guild.id, Number(args[0]));
+  if (!session) return say(interaction, "❌ Session introuvable");
+
+  const jdr = await getJdr(interaction.guild.id, session.jdrId);
+  if (!jdr) return say(interaction, "❌ Le JDR de cette session n’existe plus");
+
+  if (!(await canManageJdr(interaction, jdr))) return say(interaction, "⛔ Tu n’es pas MJ de ce JDR");
+
+  return fn(interaction, jdr, session);
+};
+
+const backToMenu = (jdr) => row(button(cid("j_menu", jdr.id), "⬅ Retour"));
+
+const sessionOption = (s) => ({
+  label: `${fmtDateShort(s.startTs)} ${fmtTime(s.startTs)} — ${s.title}`,
+  value: String(s.id),
+  description: `#${s.id} · ${fmtDuration(s.durationMin)}`
+});
+
+async function upcomingOf(interaction, jdrId) {
+  return (await getUpcomingSessions(interaction.guild.id, Date.now()))
+    .filter(s => s.jdrId === jdrId)
+    .slice(0, 25);
+}
+
+// ==================================================
+// MENU D'UN JDR
+// ==================================================
+async function showJdrMenu(interaction, jdr) {
+  const [profile, settings] = await Promise.all([getProfile(jdr.id), getSettings(jdr.id)]);
+  const style = STYLES.find(s => s.key === profile?.style);
+  const remindersOn = !settings || Number(settings.reminderEnabled) !== 0;
+
+  const lines = [
+    `**Style** : ${style ? `${style.emoji} ${style.label}` : "*non défini*"}`,
+    `**Description** : ${profile?.description ? profile.description : "*aucune*"}`,
+    `**Rappels** : ${remindersOn ? "🔔 activés" : "🔕 désactivés"}`,
+    `**Salon d’annonces** : ${settings?.announceChannelId ? `<#${settings.announceChannelId}>` : "*automatique*"}`
+  ];
+
+  const id = jdr.id;
+  return render(interaction, {
+    embeds: [embed(`🎲 ${jdr.name}`, lines.join("\n"), 0x57f287)],
+    components: [
+      row(
+        button(cid("j_padd", id), "➕ Joueur", ButtonStyle.Success),
+        button(cid("j_pdel", id), "➖ Joueur", ButtonStyle.Danger),
+        button(cid("j_plist", id), "👥 Joueurs", ButtonStyle.Primary)
+      ),
+      row(
+        button(cid("j_sadd", id), "➕ Session", ButtonStyle.Success),
+        button(cid("j_sedit", id), "✏️ Modifier"),
+        button(cid("j_sdel", id), "🗑 Supprimer", ButtonStyle.Danger),
+        button(cid("j_slist", id), "📋 Sessions", ButtonStyle.Primary)
+      ),
+      row(
+        button(cid("j_prof", id), "🎨 Profil"),
+        button(cid("j_rapp", id), "🔔 Rappels"),
+        button(cid("j_ann", id), "📢 Annonces")
+      ),
+      row(
+        button(cid("mj"), "⬅ Autre JDR"),
+        button(cid("home"), "🏠 Accueil")
+      )
+    ]
+  });
+}
+
+const actions = {
+  // ---------- Choix du JDR ----------
+  async mj(interaction) {
+    return pickerScreen(interaction, "mj", "", (i, jdr) => showJdrMenu(i, jdr));
+  },
+
+  async mj_pick(interaction) {
+    return withJdr((i, jdr) => showJdrMenu(i, jdr))(interaction, [interaction.values[0]]);
+  },
+
+  async mj_find(interaction) {
+    return interaction.showModal(
+      modal(cid("mj_find_m"), "Rechercher un JDR", [{ id: "q", label: "Nom (ou début du nom)", max: 50 }])
+    );
+  },
+
+  async mj_find_m(interaction) {
+    return pickerScreen(interaction, "mj", interaction.fields.getTextInputValue("q"));
+  },
+
+  j_menu: withJdr((interaction, jdr) => showJdrMenu(interaction, jdr)),
+
+  // ---------- Joueurs ----------
+  j_padd: withJdr((interaction, jdr) => render(interaction, {
+    embeds: [embed("➕ Ajouter un joueur", `JDR **${jdr.name}** : choisis le joueur 👇`, 0x57f287)],
+    components: [userSelect(cid("j_padd_ok", jdr.id), "Joueur à ajouter"), backToMenu(jdr)]
+  })),
+
+  j_padd_ok: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_joueur_add", { jdr: jdr.id, joueur: interaction.users.first() })),
+
+  j_pdel: withJdr((interaction, jdr) => render(interaction, {
+    embeds: [embed("➖ Retirer un joueur", `JDR **${jdr.name}** : choisis le joueur 👇`, 0x57f287)],
+    components: [userSelect(cid("j_pdel_ok", jdr.id), "Joueur à retirer"), backToMenu(jdr)]
+  })),
+
+  j_pdel_ok: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_joueur_del", { jdr: jdr.id, joueur: interaction.users.first() })),
+
+  j_plist: withJdr((interaction, jdr) => runCommand(interaction, "jdr_joueur_list", { jdr: jdr.id })),
+
+  // ---------- Sessions : ajouter ----------
+  j_sadd: withJdr((interaction, jdr) =>
+    interaction.showModal(
+      modal(cid("j_sadd_m", jdr.id), "Nouvelle session", [
+        { id: "titre", label: "Titre de la session", max: 100 },
+        { id: "date", label: "Début (JJ/MM/AAAA HH:mm, Paris)", placeholder: "20/12/2026 20:30", max: 16 },
+        { id: "duree", label: "Durée estimée", placeholder: "3h, 2h30 ou 90min", max: 10 },
+        { id: "description", label: "Description (teaser)", paragraph: true, max: 1500 }
+      ])
+    )),
+
+  j_sadd_m: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_session_add", {
+      jdr: jdr.id,
+      titre: interaction.fields.getTextInputValue("titre"),
+      date: interaction.fields.getTextInputValue("date"),
+      duree: interaction.fields.getTextInputValue("duree"),
+      description: interaction.fields.getTextInputValue("description")
+    }, { forcable: true })),
+
+  // ---------- Sessions : modifier ----------
+  j_sedit: withJdr(async (interaction, jdr) => {
+    const sessions = await upcomingOf(interaction, jdr.id);
+
+    if (!sessions.length) {
+      return render(interaction, {
+        embeds: [embed("✏️ Modifier une session", "❌ Aucune session à venir pour ce JDR.", 0x57f287)],
+        components: [backToMenu(jdr)]
+      });
+    }
+
+    return render(interaction, {
+      embeds: [embed("✏️ Modifier une session", `JDR **${jdr.name}** : choisis la session 👇`, 0x57f287)],
+      components: [stringSelect(cid("j_sedit_sel", jdr.id), "Session à modifier", sessions.map(sessionOption)), backToMenu(jdr)]
+    });
+  }),
+
+  j_sedit_sel: withJdr(async (interaction, jdr) => {
+    const session = await getSession(interaction.guild.id, Number(interaction.values[0]));
+    if (!session || session.jdrId !== jdr.id) return say(interaction, "❌ Session introuvable");
+
+    return interaction.showModal(
+      modal(cid("j_sedit_m", session.id), `Modifier la session #${session.id}`, [
+        { id: "titre", label: "Titre de la session", value: session.title, max: 100 },
+        { id: "date", label: "Début (JJ/MM/AAAA HH:mm, Paris)", value: toInputDate(session.startTs), max: 16 },
+        { id: "duree", label: "Durée estimée", value: fmtDuration(session.durationMin), max: 10 },
+        { id: "description", label: "Description (teaser)", paragraph: true, value: session.description, max: 1500 }
+      ])
+    );
+  }),
+
+  j_sedit_m: withSession(async (interaction, jdr, session) => {
+    const f = (n) => interaction.fields.getTextInputValue(n);
+    const changes = { id: session.id };
+    let changed = false;
+
+    if (f("titre").trim() !== session.title) { changes.titre = f("titre").trim(); changed = true; }
+    if (parseDateInput(f("date")) !== session.startTs) { changes.date = f("date"); changed = true; }
+    if (parseDuration(f("duree")) !== session.durationMin) { changes.duree = f("duree"); changed = true; }
+    if (f("description").trim() !== (session.description || "").trim()) { changes.description = f("description"); changed = true; }
+
+    if (!changed) return say(interaction, "ℹ️ Aucune modification");
+
+    return runCommand(interaction, "jdr_session_edit", changes, { forcable: true });
+  }),
+
+  // ---------- Sessions : supprimer ----------
+  j_sdel: withJdr(async (interaction, jdr) => {
+    const sessions = await upcomingOf(interaction, jdr.id);
+
+    if (!sessions.length) {
+      return render(interaction, {
+        embeds: [embed("🗑️ Supprimer une session", "❌ Aucune session à venir pour ce JDR.", 0x57f287)],
+        components: [backToMenu(jdr)]
+      });
+    }
+
+    return render(interaction, {
+      embeds: [embed("🗑️ Supprimer une session", `JDR **${jdr.name}** : choisis la session 👇`, 0x57f287)],
+      components: [stringSelect(cid("j_sdel_sel", jdr.id), "Session à supprimer", sessions.map(sessionOption)), backToMenu(jdr)]
+    });
+  }),
+
+  j_sdel_sel: withJdr(async (interaction, jdr) => {
+    const session = await getSession(interaction.guild.id, Number(interaction.values[0]));
+    if (!session || session.jdrId !== jdr.id) return say(interaction, "❌ Session introuvable");
+
+    return render(interaction, {
+      embeds: [embed(
+        "🗑️ Confirmer la suppression",
+        `**${session.title}** (#${session.id})\n${fmtDateShort(session.startTs)} ${fmtTime(session.startTs)}\n\nLes joueurs seront prévenus de l’annulation.`,
+        0xed4245
+      )],
+      components: [
+        row(
+          button(cid("j_sdel_ok", session.id), "✔ Supprimer", ButtonStyle.Danger),
+          button(cid("j_menu", jdr.id), "❌ Annuler")
+        )
+      ]
+    });
+  }),
+
+  j_sdel_ok: withSession((interaction, jdr, session) =>
+    runCommand(interaction, "jdr_session_del", { id: session.id })),
+
+  j_slist: withJdr((interaction, jdr) => runCommand(interaction, "jdr_session_list", { jdr: jdr.id })),
+
+  // ---------- Profil (style + description) ----------
+  j_prof: withJdr(async (interaction, jdr) => {
+    const profile = await getProfile(jdr.id);
+
+    return render(interaction, {
+      embeds: [embed(
+        "🎨 Profil du JDR",
+        `**${jdr.name}**\nChoisis le style, ou modifie la description 👇\n\n**Description actuelle** : ${profile?.description || "*aucune*"}`,
+        0x57f287
+      )],
+      components: [
+        stringSelect(cid("j_prof_style", jdr.id), "Style du JDR",
+          STYLES.map(s => ({ label: `${s.emoji} ${s.label}`, value: s.key, default: s.key === profile?.style }))),
+        row(
+          button(cid("j_prof_desc", jdr.id), "📝 Description", ButtonStyle.Primary),
+          button(cid("j_menu", jdr.id), "⬅ Retour")
+        )
+      ]
+    });
+  }),
+
+  j_prof_style: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_profil", { jdr: jdr.id, style: interaction.values[0] })),
+
+  j_prof_desc: withJdr(async (interaction, jdr) => {
+    const profile = await getProfile(jdr.id);
+
+    return interaction.showModal(
+      modal(cid("j_prof_m", jdr.id), "Description du JDR", [
+        { id: "description", label: "Description (vide = effacer)", paragraph: true, required: false, value: profile?.description || "", max: 400 }
+      ])
+    );
+  }),
+
+  j_prof_m: withJdr((interaction, jdr) => {
+    const desc = interaction.fields.getTextInputValue("description").trim();
+    return runCommand(interaction, "jdr_profil", { jdr: jdr.id, description: desc || "-" });
+  }),
+
+  // ---------- Rappels ----------
+  j_rapp: withJdr(async (interaction, jdr) => {
+    const settings = await getSettings(jdr.id);
+    const on = !settings || Number(settings.reminderEnabled) !== 0;
+
+    return render(interaction, {
+      embeds: [embed(
+        "🔔 Rappels de session",
+        `**${jdr.name}** : rappels actuellement **${on ? "activés 🔔" : "désactivés 🔕"}**\n\nUn message avec mention des joueurs est envoyé 24h puis 1h avant chaque session.`,
+        0x57f287
+      )],
+      components: [
+        row(
+          button(cid("j_rapp_on", jdr.id), "🔔 Activer", ButtonStyle.Success),
+          button(cid("j_rapp_off", jdr.id), "🔕 Désactiver", ButtonStyle.Danger),
+          button(cid("j_menu", jdr.id), "⬅ Retour")
+        )
+      ]
+    });
+  }),
+
+  j_rapp_on: withJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "on" })),
+  j_rapp_off: withJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "off" })),
+
+  // ---------- Salon d'annonces ----------
+  j_ann: withJdr((interaction, jdr) => render(interaction, {
+    embeds: [embed("📢 Salon d’annonces", `**${jdr.name}** : choisis le salon des annonces et rappels 👇`, 0x57f287)],
+    components: [channelSelect(cid("j_ann_ok", jdr.id), "Salon d’annonces"), backToMenu(jdr)]
+  })),
+
+  j_ann_ok: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.channels.first() }))
+};
+
+module.exports = { actions };

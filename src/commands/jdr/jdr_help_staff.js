@@ -49,7 +49,7 @@ module.exports = {
     const embed = new EmbedBuilder()
       .setTitle("🛡️ Aide du staff")
       .setColor(0xE74C3C)
-      .setDescription("Commandes réservées aux admins, gestionnaires et CM 👇")
+      .setDescription("Commandes réservées aux admins, gestionnaires et CM 👇\n\n🎛️ Tout est aussi disponible en boutons avec `/jdr_panel` (`publier:True` pour poser un bouton d’ouverture dans un salon)")
 
       .addFields({
         name: "👑 Admin (serveur)",
@@ -65,7 +65,9 @@ module.exports = {
         value:
           "`/jdr_create` → Créer un JDR\n" +
           "`/jdr_delete` → Supprimer un JDR\n" +
-          "`/jdr_list` → Voir tous les JDR\n\n" +
+          "`/jdr_list` → Voir tous les JDR\n" +
+          "`/jdr_proprietaire` → Changer le MJ propriétaire d’un JDR\n" +
+          "`/jdr_historique` → Historique des sessions d’un JDR sur une année\n\n" +
           "✔ Gèrent les sessions, le profil, les rappels et le salon d’annonces de TOUS les JDR " +
           "(mêmes commandes que les MJ : `/jdr_session_*`, `/jdr_profil`, `/jdr_rappel`, `/jdr_annonce_salon`)"
       })

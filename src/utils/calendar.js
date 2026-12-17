@@ -104,10 +104,32 @@ async function buildCalendarEmbeds(guildId) {
   ];
 }
 
+// Envoie des messages d'embeds (description par embed) : le premier en réponse, les suivants en messages éphémères
+async function replyPacked(interaction, messages, { title, footer, color = 0x00aeff }) {
+  const last = messages.length - 1;
+
+  const make = (descs, mi) =>
+    descs.map((d, i) => {
+      const e = new EmbedBuilder().setColor(color).setDescription(d);
+      if (mi === 0 && i === 0) e.setTitle(title);
+      if (mi === last && i === descs.length - 1 && footer) e.setFooter({ text: footer });
+      return e;
+    });
+
+  await interaction.editReply({ embeds: make(messages[0], 0) });
+
+  for (let i = 1; i < messages.length; i++) {
+    await interaction.followUp({ embeds: make(messages[i], i), ephemeral: true });
+  }
+}
+
+
 // ==================================================
 // MISE À JOUR DU MESSAGE CALENDRIER (ne casse jamais l'appelant)
 // ==================================================
-async function updateCalendar(client, guildId) {
+const lastSignature = new Map();
+
+async function updateCalendar(client, guildId, { onlyIfChanged = false } = {}) {
   try {
     const cfg = await getCalendar(guildId);
     if (!cfg) return false;
@@ -119,6 +141,9 @@ async function updateCalendar(client, guildId) {
     if (!channel || !channel.isTextBased()) return false;
 
     const embeds = await buildCalendarEmbeds(guildId);
+
+    const signature = JSON.stringify(embeds.map(e => { const j = e.toJSON(); delete j.timestamp; return j; }));
+    if (onlyIfChanged && lastSignature.get(guildId) === signature) return true;
 
     let msg = null;
     if (cfg.messageId) {
@@ -132,6 +157,7 @@ async function updateCalendar(client, guildId) {
       await setCalendar(guildId, channel.id, msg.id);
     }
 
+    lastSignature.set(guildId, signature);
     return true;
   } catch (err) {
     console.log("[CALENDAR] mise à jour impossible :", err.message);
@@ -139,11 +165,11 @@ async function updateCalendar(client, guildId) {
   }
 }
 
-async function refreshAllCalendars(client) {
+async function refreshAllCalendars(client, opts) {
   try {
     const calendars = await listCalendars();
     for (const c of calendars) {
-      await updateCalendar(client, c.guildId);
+      await updateCalendar(client, c.guildId, opts);
     }
   } catch (err) {
     console.log("[CALENDAR] refresh global impossible :", err.message);
@@ -177,16 +203,16 @@ function buildWeekChunks(sessions, jdrMap) {
 
 // Regroupe les blocs en embeds (<= 3500 car.) puis en messages
 // (<= 10 embeds et ~5000 car. au total : limite Discord = 6000 par message)
-function packWeek(chunks) {
+function packWeek(chunks, sep = "\n\n") {
   const embeds = [];
   let cur = "";
 
   for (const c of chunks) {
-    if (cur && cur.length + c.length + 2 > 3500) {
+    if (cur && cur.length + c.length + sep.length > 3500) {
       embeds.push(cur);
       cur = "";
     }
-    cur += (cur ? "\n\n" : "") + c;
+    cur += (cur ? sep : "") + c;
   }
   if (cur) embeds.push(cur);
 
@@ -209,6 +235,7 @@ function packWeek(chunks) {
 }
 
 module.exports = {
+  replyPacked,
   buildWeekChunks,
   packWeek,
   buildGrid,

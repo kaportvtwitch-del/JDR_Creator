@@ -13,7 +13,7 @@ module.exports = {
     const embed = new EmbedBuilder()
       .setTitle("📘 Aide du système JDR")
       .setColor(0x00AEFF)
-      .setDescription("Voici les commandes et le fonctionnement pour les MJ et les joueurs 👇")
+      .setDescription("Voici les commandes et le fonctionnement pour les MJ et les joueurs 👇\n\n🎛️ Tout est aussi accessible en boutons avec `/jdr_panel`")
 
       // ======================
       // MJ : JOUEURS

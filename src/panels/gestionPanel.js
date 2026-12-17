@@ -1,56 +1,221 @@
+const { getJdr } = require("../database/jdrRepository");
 const {
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle
-} = require("discord.js");
+  cid, button, row, embed, userSelect, roleSelect, channelSelect, modal,
+  stash, unstash, render, say, runCommand, ButtonStyle
+} = require("./panelCore");
+const { pickerScreen } = require("./jdrPicker");
+const { parisParts } = require("../utils/sessionUtils");
 
-const { getGuild } = require("../database/guildRepository");
+const back = (to = "ges") => row(button(cid(to), "⬅ Retour"));
 
-function canGestion(member, guildData) {
-  return member.permissions.has("Administrator") ||
-    guildData.allowedRoles.some(r => member.roles.cache.has(r));
+const actions = {
+  async ges(interaction) {
+    return render(interaction, {
+      embeds: [embed("🛠️ Panel Gestion", "Gestion des JDR, du calendrier et des listes", 0x3498db)],
+      components: [
+        row(
+          button(cid("ges_create"), "➕ Créer un JDR", ButtonStyle.Success),
+          button(cid("ges_list"), "📜 Liste des JDR", ButtonStyle.Primary),
+          button(cid("ges_delete"), "🗑 Supprimer un JDR", ButtonStyle.Danger)
+        ),
+        row(
+          button(cid("ges_sessions"), "🗓 Toutes les sessions"),
+          button(cid("ges_cal"), "📅 Calendrier"),
+          button(cid("ges_lst"), "📚 Liste par style"),
+          button(cid("ges_cm"), "📣 Rôles CM")
+        ),
+        row(
+          button(cid("ges_owner"), "👤 Propriétaire"),
+          button(cid("ges_hist"), "📜 Historique"),
+          button(cid("home"), "⬅ Retour")
+        )
+      ]
+    });
+  },
+
+  // ---------- Créer un JDR : MJ principal -> nom ----------
+  async ges_create(interaction) {
+    return render(interaction, {
+      embeds: [embed("➕ Créer un JDR", "Étape 1/2 : choisis le **MJ principal** 👇", 0x3498db)],
+      components: [userSelect(cid("ges_create_user"), "MJ principal"), back()]
+    });
+  },
+
+  async ges_create_user(interaction) {
+    const owner = interaction.users.first();
+    const token = stash(interaction.user.id, { owner });
+
+    return interaction.showModal(
+      modal(cid("ges_create_m", token), "Créer un JDR", [
+        { id: "nom", label: "Nom du JDR", placeholder: "ex : chronomorphos", max: 50 }
+      ])
+    );
+  },
+
+  async ges_create_m(interaction, args) {
+    const data = unstash(args[0], interaction.user.id);
+    if (!data) return say(interaction, "⌛ Formulaire expiré, recommence depuis le panel");
+
+    return runCommand(interaction, "jdr_create", {
+      nom: interaction.fields.getTextInputValue("nom"),
+      proprietaire: data.owner
+    });
+  },
+
+  async ges_list(interaction) {
+    return runCommand(interaction, "jdr_list");
+  },
+
+  // ---------- Supprimer un JDR (même confirmation que /jdr_list) ----------
+  async ges_delete(interaction) {
+    return pickerScreen(interaction, "del");
+  },
+
+  async ges_delete_pick(interaction) {
+    const jdr = await getJdr(interaction.guild.id, interaction.values[0]);
+    if (!jdr) return say(interaction, "❌ JDR introuvable");
+
+    return render(interaction, {
+      content: `Supprimer **${jdr.name}** ? Cette action est définitive.`,
+      embeds: [],
+      components: [
+        row(
+          button(`confirm_delete_${jdr.id}`, "✔ Oui", ButtonStyle.Danger),
+          button("cancel_delete", "❌ Non")
+        )
+      ]
+    });
+  },
+
+  async ges_delete_find(interaction) {
+    return interaction.showModal(
+      modal(cid("ges_delete_find_m"), "Rechercher un JDR", [{ id: "q", label: "Nom (ou début du nom)", max: 50 }])
+    );
+  },
+
+  async ges_delete_find_m(interaction) {
+    return pickerScreen(interaction, "del", interaction.fields.getTextInputValue("q"));
+  },
+
+  // ---------- Changer le propriétaire ----------
+  async ges_owner(interaction) {
+    return pickerScreen(interaction, "own");
+  },
+
+  async ges_owner_pick(interaction) {
+    const jdr = await getJdr(interaction.guild.id, interaction.values[0]);
+    if (!jdr) return say(interaction, "❌ JDR introuvable");
+
+    return render(interaction, {
+      embeds: [embed("👤 Changer le propriétaire", `JDR **${jdr.name}** : choisis le nouveau MJ propriétaire 👇\nLe rôle MJ sera transféré.`, 0x3498db)],
+      components: [userSelect(cid("ges_owner_ok", jdr.id), "Nouveau propriétaire"), back()]
+    });
+  },
+
+  async ges_owner_ok(interaction, args) {
+    return runCommand(interaction, "jdr_proprietaire", { jdr: args[0], nouveau: interaction.users.first() });
+  },
+
+  // ---------- Historique d'un JDR ----------
+  async ges_hist(interaction) {
+    return pickerScreen(interaction, "hist");
+  },
+
+  async ges_hist_pick(interaction) {
+    const jdr = await getJdr(interaction.guild.id, interaction.values[0]);
+    if (!jdr) return say(interaction, "❌ JDR introuvable");
+
+    return interaction.showModal(
+      modal(cid("ges_hist_m", jdr.id), "Historique des sessions", [
+        { id: "annee", label: "Année", value: String(parisParts(Date.now()).y), max: 4 }
+      ])
+    );
+  },
+
+  async ges_hist_m(interaction, args) {
+    const annee = parseInt(interaction.fields.getTextInputValue("annee"), 10);
+    if (!(annee >= 2020 && annee <= 2100)) return say(interaction, "❌ Année invalide (2020-2100)");
+
+    return runCommand(interaction, "jdr_historique", { jdr: args[0], annee });
+  },
+
+  async ges_sessions(interaction) {
+    return runCommand(interaction, "jdr_session_list");
+  },
+
+  // ---------- Calendrier / liste ----------
+  async ges_cal(interaction) {
+    return render(interaction, {
+      embeds: [embed("📅 Calendrier des sessions", "Choisis le salon où afficher le calendrier 👇", 0x3498db)],
+      components: [channelSelect(cid("ges_cal_ok"), "Salon du calendrier"), back()]
+    });
+  },
+
+  async ges_cal_ok(interaction) {
+    return runCommand(interaction, "jdr_calendrier_set", { salon: interaction.channels.first() });
+  },
+
+  async ges_lst(interaction) {
+    return render(interaction, {
+      embeds: [embed("📚 Liste des JDR par style", "Choisis le salon où publier la liste 👇", 0x3498db)],
+      components: [channelSelect(cid("ges_lst_ok"), "Salon de la liste"), back()]
+    });
+  },
+
+  async ges_lst_ok(interaction) {
+    return runCommand(interaction, "jdr_liste_send", { salon: interaction.channels.first() });
+  },
+
+  // ---------- Rôles CM ----------
+  async ges_cm(interaction) {
+    return render(interaction, {
+      embeds: [embed("📣 Rôles CM", "Les CM ont un accès en lecture seule à la vue semaine.", 0xe67e22)],
+      components: [
+        row(
+          button(cid("ges_cm_add"), "➕ Ajouter", ButtonStyle.Success),
+          button(cid("ges_cm_del"), "➖ Retirer", ButtonStyle.Danger),
+          button(cid("ges_cm_list"), "📋 Liste", ButtonStyle.Primary)
+        ),
+        back()
+      ]
+    });
+  },
+
+  async ges_cm_add(interaction) {
+    return render(interaction, {
+      embeds: [embed("➕ Ajouter un rôle CM", "Choisis le rôle 👇", 0xe67e22)],
+      components: [roleSelect(cid("ges_cm_add_ok"), "Rôle CM"), back("ges_cm")]
+    });
+  },
+
+  async ges_cm_add_ok(interaction) {
+    return runCommand(interaction, "jdr_cm_add", { role: interaction.roles.first() });
+  },
+
+  async ges_cm_del(interaction) {
+    return render(interaction, {
+      embeds: [embed("➖ Retirer un rôle CM", "Choisis le rôle 👇", 0xe67e22)],
+      components: [roleSelect(cid("ges_cm_del_ok"), "Rôle à retirer"), back("ges_cm")]
+    });
+  },
+
+  async ges_cm_del_ok(interaction) {
+    return runCommand(interaction, "jdr_cm_del", { role: interaction.roles.first() });
+  },
+
+  async ges_cm_list(interaction) {
+    return runCommand(interaction, "jdr_cm_list");
+  }
+};
+
+// Recherche par nom quand il y a plus de 25 JDR (modes « propriétaire » et « historique »)
+for (const [key, mode] of [["owner", "own"], ["hist", "hist"]]) {
+  actions[`ges_${key}_find`] = (interaction) =>
+    interaction.showModal(
+      modal(cid(`ges_${key}_find_m`), "Rechercher un JDR", [{ id: "q", label: "Nom (ou début du nom)", max: 50 }])
+    );
+  actions[`ges_${key}_find_m`] = (interaction) =>
+    pickerScreen(interaction, mode, interaction.fields.getTextInputValue("q"));
 }
 
-module.exports = async (interaction) => {
-
-  const member = interaction.member;
-  const guildData = await getGuild(interaction.guild.id);
-
-  if (!canGestion(member, guildData)) {
-    return interaction.reply({ content: "⛔ Accès refusé", ephemeral: true });
-  }
-
-  const embed = new EmbedBuilder()
-    .setTitle("🛠 Panel Gestionnaire")
-    .setColor(0x3498db);
-
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("jdr_create")
-      .setLabel("➕ Créer JDR")
-      .setStyle(ButtonStyle.Success),
-
-    new ButtonBuilder()
-      .setCustomId("jdr_list")
-      .setLabel("📜 Liste JDR")
-      .setStyle(ButtonStyle.Primary),
-
-    new ButtonBuilder()
-      .setCustomId("jdr_delete")
-      .setLabel("🗑 Supprimer JDR")
-      .setStyle(ButtonStyle.Danger)
-  );
-
-  const back = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("back_panel")
-      .setLabel("⬅ Retour")
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  return interaction.update({
-    embeds: [embed],
-    components: [row, back]
-  });
-};
+module.exports = { actions };

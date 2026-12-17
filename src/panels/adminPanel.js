@@ -1,50 +1,47 @@
-const {
-  EmbedBuilder,
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  PermissionsBitField
-} = require("discord.js");
+const { cid, button, row, embed, roleSelect, render, runCommand, ButtonStyle } = require("./panelCore");
 
-module.exports = async (interaction) => {
+const back = (to = "adm") => row(button(cid(to), "⬅ Retour"));
 
-  const member = interaction.member;
+const actions = {
+  async adm(interaction) {
+    return render(interaction, {
+      embeds: [embed("👑 Panel Admin", "Gestion des rôles gestionnaires", 0xe74c3c)],
+      components: [
+        row(
+          button(cid("adm_add"), "➕ Ajouter", ButtonStyle.Success),
+          button(cid("adm_del"), "➖ Retirer", ButtonStyle.Danger),
+          button(cid("adm_list"), "📋 Liste", ButtonStyle.Primary)
+        ),
+        back("home")
+      ]
+    });
+  },
 
-  if (!member.permissions.has(PermissionsBitField.Flags.Administrator)) {
-    return interaction.reply({ content: "⛔ Accès refusé", ephemeral: true });
+  async adm_add(interaction) {
+    return render(interaction, {
+      embeds: [embed("➕ Ajouter un gestionnaire", "Choisis le rôle à autoriser 👇", 0xe74c3c)],
+      components: [roleSelect(cid("adm_add_ok"), "Rôle gestionnaire"), back()]
+    });
+  },
+
+  async adm_add_ok(interaction) {
+    return runCommand(interaction, "jdr_gestion_add", { role: interaction.roles.first() });
+  },
+
+  async adm_del(interaction) {
+    return render(interaction, {
+      embeds: [embed("➖ Retirer un gestionnaire", "Choisis le rôle à retirer 👇", 0xe74c3c)],
+      components: [roleSelect(cid("adm_del_ok"), "Rôle à retirer"), back()]
+    });
+  },
+
+  async adm_del_ok(interaction) {
+    return runCommand(interaction, "jdr_gestion_del", { role: interaction.roles.first() });
+  },
+
+  async adm_list(interaction) {
+    return runCommand(interaction, "jdr_gestion_list");
   }
-
-  const embed = new EmbedBuilder()
-    .setTitle("👑 Panel Admin")
-    .setColor(0xff0000)
-    .setDescription("Gestion des rôles gestionnaires");
-
-  const row = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("jdr_gestion_add")
-      .setLabel("➕ Ajouter gestionnaire")
-      .setStyle(ButtonStyle.Success),
-
-    new ButtonBuilder()
-      .setCustomId("jdr_gestion_del")
-      .setLabel("➖ Retirer gestionnaire")
-      .setStyle(ButtonStyle.Danger),
-
-    new ButtonBuilder()
-      .setCustomId("jdr_gestion_list")
-      .setLabel("📜 Liste gestionnaires")
-      .setStyle(ButtonStyle.Primary)
-  );
-
-  const back = new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId("back_panel")
-      .setLabel("⬅ Retour")
-      .setStyle(ButtonStyle.Secondary)
-  );
-
-  return interaction.update({
-    embeds: [embed],
-    components: [row, back]
-  });
 };
+
+module.exports = { actions };

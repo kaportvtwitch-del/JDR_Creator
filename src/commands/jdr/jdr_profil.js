@@ -4,6 +4,7 @@ const { getJdr } = require("../../database/jdrRepository");
 const { getProfile, setProfile } = require("../../database/profileRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
 const { updateJdrList, styleMeta } = require("../../utils/jdrList");
+const { applyCategoryName } = require("../../utils/categoryName");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -58,6 +59,17 @@ module.exports = {
       }
 
       await setProfile(guild.id, jdr.id, { style, description });
+
+      // nouveau style => nouvelle émote dans le nom de la catégorie
+      let renameNote = "";
+      if (style !== null) {
+        const r = await applyCategoryName(guild, jdr);
+        if (r.ok && r.changed) renameNote = "\n🏷️ Nom de la catégorie mis à jour";
+        else if (!r.ok && r.reason !== "introuvable") {
+          renameNote = "\n⚠️ Catégorie non renommée (Discord limite à 2 renommages / 10 min) : réessaie plus tard";
+        }
+      }
+
       await updateJdrList(interaction.client, guild.id);
 
       const p = await getProfile(jdr.id);
@@ -66,7 +78,8 @@ module.exports = {
       return interaction.editReply(
         `✅ Profil de **${jdr.name}** mis à jour\n` +
         `Style : ${meta ? `${meta.emoji} ${meta.label}` : "*non défini*"}\n` +
-        `Description : ${p?.description ? p.description : "*aucune*"}`
+        `Description : ${p?.description ? p.description : "*aucune*"}` +
+        renameNote
       );
 
     } catch (err) {

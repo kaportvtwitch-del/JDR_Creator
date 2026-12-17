@@ -13,6 +13,7 @@ const {
 } = require("../database/jdrRepository");
 
 const { getGuild } = require("../database/guildRepository");
+const { isPanelId, handlePanelInteraction } = require("../panels/panelRouter");
 
 // ==================================================
 // HELPERS
@@ -47,6 +48,11 @@ async function safeReply(interaction, payload) {
 module.exports = (client) => {
 
   client.on("interactionCreate", async (interaction) => {
+
+    // ==================================================
+    // PANEL (boutons, menus, formulaires)
+    // ==================================================
+    if (isPanelId(interaction)) return handlePanelInteraction(interaction);
 
     // ==================================================
     // SLASH COMMANDS
@@ -108,119 +114,6 @@ module.exports = (client) => {
     }
 
     try {
-
-      // ==================================================
-      // PANEL ADMIN
-      // ==================================================
-      if (id === "panel_admin") {
-
-        if (!isAdmin(member)) {
-          return safeReply(interaction, {
-            content: "⛔ Admin uniquement",
-            ephemeral: true
-          });
-        }
-
-        const embed = new EmbedBuilder()
-          .setTitle("👑 Panel Admin")
-          .setColor(0xff0000)
-          .setDescription("Gestion gestionnaires");
-
-        const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId("jdr_gestion_add").setLabel("➕ Add").setStyle(ButtonStyle.Success),
-          new ButtonBuilder().setCustomId("jdr_gestion_del").setLabel("➖ Del").setStyle(ButtonStyle.Danger),
-          new ButtonBuilder().setCustomId("jdr_gestion_list").setLabel("📜 List").setStyle(ButtonStyle.Primary),
-          new ButtonBuilder().setCustomId("back_panel").setLabel("⬅ Back").setStyle(ButtonStyle.Secondary)
-        );
-
-        return interaction.update({ embeds: [embed], components: [row] });
-      }
-
-      // ==================================================
-      // PANEL GESTION
-      // ==================================================
-      if (id === "panel_gestion") {
-
-        if (!canGestion(member, guildData)) {
-          return safeReply(interaction, {
-            content: "⛔ Refusé",
-            ephemeral: true
-          });
-        }
-
-        const embed = new EmbedBuilder()
-          .setTitle("🛠 Panel Gestionnaire")
-          .setColor(0x00aaff);
-
-        const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId("jdr_create").setLabel("➕ Créer JDR").setStyle(ButtonStyle.Success),
-          new ButtonBuilder().setCustomId("jdr_list").setLabel("📜 Liste JDR").setStyle(ButtonStyle.Primary),
-          new ButtonBuilder().setCustomId("jdr_delete").setLabel("🗑 Delete").setStyle(ButtonStyle.Danger),
-          new ButtonBuilder().setCustomId("back_panel").setLabel("⬅ Back").setStyle(ButtonStyle.Secondary)
-        );
-
-        return interaction.update({ embeds: [embed], components: [row] });
-      }
-
-      // ==================================================
-      // PANEL MJ (SAFE + FIX ROW LIMIT)
-      // ==================================================
-      if (id === "panel_mj") {
-
-        const jdrs = await getAllJdr(guild.id);
-        const mjJdrs = jdrs.filter(j => member.roles.cache.has(j.mjRoleId));
-
-        if (mjJdrs.length === 0) {
-          return safeReply(interaction, {
-            content: "❌ Aucun JDR MJ",
-            ephemeral: true
-          });
-        }
-
-        const embed = new EmbedBuilder()
-          .setTitle("🎲 Panel MJ")
-          .setColor(0x00ff99);
-
-        const rows = [];
-        let row = new ActionRowBuilder();
-
-        for (const j of mjJdrs.slice(0, 10)) {
-
-          if (row.components.length === 5) {
-            rows.push(row);
-            row = new ActionRowBuilder();
-          }
-
-          row.addComponents(
-            new ButtonBuilder()
-              .setCustomId(`mj_jdr_${j.id}`)
-              .setLabel(j.name.slice(0, 80))
-              .setStyle(ButtonStyle.Primary)
-          );
-        }
-
-        if (row.components.length) rows.push(row);
-
-        return interaction.update({ embeds: [embed], components: rows });
-      }
-
-      // ==================================================
-      // BACK
-      // ==================================================
-      if (id === "back_panel") {
-
-        const embed = new EmbedBuilder()
-          .setTitle("🎲 Panel JDR")
-          .setColor(0x00aeff);
-
-        const row = new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId("panel_admin").setLabel("👑 Admin").setStyle(ButtonStyle.Danger),
-          new ButtonBuilder().setCustomId("panel_gestion").setLabel("🛠 Gestion").setStyle(ButtonStyle.Primary),
-          new ButtonBuilder().setCustomId("panel_mj").setLabel("🎲 MJ").setStyle(ButtonStyle.Success)
-        );
-
-        return interaction.update({ embeds: [embed], components: [row] });
-      }
 
       // ==================================================
       // DELETE FLOW (SAFE FIX)
