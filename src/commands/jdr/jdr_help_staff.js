@@ -88,7 +88,10 @@ module.exports = {
           "`/jdr_style_liste` → Liste des styles\n" +
           "`/jdr_annonce` → Salon d’annonces général (début de session, lives Twitch)\n" +
           "`/jdr_twitch_add` · `/jdr_twitch_delete` · `/jdr_twitch_liste` → Streamers surveillés\n" +
-          "`/jdr_twitch_terme` → Terme à trouver dans le titre ou les tags du live"
+          "`/jdr_twitch_terme` → Terme à trouver dans le titre ou les tags du live\n" +
+          "`/jdr_notification_session` → Rôle mentionné au début d’une session\n" +
+          "`/jdr_notification_twitch` → Rôle mentionné quand un live est annoncé\n" +
+          "(`retirer:true` supprime la mention, sans option : affiche le rôle actuel)"
       })
 
       .addFields({

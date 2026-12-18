@@ -141,7 +141,7 @@ function matches(stream, term, categoryIds) {
 // ==================================================
 // Notification + boucle de vérification
 // ==================================================
-async function sendNotification(client, guildId, channelId, row, stream) {
+async function sendNotification(client, guildId, channelId, row, stream, roleId = null) {
   const guild = client.guilds.cache.get(guildId);
   const channel = guild && (await guild.channels.fetch(channelId).catch(() => null));
   if (!channel || !channel.isTextBased()) return false;
@@ -161,7 +161,14 @@ async function sendNotification(client, guildId, channelId, row, stream) {
   }
   if (stream.started_at) embed.setTimestamp(new Date(stream.started_at));
 
-  await channel.send({ embeds: [embed] });
+  // mention du rôle configuré (/jdr_notification_twitch) ; ignorée si le rôle n'existe plus
+  const role = roleId ? guild.roles.cache.get(roleId) || (await guild.roles.fetch(roleId).catch(() => null)) : null;
+
+  await channel.send({
+    content: role ? `<@&${role.id}>` : undefined,
+    embeds: [embed],
+    allowedMentions: role ? { roles: [role.id] } : { parse: [] }
+  });
   return true;
 }
 
@@ -198,7 +205,7 @@ async function checkTwitch(client) {
     if (!(await claimStream(row.guildId, row.login, stream.id))) continue;
 
     try {
-      await sendNotification(client, row.guildId, s.generalChannelId, row, stream);
+      await sendNotification(client, row.guildId, s.generalChannelId, row, stream, s.twitchRoleId);
     } catch (err) {
       console.log(`[TWITCH] notification impossible (${row.login}) :`, err.message);
     }

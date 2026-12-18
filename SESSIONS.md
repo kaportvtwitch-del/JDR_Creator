@@ -47,6 +47,14 @@ Supprimer un style : les JDR concernés repassent « sans style » (catégorie r
 `/jdr_annonce salon:#salon` : un message « Session en cours ! » (JDR, titre, description) part au début de chaque session,
 indépendamment des rappels de chaque JDR (même désactivés). Sans salon défini, rien n'est envoyé ni consommé.
 
+## Rôles notifiés (début de session / live Twitch)
+- `/jdr_notification_session role:@rôle` : ce rôle est mentionné dans « Session en cours ! »
+- `/jdr_notification_twitch role:@rôle` : ce rôle est mentionné dans l'annonce d'un live Twitch
+- `retirer:true` supprime la mention ; sans option, la commande affiche le rôle actuel.
+Réservé aux admins et gestionnaires (aussi dans le panel Gestion → « 🔔 Rôles notifiés »).
+Le rôle doit être mentionnable, ou le bot doit avoir la permission « Mentionner @everyone, @here et tous les rôles ».
+Les colonnes `twitchRoleId` / `sessionRoleId` sont créées automatiquement au premier accès.
+
 ## Notifications Twitch
 1. Créer une application sur https://dev.twitch.tv/console (gratuit), puis copier son **Client ID** et générer un **Client Secret**.
 2. Ajouter dans les variables d'environnement du bot (Hostinger) : `TWITCH_CLIENT_ID` et `TWITCH_CLIENT_SECRET`, puis redémarrer.

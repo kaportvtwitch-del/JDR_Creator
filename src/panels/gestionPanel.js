@@ -1,6 +1,6 @@
 const { getJdr } = require("../database/jdrRepository");
 const {
-  cid, button, row, embed, userSelect, roleSelect, channelSelect, modal,
+  cid, button, row, embed, stringSelect, userSelect, roleSelect, channelSelect, modal,
   stash, unstash, render, say, runCommand, ButtonStyle
 } = require("./panelCore");
 const { pickerScreen } = require("./jdrPicker");
@@ -8,6 +8,9 @@ const { parisParts } = require("../utils/sessionUtils");
 const { getStyles } = require("../utils/styles");
 const { listStreamers } = require("../database/twitchRepository");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
+
+// rôle actuellement notifié, formaté pour un embed
+const roleLine = (id) => (id ? `<@&${id}>` : "*non défini*");
 
 const back = (to = "ges") => row(button(cid(to), "⬅ Retour"));
 
@@ -30,7 +33,8 @@ const actions = {
         row(
           button(cid("ges_style"), "🎨 Styles"),
           button(cid("ges_gen"), "📢 Annonce générale"),
-          button(cid("ges_tw"), "🎥 Twitch")
+          button(cid("ges_tw"), "🎥 Twitch"),
+          button(cid("ges_notif"), "🔔 Rôles notifiés")
         ),
         row(
           button(cid("ges_owner"), "👤 Propriétaire"),
@@ -249,6 +253,70 @@ const actions = {
   async ges_tw_term_m(interaction) {
     const terme = interaction.fields.getTextInputValue("terme").trim();
     return runCommand(interaction, "jdr_twitch_terme", { terme: terme || "-" });
+  },
+
+  // ---------- Rôles notifiés (début de session / live Twitch) ----------
+  async ges_notif(interaction) {
+    const s = await getGuildSettings(interaction.guild.id);
+
+    return render(interaction, {
+      embeds: [embed(
+        "🔔 Rôles notifiés",
+        "Rôle mentionné dans les annonces du salon général.\n\n" +
+        `🎲 **Début de session** : ${roleLine(s.sessionRoleId)}\n` +
+        `🎥 **Live Twitch** : ${roleLine(s.twitchRoleId)}`,
+        0xf1c40f
+      )],
+      components: [
+        row(
+          button(cid("ges_notif_se"), "🎲 Rôle session", ButtonStyle.Primary),
+          button(cid("ges_notif_tw"), "🎥 Rôle Twitch", ButtonStyle.Primary)
+        ),
+        back()
+      ]
+    });
+  },
+
+  async ges_notif_se(interaction) {
+    return render(interaction, {
+      embeds: [embed("🎲 Rôle notifié — début de session", "Choisis le rôle à mentionner dans « Session en cours ! » 👇", 0xf1c40f)],
+      components: [
+        roleSelect(cid("ges_notif_se_ok"), "Rôle à notifier"),
+        row(
+          button(cid("ges_notif_se_rm"), "🔕 Retirer la mention", ButtonStyle.Danger),
+          button(cid("ges_notif"), "⬅ Retour")
+        )
+      ]
+    });
+  },
+
+  async ges_notif_se_ok(interaction) {
+    return runCommand(interaction, "jdr_notification_session", { role: interaction.roles.first() });
+  },
+
+  async ges_notif_se_rm(interaction) {
+    return runCommand(interaction, "jdr_notification_session", { retirer: true });
+  },
+
+  async ges_notif_tw(interaction) {
+    return render(interaction, {
+      embeds: [embed("🎥 Rôle notifié — live Twitch", "Choisis le rôle à mentionner dans l’annonce d’un live 👇", 0xf1c40f)],
+      components: [
+        roleSelect(cid("ges_notif_tw_ok"), "Rôle à notifier"),
+        row(
+          button(cid("ges_notif_tw_rm"), "🔕 Retirer la mention", ButtonStyle.Danger),
+          button(cid("ges_notif"), "⬅ Retour")
+        )
+      ]
+    });
+  },
+
+  async ges_notif_tw_ok(interaction) {
+    return runCommand(interaction, "jdr_notification_twitch", { role: interaction.roles.first() });
+  },
+
+  async ges_notif_tw_rm(interaction) {
+    return runCommand(interaction, "jdr_notification_twitch", { retirer: true });
   },
 
   // ---------- Changer le propriétaire ----------

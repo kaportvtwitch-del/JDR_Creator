@@ -75,7 +75,7 @@ async function checkReminders(client) {
 // « Session en cours ! » dans le salon d'annonces général
 // (indépendant des rappels par JDR, même si le MJ les a désactivés)
 // ==================================================
-async function sendStartAnnouncement(client, session, channelId) {
+async function sendStartAnnouncement(client, session, channelId, roleId = null) {
   const guild = client.guilds.cache.get(session.guildId);
   if (!guild) return;
 
@@ -95,7 +95,14 @@ async function sendStartAnnouncement(client, session, channelId) {
     .addFields({ name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true })
     .setFooter({ text: `Session #${session.id}` });
 
-  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+  // mention du rôle configuré (/jdr_notification_session) ; ignorée si le rôle n'existe plus
+  const role = roleId ? guild.roles.cache.get(roleId) || (await guild.roles.fetch(roleId).catch(() => null)) : null;
+
+  await channel.send({
+    content: role ? `<@&${role.id}>` : undefined,
+    embeds: [embed],
+    allowedMentions: role ? { roles: [role.id] } : { parse: [] }
+  });
 }
 
 async function checkSessionStarts(client) {
@@ -104,14 +111,14 @@ async function checkSessionStarts(client) {
 
   for (const session of started) {
     if (!cache.has(session.guildId)) cache.set(session.guildId, await getGuildSettings(session.guildId));
-    const channelId = cache.get(session.guildId).generalChannelId;
+    const { generalChannelId: channelId, sessionRoleId } = cache.get(session.guildId);
 
     // pas de salon général défini : rien à annoncer, on ne « consomme » pas l'annonce
     if (!channelId) continue;
     if (!(await claimReminder(session.id, "start"))) continue;
 
     try {
-      await sendStartAnnouncement(client, session, channelId);
+      await sendStartAnnouncement(client, session, channelId, sessionRoleId);
     } catch (err) {
       console.log(`[SESSION] annonce de début impossible (#${session.id}) :`, err.message);
     }

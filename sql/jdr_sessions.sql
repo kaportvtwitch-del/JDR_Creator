@@ -58,13 +58,17 @@ CREATE TABLE IF NOT EXISTS jdr_list_message (
   messageIds TEXT NULL
 ) DEFAULT CHARSET=utf8mb4;
 
--- Réglages du serveur : salon d'annonces général, terme Twitch, styles par défaut déjà installés
+-- Réglages du serveur : salon d'annonces général, terme Twitch, rôles à notifier (live / session), styles par défaut déjà installés
 CREATE TABLE IF NOT EXISTS jdr_guild_settings (
   guildId VARCHAR(32) PRIMARY KEY,
   generalChannelId VARCHAR(32) NULL,
   twitchTerm VARCHAR(100) NULL,
-  stylesSeeded TINYINT(1) NOT NULL DEFAULT 0
+  stylesSeeded TINYINT(1) NOT NULL DEFAULT 0,
+  twitchRoleId VARCHAR(32) NULL,
+  sessionRoleId VARCHAR(32) NULL
 ) DEFAULT CHARSET=utf8mb4;
+-- Installations existantes : les colonnes twitchRoleId et sessionRoleId sont ajoutées
+-- automatiquement par le bot au premier accès (rien à exécuter à la main).
 
 -- Styles de JDR (modifiables avec /jdr_style_add, /jdr_style_delete)
 CREATE TABLE IF NOT EXISTS jdr_styles (

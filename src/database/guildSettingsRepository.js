@@ -1,8 +1,45 @@
 const db = require("./mysql");
 
+// ==================================================
+// Colonnes ajoutées après coup (rôles à notifier) :
+// créées automatiquement au premier accès, aucune migration manuelle nécessaire
+// (voir aussi sql/jdr_sessions.sql pour les nouvelles installations)
+// ==================================================
+let schemaReady = null;
+
+function ensureSchema() {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      const [cols] = await db.execute(
+        `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'jdr_guild_settings'`
+      );
+      const have = new Set(cols.map((c) => c.COLUMN_NAME || c.column_name));
+
+      for (const col of ["twitchRoleId", "sessionRoleId"]) {
+        if (!have.has(col)) {
+          await db.execute(`ALTER TABLE jdr_guild_settings ADD COLUMN ${col} VARCHAR(32) NULL`);
+        }
+      }
+    })().catch((err) => {
+      schemaReady = null; // on réessaiera au prochain appel
+      throw err;
+    });
+  }
+  return schemaReady;
+}
+
 async function getGuildSettings(guildId) {
+  await ensureSchema();
   const [rows] = await db.execute(`SELECT * FROM jdr_guild_settings WHERE guildId = ?`, [guildId]);
-  return rows[0] || { guildId, generalChannelId: null, twitchTerm: null, stylesSeeded: 0 };
+  return rows[0] || {
+    guildId,
+    generalChannelId: null,
+    twitchTerm: null,
+    stylesSeeded: 0,
+    twitchRoleId: null,
+    sessionRoleId: null
+  };
 }
 
 async function setGeneralChannel(guildId, channelId) {
@@ -21,6 +58,26 @@ async function setTwitchTerm(guildId, term) {
   );
 }
 
+// Rôle mentionné dans l'annonce d'un live Twitch (null = aucune mention)
+async function setTwitchRole(guildId, roleId) {
+  await ensureSchema();
+  await db.execute(
+    `INSERT INTO jdr_guild_settings (guildId, twitchRoleId) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE twitchRoleId = VALUES(twitchRoleId)`,
+    [guildId, roleId]
+  );
+}
+
+// Rôle mentionné dans l'annonce « Session en cours ! » (null = aucune mention)
+async function setSessionRole(guildId, roleId) {
+  await ensureSchema();
+  await db.execute(
+    `INSERT INTO jdr_guild_settings (guildId, sessionRoleId) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE sessionRoleId = VALUES(sessionRoleId)`,
+    [guildId, roleId]
+  );
+}
+
 async function markStylesSeeded(guildId) {
   await db.execute(
     `INSERT INTO jdr_guild_settings (guildId, stylesSeeded) VALUES (?, 1)
@@ -29,4 +86,11 @@ async function markStylesSeeded(guildId) {
   );
 }
 
-module.exports = { getGuildSettings, setGeneralChannel, setTwitchTerm, markStylesSeeded };
+module.exports = {
+  getGuildSettings,
+  setGeneralChannel,
+  setTwitchTerm,
+  setTwitchRole,
+  setSessionRole,
+  markStylesSeeded
+};
