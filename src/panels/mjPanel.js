@@ -1,4 +1,6 @@
-const STYLES = require("../config/styles");
+const { ChannelType } = require("discord.js");
+const { getStyles } = require("../utils/styles");
+const { isAllowed } = require("../utils/permissions");
 const { getJdr } = require("../database/jdrRepository");
 const { getProfile } = require("../database/profileRepository");
 const { getSession, getUpcomingSessions, getSettings } = require("../database/sessionRepository");
@@ -54,8 +56,8 @@ async function upcomingOf(interaction, jdrId) {
 // MENU D'UN JDR
 // ==================================================
 async function showJdrMenu(interaction, jdr) {
-  const [profile, settings] = await Promise.all([getProfile(jdr.id), getSettings(jdr.id)]);
-  const style = STYLES.find(s => s.key === profile?.style);
+  const [profile, settings, styles] = await Promise.all([getProfile(jdr.id), getSettings(jdr.id), getStyles(interaction.guild.id)]);
+  const style = styles.find(s => s.key === profile?.style);
   const remindersOn = !settings || Number(settings.reminderEnabled) !== 0;
 
   const lines = [
@@ -243,7 +245,7 @@ const actions = {
 
   // ---------- Profil (style + description) ----------
   j_prof: withJdr(async (interaction, jdr) => {
-    const profile = await getProfile(jdr.id);
+    const [profile, styles] = await Promise.all([getProfile(jdr.id), getStyles(interaction.guild.id)]);
 
     return render(interaction, {
       embeds: [embed(
@@ -253,7 +255,10 @@ const actions = {
       )],
       components: [
         stringSelect(cid("j_prof_style", jdr.id), "Style du JDR",
-          STYLES.map(s => ({ label: `${s.emoji} ${s.label}`, value: s.key, default: s.key === profile?.style }))),
+          [
+            { label: "❌ Aucun style", value: "none", default: !profile?.style },
+            ...styles.map(s => ({ label: `${s.emoji} ${s.label}`, value: s.key, default: s.key === profile?.style }))
+          ]),
         row(
           button(cid("j_prof_desc", jdr.id), "📝 Description", ButtonStyle.Primary),
           button(cid("j_menu", jdr.id), "⬅ Retour")
@@ -305,10 +310,39 @@ const actions = {
   j_rapp_off: withJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "off" })),
 
   // ---------- Salon d'annonces ----------
-  j_ann: withJdr((interaction, jdr) => render(interaction, {
-    embeds: [embed("📢 Salon d’annonces", `**${jdr.name}** : choisis le salon des annonces et rappels 👇`, 0x57f287)],
-    components: [channelSelect(cid("j_ann_ok", jdr.id), "Salon d’annonces"), backToMenu(jdr)]
-  })),
+  // gestionnaires / admins : n'importe quel salon ; MJ : uniquement les salons de la catégorie de son JDR
+  j_ann: withJdr(async (interaction, jdr) => {
+    if (await isAllowed(interaction)) {
+      return render(interaction, {
+        embeds: [embed("📢 Salon d’annonces", `**${jdr.name}** : choisis le salon des annonces et rappels 👇`, 0x57f287)],
+        components: [channelSelect(cid("j_ann_ok", jdr.id), "Salon d’annonces"), backToMenu(jdr)]
+      });
+    }
+
+    const channels = [...interaction.guild.channels.cache.values()]
+      .filter(c => c.parentId === jdr.categoryId &&
+        (c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement))
+      .slice(0, 25);
+
+    if (!channels.length) {
+      return render(interaction, {
+        embeds: [embed("📢 Salon d’annonces", "❌ Aucun salon textuel dans la catégorie de ce JDR.", 0x57f287)],
+        components: [backToMenu(jdr)]
+      });
+    }
+
+    return render(interaction, {
+      embeds: [embed("📢 Salon d’annonces", `**${jdr.name}** : choisis un salon de la catégorie de ton JDR 👇`, 0x57f287)],
+      components: [
+        stringSelect(cid("j_ann_pick", jdr.id), "Salon d’annonces",
+          channels.map(c => ({ label: `#${c.name}`, value: c.id }))),
+        backToMenu(jdr)
+      ]
+    });
+  }),
+
+  j_ann_pick: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.guild.channels.cache.get(interaction.values[0]) })),
 
   j_ann_ok: withJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.channels.first() }))

@@ -18,13 +18,13 @@ module.exports = {
     const guildData = await getGuild(interaction.guild.id);
 
     if (!guildData.allowedRoles.length) {
-      return interaction.reply("❌ Aucun rôle autorisé");
+      return interaction.reply({ content: "❌ Aucun rôle autorisé", ephemeral: true });
     }
 
     const roles = guildData.allowedRoles
       .map(id => `<@&${id}>`)
       .join("\n");
 
-    return interaction.reply(`📜 Rôles autorisés :\n${roles}`);
+    return interaction.reply({ content: `📜 Rôles autorisés :\n${roles}`, ephemeral: true });
   }
 };

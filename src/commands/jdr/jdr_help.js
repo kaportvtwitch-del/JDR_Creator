@@ -47,8 +47,9 @@ module.exports = {
         name: "📣 MJ — Présentation et annonces",
         value:
           "`/jdr_profil` → Style et description de ton JDR (affichés dans la liste des JDR)\n" +
+          "`/jdr_style_liste` → Voir les styles disponibles\n" +
           "`/jdr_rappel` → Activer / désactiver les rappels (24h et 1h avant)\n" +
-          "`/jdr_annonce_salon` → Définir le salon d’annonces de ton JDR"
+          "`/jdr_annonce_salon` → Définir le salon d’annonces de ton JDR (parmi les salons de sa catégorie)"
       })
 
       // ======================

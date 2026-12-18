@@ -31,4 +31,17 @@ async function getSessionsBetween(guildId, jdrId, fromTs, toTs) {
   return rows.map(r => ({ ...r, id: Number(r.id), startTs: Number(r.startTs), durationMin: Number(r.durationMin) }));
 }
 
-module.exports = { purgeJdrData, setJdrOwner, getSessionsBetween };
+// Sessions qui viennent de commencer (début dans les `graceMs` passées) sans annonce de début déjà envoyée
+async function findStartedSessions(nowTs, graceMs) {
+  const [rows] = await db.execute(
+    `SELECT s.* FROM jdr_sessions s
+     WHERE s.startTs <= ? AND s.startTs > ?
+       AND NOT EXISTS (
+         SELECT 1 FROM jdr_session_reminders r WHERE r.sessionId = s.id AND r.kind = 'start'
+       )`,
+    [nowTs, nowTs - graceMs]
+  );
+  return rows.map(r => ({ ...r, id: Number(r.id), startTs: Number(r.startTs), durationMin: Number(r.durationMin) }));
+}
+
+module.exports = { purgeJdrData, setJdrOwner, getSessionsBetween, findStartedSessions };

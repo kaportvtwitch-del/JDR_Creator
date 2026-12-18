@@ -7,6 +7,8 @@ const {
   getSettings
 } = require("../database/sessionRepository");
 const { resolveAnnounceChannel, fmtDuration } = require("./sessionUtils");
+const { findStartedSessions } = require("../database/jdrExtraRepository");
+const { getGuildSettings } = require("../database/guildSettingsRepository");
 
 // Tolérance : un rappel n'est envoyé que s'il est en retard de moins de 15 min
 // (bot arrêté puis relancé) — au-delà il n'aurait plus de sens.
@@ -69,4 +71,51 @@ async function checkReminders(client) {
   }
 }
 
-module.exports = { checkReminders, sendReminder };
+// ==================================================
+// « Session en cours ! » dans le salon d'annonces général
+// (indépendant des rappels par JDR, même si le MJ les a désactivés)
+// ==================================================
+async function sendStartAnnouncement(client, session, channelId) {
+  const guild = client.guilds.cache.get(session.guildId);
+  if (!guild) return;
+
+  const jdr = await getJdr(session.guildId, session.jdrId);
+  if (!jdr) return;
+
+  const channel = await guild.channels.fetch(channelId).catch(() => null);
+  if (!channel || !channel.isTextBased()) return;
+
+  let desc = session.description || "";
+  if (desc.length > 1500) desc = desc.slice(0, 1500) + "…";
+
+  const embed = new EmbedBuilder()
+    .setTitle("🎲 Session en cours !")
+    .setColor(0x57f287)
+    .setDescription(`**${jdr.name}** — ${session.title}\n\n${desc}`)
+    .addFields({ name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true })
+    .setFooter({ text: `Session #${session.id}` });
+
+  await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+}
+
+async function checkSessionStarts(client) {
+  const started = await findStartedSessions(Date.now(), GRACE_MS);
+  const cache = new Map();
+
+  for (const session of started) {
+    if (!cache.has(session.guildId)) cache.set(session.guildId, await getGuildSettings(session.guildId));
+    const channelId = cache.get(session.guildId).generalChannelId;
+
+    // pas de salon général défini : rien à annoncer, on ne « consomme » pas l'annonce
+    if (!channelId) continue;
+    if (!(await claimReminder(session.id, "start"))) continue;
+
+    try {
+      await sendStartAnnouncement(client, session, channelId);
+    } catch (err) {
+      console.log(`[SESSION] annonce de début impossible (#${session.id}) :`, err.message);
+    }
+  }
+}
+
+module.exports = { checkReminders, sendReminder, checkSessionStarts };

@@ -1,4 +1,4 @@
-const STYLES = require("../config/styles");
+const { getStyles } = require("./styles");
 const { NO_STYLE } = require("../config/styleDefaults");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getProfile, getProfilesByGuild } = require("../database/profileRepository");
@@ -7,8 +7,8 @@ const MAX_LEN = 100;
 const COOLDOWN_MS = 15 * 60 * 1000;
 const lastTry = new Map();
 
-function emojiFor(styleKey) {
-  return (STYLES.find(s => s.key === styleKey) || NO_STYLE).emoji;
+function emojiFor(styles, styleKey) {
+  return (styles.find(s => s.key === styleKey) || NO_STYLE).emoji;
 }
 
 // ╣🧙╠═╣NOM DU JDR ╠═══
@@ -27,11 +27,12 @@ function withTimeout(promise, ms) {
   ]);
 }
 
-async function renameCategory(guild, jdr, styleKey) {
+async function renameCategory(guild, jdr, styleKey, styles) {
   const category = guild.channels.cache.get(jdr.categoryId || jdr.id);
   if (!category) return { ok: false, reason: "introuvable" };
 
-  const wanted = decorate(jdr.name, emojiFor(styleKey));
+  styles = styles || await getStyles(guild.id);
+  const wanted = decorate(jdr.name, emojiFor(styles, styleKey));
   if (category.name === wanted) return { ok: true, changed: false };
 
   try {
@@ -57,6 +58,7 @@ async function syncCategoryNames(client) {
       if (!jdrs.length) continue;
 
       const profiles = await getProfilesByGuild(guild.id);
+      const styles = await getStyles(guild.id);
 
       for (const j of jdrs) {
         const category = guild.channels.cache.get(j.categoryId || j.id);
@@ -65,7 +67,7 @@ async function syncCategoryNames(client) {
         if (Date.now() - (lastTry.get(j.id) || 0) < COOLDOWN_MS) continue;
         lastTry.set(j.id, Date.now());
 
-        await renameCategory(guild, j, profiles.get(j.id)?.style);
+        await renameCategory(guild, j, profiles.get(j.id)?.style, styles);
       }
     } catch (err) {
       console.log("[CATEGORIE] synchronisation impossible :", err.message);

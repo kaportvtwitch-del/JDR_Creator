@@ -1,5 +1,5 @@
 const { EmbedBuilder } = require("discord.js");
-const STYLES = require("../config/styles");
+const { getStyles } = require("./styles");
 const { getAllJdr } = require("../database/jdrRepository");
 const {
   getProfilesByGuild,
@@ -13,14 +13,11 @@ const EMBED_MAX = 2400;     // caractères par embed (2 embeds tiennent dans un 
 const MESSAGE_MAX = 5000;   // caractères cumulés par message (limite Discord : 6000)
 const lastSignature = new Map();
 
-function styleMeta(key) {
-  return STYLES.find(s => s.key === key) || null;
-}
-
 // ==================================================
 // PLAN D'AFFICHAGE (données pures, testables)
 // ==================================================
-function buildPlan(jdrs, profiles) {
+function buildPlan(jdrs, profiles, styles) {
+  const styleMeta = (key) => styles.find(s => s.key === key) || null;
   const groups = new Map();
 
   const sorted = [...jdrs].sort((a, b) => a.name.localeCompare(b.name, "fr"));
@@ -35,7 +32,7 @@ function buildPlan(jdrs, profiles) {
     );
   }
 
-  const order = [...STYLES.map(s => s.key), NO_STYLE.key];
+  const order = [...styles.map(s => s.key), NO_STYLE.key];
   const embeds = [];
 
   for (const key of order) {
@@ -90,8 +87,8 @@ function buildPlan(jdrs, profiles) {
 }
 
 async function buildListPlan(guildId) {
-  const [jdrs, profiles] = await Promise.all([getAllJdr(guildId), getProfilesByGuild(guildId)]);
-  return buildPlan(jdrs, profiles);
+  const [jdrs, profiles, styles] = await Promise.all([getAllJdr(guildId), getProfilesByGuild(guildId), getStyles(guildId)]);
+  return buildPlan(jdrs, profiles, styles);
 }
 
 function toPayload(item, isLast) {
@@ -186,6 +183,5 @@ module.exports = {
   buildPlan,
   buildListPlan,
   updateJdrList,
-  refreshAllJdrLists,
-  styleMeta
+  refreshAllJdrLists
 };

@@ -2,6 +2,7 @@ const { SlashCommandBuilder, ChannelType } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { setAnnounceChannel } = require("../../database/sessionRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
+const { isAllowed } = require("../../utils/permissions");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -34,6 +35,15 @@ module.exports = {
       }
 
       const channel = interaction.options.getChannel("salon");
+
+      // un MJ ne peut choisir qu'un salon de la catégorie de son JDR (gestionnaires et admins : n'importe lequel)
+      if (channel.parentId !== jdr.categoryId && !(await isAllowed(interaction))) {
+        return interaction.reply({
+          content: "⛔ Tu ne peux choisir qu’un salon de la catégorie de ton JDR",
+          ephemeral: true
+        });
+      }
+
       await setAnnounceChannel(interaction.guild.id, jdr.id, channel.id);
 
       return interaction.reply({

@@ -5,6 +5,9 @@ const {
 } = require("./panelCore");
 const { pickerScreen } = require("./jdrPicker");
 const { parisParts } = require("../utils/sessionUtils");
+const { getStyles } = require("../utils/styles");
+const { listStreamers } = require("../database/twitchRepository");
+const { getGuildSettings } = require("../database/guildSettingsRepository");
 
 const back = (to = "ges") => row(button(cid(to), "⬅ Retour"));
 
@@ -23,6 +26,11 @@ const actions = {
           button(cid("ges_cal"), "📅 Calendrier"),
           button(cid("ges_lst"), "📚 Liste par style"),
           button(cid("ges_cm"), "📣 Rôles CM")
+        ),
+        row(
+          button(cid("ges_style"), "🎨 Styles"),
+          button(cid("ges_gen"), "📢 Annonce générale"),
+          button(cid("ges_tw"), "🎥 Twitch")
         ),
         row(
           button(cid("ges_owner"), "👤 Propriétaire"),
@@ -95,6 +103,152 @@ const actions = {
 
   async ges_delete_find_m(interaction) {
     return pickerScreen(interaction, "del", interaction.fields.getTextInputValue("q"));
+  },
+
+  // ---------- Styles de JDR ----------
+  async ges_style(interaction) {
+    return render(interaction, {
+      embeds: [embed("🎨 Styles de JDR", "Ajouter, supprimer ou consulter les styles proposés aux MJ.", 0x9b59b6)],
+      components: [
+        row(
+          button(cid("ges_style_add"), "➕ Ajouter", ButtonStyle.Success),
+          button(cid("ges_style_del"), "➖ Supprimer", ButtonStyle.Danger),
+          button(cid("ges_style_list"), "📋 Liste", ButtonStyle.Primary)
+        ),
+        back()
+      ]
+    });
+  },
+
+  async ges_style_add(interaction) {
+    return interaction.showModal(
+      modal(cid("ges_style_add_m"), "Ajouter un style", [
+        { id: "emote", label: "Émote (un seul émoji)", placeholder: "🏴‍☠️", max: 16 },
+        { id: "nom", label: "Nom du style", placeholder: "Pirates", max: 30 }
+      ])
+    );
+  },
+
+  async ges_style_add_m(interaction) {
+    return runCommand(interaction, "jdr_style_add", {
+      emote: interaction.fields.getTextInputValue("emote"),
+      nom: interaction.fields.getTextInputValue("nom")
+    });
+  },
+
+  async ges_style_del(interaction) {
+    const styles = await getStyles(interaction.guild.id);
+
+    if (!styles.length) {
+      return render(interaction, {
+        embeds: [embed("➖ Supprimer un style", "❌ Aucun style à supprimer.", 0x9b59b6)],
+        components: [back("ges_style")]
+      });
+    }
+
+    return render(interaction, {
+      embeds: [embed("➖ Supprimer un style", "Les JDR qui l’utilisent repasseront « sans style ».", 0x9b59b6)],
+      components: [
+        stringSelect(cid("ges_style_del_ok"), "Style à supprimer", styles.map(s => ({ label: `${s.emoji} ${s.label}`, value: s.key }))),
+        back("ges_style")
+      ]
+    });
+  },
+
+  async ges_style_del_ok(interaction) {
+    return runCommand(interaction, "jdr_style_delete", { nom: interaction.values[0] });
+  },
+
+  async ges_style_list(interaction) {
+    return runCommand(interaction, "jdr_style_liste");
+  },
+
+  // ---------- Salon d'annonces général ----------
+  async ges_gen(interaction) {
+    const s = await getGuildSettings(interaction.guild.id);
+
+    return render(interaction, {
+      embeds: [embed(
+        "📢 Salon d’annonces général",
+        `Début de chaque session (« Session en cours ! ») et lives Twitch JDR.\n\n**Actuel** : ${s.generalChannelId ? `<#${s.generalChannelId}>` : "*non défini*"}`,
+        0x3498db
+      )],
+      components: [channelSelect(cid("ges_gen_ok"), "Salon d’annonces général"), back()]
+    });
+  },
+
+  async ges_gen_ok(interaction) {
+    return runCommand(interaction, "jdr_annonce", { salon: interaction.channels.first() });
+  },
+
+  // ---------- Twitch ----------
+  async ges_tw(interaction) {
+    return render(interaction, {
+      embeds: [embed("🎥 Surveillance Twitch", "Annonce les lives des streamers listés quand ils sont en catégorie JDR sur table avec le terme choisi.", 0x9146ff)],
+      components: [
+        row(
+          button(cid("ges_tw_add"), "➕ Streamer", ButtonStyle.Success),
+          button(cid("ges_tw_del"), "➖ Retirer", ButtonStyle.Danger),
+          button(cid("ges_tw_list"), "📋 Liste", ButtonStyle.Primary),
+          button(cid("ges_tw_term"), "🔎 Terme")
+        ),
+        back()
+      ]
+    });
+  },
+
+  async ges_tw_add(interaction) {
+    return interaction.showModal(
+      modal(cid("ges_tw_add_m"), "Ajouter un streamer", [
+        { id: "streamer", label: "Pseudo ou lien de la chaîne Twitch", placeholder: "https://twitch.tv/pseudo", max: 100 }
+      ])
+    );
+  },
+
+  async ges_tw_add_m(interaction) {
+    return runCommand(interaction, "jdr_twitch_add", { streamer: interaction.fields.getTextInputValue("streamer") });
+  },
+
+  async ges_tw_del(interaction) {
+    const rows = await listStreamers(interaction.guild.id);
+
+    if (!rows.length) {
+      return render(interaction, {
+        embeds: [embed("➖ Retirer un streamer", "❌ Aucun streamer surveillé.", 0x9146ff)],
+        components: [back("ges_tw")]
+      });
+    }
+
+    return render(interaction, {
+      embeds: [embed("➖ Retirer un streamer", "Choisis le streamer à retirer 👇", 0x9146ff)],
+      components: [
+        stringSelect(cid("ges_tw_del_ok"), "Streamer", rows.map(r => ({ label: r.displayName, value: r.login }))),
+        back("ges_tw")
+      ]
+    });
+  },
+
+  async ges_tw_del_ok(interaction) {
+    return runCommand(interaction, "jdr_twitch_delete", { streamer: interaction.values[0] });
+  },
+
+  async ges_tw_list(interaction) {
+    return runCommand(interaction, "jdr_twitch_liste");
+  },
+
+  async ges_tw_term(interaction) {
+    const s = await getGuildSettings(interaction.guild.id);
+
+    return interaction.showModal(
+      modal(cid("ges_tw_term_m"), "Terme des lives JDR", [
+        { id: "terme", label: "Terme (titre ou tags) — vide = désactiver", value: s.twitchTerm || "", required: false, max: 50 }
+      ])
+    );
+  },
+
+  async ges_tw_term_m(interaction) {
+    const terme = interaction.fields.getTextInputValue("terme").trim();
+    return runCommand(interaction, "jdr_twitch_terme", { terme: terme || "-" });
   },
 
   // ---------- Changer le propriétaire ----------

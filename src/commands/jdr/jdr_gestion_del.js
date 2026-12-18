@@ -28,6 +28,6 @@ module.exports = {
 
     await updateGuild(interaction.guild.id, guildData);
 
-    return interaction.reply(`🗑️ ${role.name} retiré`);
+    return interaction.reply({ content: `🗑️ ${role.name} retiré`, ephemeral: true });
   }
 };

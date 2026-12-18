@@ -1,0 +1,224 @@
+const https = require("https");
+const { EmbedBuilder } = require("discord.js");
+const CFG = require("../config/twitch");
+const { listAllStreamers, claimStream } = require("../database/twitchRepository");
+const { getGuildSettings } = require("../database/guildSettingsRepository");
+
+// ==================================================
+// Transport HTTP (remplaçable pour les tests)
+// ==================================================
+function defaultTransport({ method = "GET", url, headers = {}, body }) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    const req = https.request(
+      { method, hostname: u.hostname, path: u.pathname + u.search, headers },
+      (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => {
+          let json = null;
+          try { json = JSON.parse(data); } catch {}
+          resolve({ status: res.statusCode, json });
+        });
+      }
+    );
+    req.on("error", reject);
+    req.setTimeout(10000, () => req.destroy(new Error("délai dépassé")));
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+let transport = defaultTransport;
+const setTransport = (fn) => { transport = fn || defaultTransport; };
+
+const isConfigured = () => !!(process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CLIENT_SECRET);
+
+const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+// « https://www.twitch.tv/pseudo », « twitch.tv/pseudo », « @pseudo » ou « pseudo »
+function parseStreamer(input) {
+  let s = String(input || "").trim();
+  const m = /(?:https?:\/\/)?(?:www\.|m\.)?twitch\.tv\/([A-Za-z0-9_]{3,25})(?:[/?#].*)?$/i.exec(s);
+  if (m) s = m[1];
+  s = s.replace(/^@/, "").toLowerCase();
+  return /^[a-z0-9_]{3,25}$/.test(s) ? s : null;
+}
+
+// ==================================================
+// API Twitch (jeton d'application, aucune connexion utilisateur)
+// ==================================================
+let tokenCache = { token: null, exp: 0 };
+
+async function getToken(force = false) {
+  if (!force && tokenCache.token && tokenCache.exp > Date.now() + 60000) return tokenCache.token;
+
+  const body = new URLSearchParams({
+    client_id: process.env.TWITCH_CLIENT_ID,
+    client_secret: process.env.TWITCH_CLIENT_SECRET,
+    grant_type: "client_credentials"
+  }).toString();
+
+  const res = await transport({
+    method: "POST",
+    url: "https://id.twitch.tv/oauth2/token",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Length": Buffer.byteLength(body) },
+    body
+  });
+
+  if (res.status !== 200 || !res.json?.access_token) throw new Error(`jeton Twitch refusé (HTTP ${res.status})`);
+
+  tokenCache = { token: res.json.access_token, exp: Date.now() + (res.json.expires_in || 3600) * 1000 };
+  return tokenCache.token;
+}
+
+async function helix(path, params = {}) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) for (const x of [].concat(v)) qs.append(k, x);
+
+  const call = (token) =>
+    transport({
+      method: "GET",
+      url: `https://api.twitch.tv/helix/${path}?${qs}`,
+      headers: { Authorization: `Bearer ${token}`, "Client-Id": process.env.TWITCH_CLIENT_ID }
+    });
+
+  let res = await call(await getToken());
+  if (res.status === 401) res = await call(await getToken(true));
+  if (res.status !== 200) throw new Error(`Twitch ${path} : HTTP ${res.status}`);
+
+  return res.json?.data || [];
+}
+
+async function lookupUser(login) {
+  return (await helix("users", { login }))[0] || null;
+}
+
+// Identifiants des catégories « JDR sur table » (mis en cache 24 h ; le nom de catégorie reste un filet de sécurité)
+let categoryCache = { ids: new Set(), exp: 0 };
+
+async function resolveCategoryIds() {
+  if (categoryCache.exp > Date.now()) return categoryCache.ids;
+
+  try {
+    const games = await helix("games", { name: CFG.CATEGORY_NAMES });
+    categoryCache = { ids: new Set(games.map((g) => String(g.id))), exp: Date.now() + 24 * 3600 * 1000 };
+  } catch (err) {
+    console.log("[TWITCH] catégories non résolues (repli sur le nom) :", err.message);
+    categoryCache = { ids: categoryCache.ids, exp: Date.now() + 10 * 60 * 1000 };
+  }
+
+  return categoryCache.ids;
+}
+
+// Map login -> live en cours (100 pseudos par requête)
+async function fetchLiveStreams(logins) {
+  const out = new Map();
+
+  for (let i = 0; i < logins.length; i += 100) {
+    const data = await helix("streams", { user_login: logins.slice(i, i + 100), first: 100 });
+    for (const st of data) if (st.type === "live") out.set(String(st.user_login).toLowerCase(), st);
+  }
+
+  return out;
+}
+
+// Catégorie JDR sur table ET terme présent dans le titre ou dans les tags
+function matches(stream, term, categoryIds) {
+  const t = norm(term);
+  if (!t) return false;
+
+  const categoryOk =
+    (stream.game_id && categoryIds.has(String(stream.game_id))) ||
+    CFG.CATEGORY_NAMES.some((n) => norm(n) === norm(stream.game_name));
+
+  const termOk =
+    norm(stream.title).includes(t) || (stream.tags || []).some((tag) => norm(tag).includes(t));
+
+  return !!(categoryOk && termOk);
+}
+
+// ==================================================
+// Notification + boucle de vérification
+// ==================================================
+async function sendNotification(client, guildId, channelId, row, stream) {
+  const guild = client.guilds.cache.get(guildId);
+  const channel = guild && (await guild.channels.fetch(channelId).catch(() => null));
+  if (!channel || !channel.isTextBased()) return false;
+
+  const embed = new EmbedBuilder()
+    .setColor(0x9146ff)
+    .setTitle(`🔴 ${stream.user_name || row.displayName} est en live !`)
+    .setURL(`https://twitch.tv/${stream.user_login}`)
+    .setDescription(stream.title || "")
+    .addFields({ name: "🎲 Catégorie", value: stream.game_name || "—", inline: true });
+
+  if (stream.tags?.length) {
+    embed.addFields({ name: "🏷️ Tags", value: stream.tags.slice(0, 6).join(", ").slice(0, 200), inline: true });
+  }
+  if (stream.thumbnail_url) {
+    embed.setImage(stream.thumbnail_url.replace("{width}", "640").replace("{height}", "360") + `?t=${Date.now()}`);
+  }
+  if (stream.started_at) embed.setTimestamp(new Date(stream.started_at));
+
+  await channel.send({ embeds: [embed] });
+  return true;
+}
+
+async function checkTwitch(client) {
+  if (!isConfigured()) return;
+
+  const rows = await listAllStreamers();
+  if (!rows.length) return;
+
+  // seuls les serveurs avec salon d'annonces général ET terme défini sont concernés
+  const settings = new Map();
+  const active = [];
+
+  for (const r of rows) {
+    if (!settings.has(r.guildId)) settings.set(r.guildId, await getGuildSettings(r.guildId));
+    const s = settings.get(r.guildId);
+    if (s.generalChannelId && s.twitchTerm) active.push(r);
+  }
+  if (!active.length) return;
+
+  const streams = await fetchLiveStreams([...new Set(active.map((r) => r.login))]);
+  if (!streams.size) return;
+
+  const categoryIds = await resolveCategoryIds();
+
+  for (const row of active) {
+    const stream = streams.get(row.login);
+    if (!stream) continue;
+
+    const s = settings.get(row.guildId);
+    if (!matches(stream, s.twitchTerm, categoryIds)) continue;
+
+    // un seul envoi par live
+    if (!(await claimStream(row.guildId, row.login, stream.id))) continue;
+
+    try {
+      await sendNotification(client, row.guildId, s.generalChannelId, row, stream);
+    } catch (err) {
+      console.log(`[TWITCH] notification impossible (${row.login}) :`, err.message);
+    }
+  }
+}
+
+// (tests) remet les caches à zéro
+function resetCaches() {
+  tokenCache = { token: null, exp: 0 };
+  categoryCache = { ids: new Set(), exp: 0 };
+}
+
+module.exports = {
+  resetCaches,
+  isConfigured,
+  parseStreamer,
+  lookupUser,
+  matches,
+  fetchLiveStreams,
+  resolveCategoryIds,
+  checkTwitch,
+  setTransport
+};

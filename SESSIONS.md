@@ -17,6 +17,9 @@
 - `/jdr_profil` jdr [style] [description] : style (liste prédéfinie, modifiable dans `src/config/styles.js`) et descriptif du JDR ; sans option, affiche l'actuel
 - `/jdr_liste_send` salon : publie la liste des JDR groupée par style (nom, MJ, descriptif), mise à jour automatique (gestionnaires/admins)
 - `/jdr_help` : aide MJ et joueurs (commandes staff retirées) ; `/jdr_help_staff` : aide admins / gestionnaires / CM (refusée aux MJ et joueurs)
+- `/jdr_style_add` emote nom · `/jdr_style_delete` nom · `/jdr_style_liste` : gérer les styles de JDR (gestionnaires/admins ; la liste est ouverte à tous)
+- `/jdr_annonce` [salon] : salon d'annonces général (« Session en cours ! » au début de chaque session, lives Twitch) — gestionnaires/admins
+- `/jdr_twitch_add` streamer (pseudo ou lien) · `/jdr_twitch_delete` · `/jdr_twitch_liste` · `/jdr_twitch_terme` [terme] : notifications de lives Twitch — gestionnaires/admins
 - `/jdr_panel` [publier] : panel à boutons, menus et formulaires qui reprend toutes les fonctions (`publier:True` pose un bouton d'ouverture dans le salon, staff)
 - `/jdr_proprietaire` jdr nouveau : change le MJ propriétaire (rôle MJ transféré, base corrigée) — gestionnaires/admins
 - `/jdr_historique` jdr [annee] : sessions d'un JDR sur une année, avec total — gestionnaires/admins
@@ -35,6 +38,32 @@ création d'un JDR (apparaît sous « Sans style défini » tant que le MJ n'a p
 - `/jdr_delete`, `/jdr_list` et les boutons de suppression (delete_jdr_ / confirm_delete_) : gestionnaires et admins
 - `/jdr_gestion_add`, `/jdr_gestion_del`, `/jdr_gestion_list` : admins uniquement
 - `/jdr_joueur_list` : MJ du JDR (propriétaire ou rôle MJ), gestionnaires et admins
+
+## Styles de JDR
+Les 10 styles par défaut (`src/config/styles.js`) sont installés dans la base la première fois, puis gérés par `/jdr_style_*` (24 maximum, un seul émoji standard).
+Supprimer un style : les JDR concernés repassent « sans style » (catégorie remise à ❔).
+
+## Annonce générale
+`/jdr_annonce salon:#salon` : un message « Session en cours ! » (JDR, titre, description) part au début de chaque session,
+indépendamment des rappels de chaque JDR (même désactivés). Sans salon défini, rien n'est envoyé ni consommé.
+
+## Notifications Twitch
+1. Créer une application sur https://dev.twitch.tv/console (gratuit), puis copier son **Client ID** et générer un **Client Secret**.
+2. Ajouter dans les variables d'environnement du bot (Hostinger) : `TWITCH_CLIENT_ID` et `TWITCH_CLIENT_SECRET`, puis redémarrer.
+3. `/jdr_annonce` (salon), `/jdr_twitch_terme` (terme), `/jdr_twitch_add` (streamers).
+Un live est annoncé une seule fois s'il est dans la catégorie « Tabletop RPGs » (JDR sur table) ET que le terme figure dans son titre OU ses tags
+(vérification chaque minute). Catégories reconnues : `src/config/twitch.js`.
+
+## Plusieurs MJ sur un JDR
+Tout membre qui a le rôle MJ du JDR (ajouté à la main) gère ce JDR comme son propriétaire : sessions, profil, rappels, annonces, joueurs.
+Le propriétaire (`/jdr_proprietaire`) reste celui affiché comme MJ dans la liste des JDR.
+
+## Messages
+Toutes les réponses de commandes et du panel sont éphémères (visibles par leur auteur seul).
+Seuls les messages destinés à un salon restent publics : annonces, rappels, calendrier, liste des JDR, notifications Twitch.
+
+## Salon d'annonces d'un JDR
+Un MJ ne peut choisir qu'un salon de la catégorie de son JDR ; gestionnaires et admins peuvent choisir n'importe quel salon.
 
 ## Panel (`/jdr_panel`)
 Les sections affichées dépendent des droits : Mes sessions (tout le monde), MJ, Semaine (CM), Gestion, Admin.

@@ -1,5 +1,7 @@
 const { refreshAllCalendars } = require("./calendar");
-const { checkReminders } = require("./reminders");
+const { checkReminders, checkSessionStarts } = require("./reminders");
+const { checkTwitch } = require("./twitch");
+const TWITCH = require("../config/twitch");
 const { refreshAllJdrLists } = require("./jdrList");
 const { syncCategoryNames } = require("./categoryName");
 
@@ -17,6 +19,7 @@ module.exports = (client) => {
       running = true;
       try {
         await checkReminders(client);
+        await checkSessionStarts(client);
         await refreshAllJdrLists(client);
         await refreshAllCalendars(client, { onlyIfChanged: true });
         await syncCategoryNames(client);
@@ -26,5 +29,19 @@ module.exports = (client) => {
         running = false;
       }
     }, 60 * 1000);
+
+    // Twitch : un live JDR (catégorie + terme) est annoncé une seule fois
+    let twitchRunning = false;
+    setInterval(async () => {
+      if (twitchRunning) return;
+      twitchRunning = true;
+      try {
+        await checkTwitch(client);
+      } catch (err) {
+        console.log("[TWITCH] erreur :", err.message);
+      } finally {
+        twitchRunning = false;
+      }
+    }, TWITCH.POLL_MS);
   });
 };

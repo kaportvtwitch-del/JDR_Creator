@@ -80,6 +80,10 @@ module.exports = (client) => {
     // ==================================================
     if (interaction.isAutocomplete()) {
       try {
+        // commandes avec leur propre autocomplétion (styles, streamers…)
+        const cmd = client.commands.get(interaction.commandName);
+        if (cmd && typeof cmd.autocomplete === "function") return await cmd.autocomplete(interaction);
+
         const jdrs = await getAllJdr(interaction.guild.id);
         const focused = interaction.options.getFocused();
 

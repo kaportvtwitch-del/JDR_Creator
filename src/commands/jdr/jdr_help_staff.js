@@ -81,6 +81,17 @@ module.exports = {
       })
 
       .addFields({
+        name: "🎨 Styles, annonces et Twitch",
+        value:
+          "`/jdr_style_add` → Ajouter un style (émote + nom)\n" +
+          "`/jdr_style_delete` → Supprimer un style\n" +
+          "`/jdr_style_liste` → Liste des styles\n" +
+          "`/jdr_annonce` → Salon d’annonces général (début de session, lives Twitch)\n" +
+          "`/jdr_twitch_add` · `/jdr_twitch_delete` · `/jdr_twitch_liste` → Streamers surveillés\n" +
+          "`/jdr_twitch_terme` → Terme à trouver dans le titre ou les tags du live"
+      })
+
+      .addFields({
         name: "📣 CM (community managers)",
         value:
           "`/jdr_cm_add` → Ajouter un rôle CM\n" +

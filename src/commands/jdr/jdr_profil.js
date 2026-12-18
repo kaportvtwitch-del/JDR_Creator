@@ -1,10 +1,11 @@
 const { SlashCommandBuilder } = require("discord.js");
-const STYLES = require("../../config/styles");
 const { getJdr } = require("../../database/jdrRepository");
 const { getProfile, setProfile } = require("../../database/profileRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
-const { updateJdrList, styleMeta } = require("../../utils/jdrList");
+const { updateJdrList } = require("../../utils/jdrList");
 const { applyCategoryName } = require("../../utils/categoryName");
+const { getStyles, findStyle } = require("../../utils/styles");
+const { respondJdr, respondStyles } = require("../../utils/autocomplete");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -13,16 +14,19 @@ module.exports = {
     .addStringOption(o =>
       o.setName("jdr").setDescription("JDR concerné").setRequired(true).setAutocomplete(true)
     )
-    .addStringOption(o => {
-      o.setName("style").setDescription("Style du JDR");
-      for (const s of STYLES) o.addChoices({ name: s.label, value: s.key });
-      return o;
-    })
+    .addStringOption(o =>
+      o.setName("style").setDescription("Style du JDR (liste : /jdr_style_liste)").setAutocomplete(true)
+    )
     .addStringOption(o =>
       o.setName("description")
         .setDescription("Descriptif du JDR (400 caractères max, « - » pour effacer)")
         .setMaxLength(400)
     ),
+
+  async autocomplete(interaction) {
+    const focused = interaction.options.getFocused(true);
+    return focused.name === "style" ? respondStyles(interaction, { withNone: true }) : respondJdr(interaction);
+  },
 
   async execute(interaction) {
     if (!interaction.guild) {
@@ -41,19 +45,36 @@ module.exports = {
         return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
       }
 
-      const style = interaction.options.getString("style");
+      const styles = await getStyles(guild.id);
+      const label = (key) => {
+        const s = styles.find(x => x.key === key);
+        return s ? `${s.emoji} ${s.label}` : "*non défini*";
+      };
+
+      const styleInput = interaction.options.getString("style");
       let description = interaction.options.getString("description");
 
       if (description !== null) {
         description = description.trim() === "-" ? "" : description.replace(/\\n/g, "\n").trim();
       }
 
+      // style : clé ou nom d'un style existant, « none » pour retirer le style
+      let style = null;
+      if (styleInput !== null) {
+        if (["none", "aucun", "aucun style"].includes(styleInput.trim().toLowerCase())) {
+          style = "";
+        } else {
+          const found = findStyle(styles, styleInput);
+          if (!found) return interaction.editReply("❌ Style inconnu : choisis-en un dans la liste (voir `/jdr_style_liste`)");
+          style = found.key;
+        }
+      }
+
       if (style === null && description === null) {
         const p = await getProfile(jdr.id);
-        const meta = styleMeta(p?.style);
         return interaction.editReply(
           `📖 **${jdr.name}**\n` +
-          `Style : ${meta ? `${meta.emoji} ${meta.label}` : "*non défini*"}\n` +
+          `Style : ${label(p?.style)}\n` +
           `Description : ${p?.description ? p.description : "*aucune*"}`
         );
       }
@@ -73,11 +94,10 @@ module.exports = {
       await updateJdrList(interaction.client, guild.id);
 
       const p = await getProfile(jdr.id);
-      const meta = styleMeta(p?.style);
 
       return interaction.editReply(
         `✅ Profil de **${jdr.name}** mis à jour\n` +
-        `Style : ${meta ? `${meta.emoji} ${meta.label}` : "*non défini*"}\n` +
+        `Style : ${label(p?.style)}\n` +
         `Description : ${p?.description ? p.description : "*aucune*"}` +
         renameNote
       );

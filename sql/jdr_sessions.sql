@@ -57,3 +57,33 @@ CREATE TABLE IF NOT EXISTS jdr_list_message (
   channelId VARCHAR(32) NOT NULL,
   messageIds TEXT NULL
 ) DEFAULT CHARSET=utf8mb4;
+
+-- Réglages du serveur : salon d'annonces général, terme Twitch, styles par défaut déjà installés
+CREATE TABLE IF NOT EXISTS jdr_guild_settings (
+  guildId VARCHAR(32) PRIMARY KEY,
+  generalChannelId VARCHAR(32) NULL,
+  twitchTerm VARCHAR(100) NULL,
+  stylesSeeded TINYINT(1) NOT NULL DEFAULT 0
+) DEFAULT CHARSET=utf8mb4;
+
+-- Styles de JDR (modifiables avec /jdr_style_add, /jdr_style_delete)
+CREATE TABLE IF NOT EXISTS jdr_styles (
+  guildId VARCHAR(32) NOT NULL,
+  styleKey VARCHAR(32) NOT NULL,
+  label VARCHAR(50) NOT NULL,
+  emoji VARCHAR(64) NOT NULL,
+  color INT NOT NULL DEFAULT 0,
+  position INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (guildId, styleKey)
+) DEFAULT CHARSET=utf8mb4;
+
+-- Streamers Twitch surveillés (lastStreamId = dernier live déjà annoncé)
+CREATE TABLE IF NOT EXISTS jdr_twitch_streamers (
+  guildId VARCHAR(32) NOT NULL,
+  login VARCHAR(32) NOT NULL,
+  displayName VARCHAR(64) NOT NULL,
+  twitchId VARCHAR(32) NULL,
+  addedBy VARCHAR(32) NULL,
+  lastStreamId VARCHAR(32) NULL,
+  PRIMARY KEY (guildId, login)
+) DEFAULT CHARSET=utf8mb4;

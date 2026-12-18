@@ -27,6 +27,6 @@ module.exports = {
       await updateGuild(interaction.guild.id, guildData);
     }
 
-    return interaction.reply(`✅ ${role.name} autorisé`);
+    return interaction.reply({ content: `✅ ${role.name} autorisé`, ephemeral: true });
   }
 };
