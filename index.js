@@ -31,6 +31,7 @@ for (const file of commandFiles) {
 require("./src/events/ready")(client);
 require("./src/events/interactionCreate")(client);
 require("./src/utils/scheduler")(client);
+require("./src/web/server")(client); // panel web (actif si DISCORD_CLIENT_SECRET et WEB_SESSION_SECRET sont définis)
 
 (async () => {
   await deployCommands();

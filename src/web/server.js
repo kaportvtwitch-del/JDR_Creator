@@ -1,0 +1,301 @@
+const path = require("path");
+const crypto = require("crypto");
+const express = require("express");
+
+const CFG = require("./config");
+const S = require("./session");
+const { FIELDS } = require("./menus");
+const { getAccess, visibleMenus, allowedCommands } = require("./access");
+const G = require("./gateway");
+const { getUpcomingSessions } = require("../database/sessionRepository");
+
+const DISCORD_API = "https://discord.com/api/v10";
+
+const avatarUrl = (u) =>
+  u.avatar
+    ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64`
+    : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`;
+
+// petit limiteur en mémoire : 60 requêtes / minute / personne
+const hits = new Map();
+function rateLimited(uid) {
+  const now = Date.now();
+  const arr = (hits.get(uid) || []).filter(t => now - t < 60000);
+  arr.push(now);
+  hits.set(uid, arr);
+  return arr.length > 60;
+}
+
+module.exports = function startWeb(client) {
+  if (!CFG.enabled) {
+    console.log("[WEB] panel web désactivé (DISCORD_CLIENT_SECRET, WEB_SESSION_SECRET ou CLIENT_ID manquant)");
+    return;
+  }
+
+  const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", 1);
+
+  app.use((req, res, next) => {
+    res.set({
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "same-origin",
+      "Content-Security-Policy":
+        "default-src 'self'; img-src 'self' https://cdn.discordapp.com data:; " +
+        "style-src 'self'; script-src 'self'; connect-src 'self'; " +
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    });
+    next();
+  });
+
+  app.use(express.json({ limit: "50kb" }));
+  app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: "5m" }));
+
+  // ==================================================
+  // CONNEXION DISCORD (OAuth2, scope « identify » seulement)
+  // ==================================================
+  const redirectUri = `${CFG.BASE_URL}/auth/callback`;
+
+  app.get("/auth/login", (req, res) => {
+    const state = crypto.randomBytes(16).toString("hex");
+    S.setCookie(res, "jdr_oauth", state, 600);
+
+    const url = new URL("https://discord.com/oauth2/authorize");
+    url.search = new URLSearchParams({
+      client_id: CFG.CLIENT_ID,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "identify",
+      state,
+      prompt: "none"
+    }).toString();
+
+    res.redirect(url.toString());
+  });
+
+  app.get("/auth/callback", async (req, res) => {
+    const { code, state, error } = req.query;
+    const expected = S.cookies(req).jdr_oauth;
+    S.clearCookie(res, "jdr_oauth");
+
+    if (error) return res.redirect("/?erreur=refuse");
+    if (!code || !state || !expected || state !== expected) return res.redirect("/?erreur=etat");
+
+    try {
+      const tokenRes = await fetch(`${DISCORD_API}/oauth2/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: CFG.CLIENT_ID,
+          client_secret: CFG.CLIENT_SECRET,
+          grant_type: "authorization_code",
+          code: String(code),
+          redirect_uri: redirectUri
+        })
+      });
+      if (!tokenRes.ok) throw new Error(`jeton refusé (HTTP ${tokenRes.status})`);
+      const token = await tokenRes.json();
+
+      const meRes = await fetch(`${DISCORD_API}/users/@me`, { headers: { Authorization: `Bearer ${token.access_token}` } });
+      if (!meRes.ok) throw new Error(`profil refusé (HTTP ${meRes.status})`);
+      const me = await meRes.json();
+
+      // le jeton Discord n'est pas conservé : seule l'identité sert, les droits viennent du bot
+      S.startSession(res, { id: me.id, name: me.global_name || me.username, avatar: avatarUrl(me) });
+      return res.redirect("/");
+    } catch (err) {
+      console.log("[WEB] connexion impossible :", err.message);
+      return res.redirect("/?erreur=connexion");
+    }
+  });
+
+  // ==================================================
+  // API
+  // ==================================================
+  const api = express.Router();
+
+  // session obligatoire + protection CSRF (en-tête personnalisé + origine) sur les écritures
+  api.use((req, res, next) => {
+    const session = S.readSession(req);
+    if (!session) return res.status(401).json({ error: "Non connecté" });
+
+    if (req.method !== "GET") {
+      const origin = req.headers.origin;
+      if (req.headers["x-requested-with"] !== "jdr-panel" || (origin && origin !== CFG.BASE_URL)) {
+        return res.status(403).json({ error: "Requête refusée" });
+      }
+    }
+
+    req.session = session;
+    next();
+  });
+
+  const wrap = (fn) => async (req, res, next) => {
+    try {
+      await fn(req, res, next);
+    } catch (err) {
+      if (err instanceof G.UserError) return res.status(400).json({ error: err.message });
+      console.log("[WEB] erreur API :", err);
+      res.status(500).json({ error: "Erreur interne" });
+    }
+  };
+
+  // charge le serveur + le membre : les droits sont ceux du membre sur Discord, calculés par le bot
+  const guildCtx = wrap(async (req, res, next) => {
+    const guild = client.guilds.cache.get(req.params.gid);
+    if (!guild) return res.status(404).json({ error: "Serveur introuvable (le bot n’y est pas)" });
+
+    const member = guild.members.cache.get(req.session.uid) || (await guild.members.fetch(req.session.uid).catch(() => null));
+    if (!member) return res.status(403).json({ error: "Tu n’es pas membre de ce serveur" });
+
+    req.guild = guild;
+    req.member = member;
+    req.access = await getAccess(guild, member);
+    next();
+  });
+
+  api.get("/me", wrap(async (req, res) => {
+    const guilds = [];
+
+    for (const g of client.guilds.cache.values()) {
+      const member = g.members.cache.get(req.session.uid) || (await g.members.fetch(req.session.uid).catch(() => null));
+      if (!member) continue;
+
+      const a = await getAccess(g, member);
+      guilds.push({
+        id: g.id,
+        name: g.name,
+        icon: g.iconURL({ size: 128 }),
+        badges: [a.admin && "Admin", a.staff && !a.admin && "Gestion", a.mj && "MJ", a.cm && "CM"].filter(Boolean)
+      });
+    }
+
+    res.json({ user: { id: req.session.uid, name: req.session.name, avatar: req.session.avatar }, guilds });
+  }));
+
+  api.post("/logout", (req, res) => {
+    S.clearCookie(res, S.SESSION_COOKIE);
+    res.json({ ok: true });
+  });
+
+  // ---------- menus + formulaires + listes de choix ----------
+  api.get("/guilds/:gid/context", guildCtx, wrap(async (req, res) => {
+    const { guild, access } = req;
+    const menus = visibleMenus(access);
+
+    const commands = {};
+    for (const name of allowedCommands(access)) {
+      const cmd = client.commands.get(name);
+      if (cmd) commands[name] = G.describeCommand(cmd);
+    }
+    if (access.staff) {
+      const del = client.commands.get("jdr_delete");
+      if (del) commands.jdr_delete = G.describeCommand(del);
+    }
+
+    res.json({
+      guild: { id: guild.id, name: guild.name, icon: guild.iconURL({ size: 128 }) },
+      access: { admin: access.admin, staff: access.staff, mj: access.mj, cm: access.cm },
+      menus,
+      commands,
+      roles: access.mj ? G.listRoles(guild) : [],
+      channels: access.mj ? G.listChannels(guild) : []
+    });
+  }));
+
+  // ---------- JDR et sessions (vues spéciales) ----------
+  api.get("/guilds/:gid/overview", guildCtx, wrap(async (req, res) => {
+    const { guild, member, access } = req;
+    const manageable = new Map(access.manageable.map(j => [j.id, j]));
+    const mine = new Map(
+      access.jdrs
+        .filter(j => member.roles.cache.has(j.playersRoleId) || member.roles.cache.has(j.mjRoleId) || j.ownerId === member.id)
+        .map(j => [j.id, j])
+    );
+
+    const upcoming = await getUpcomingSessions(guild.id, Date.now());
+    const shape = (s, jdr) => ({
+      id: s.id, title: s.title, description: s.description, startTs: s.startTs, durationMin: s.durationMin,
+      jdrId: s.jdrId, jdrName: jdr?.name || "JDR supprimé"
+    });
+
+    const ownerName = async (id) =>
+      (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName || "—";
+
+    res.json({
+      jdrs: await Promise.all(access.manageable.map(async j => ({ id: j.id, name: j.name, ownerId: j.ownerId, ownerName: await ownerName(j.ownerId) }))),
+      sessions: upcoming.filter(s => manageable.has(s.jdrId)).map(s => shape(s, manageable.get(s.jdrId))),
+      mine: upcoming.filter(s => mine.has(s.jdrId)).slice(0, 15).map(s => shape(s, mine.get(s.jdrId)))
+    });
+  }));
+
+  // ---------- lancer une commande ----------
+  api.post("/guilds/:gid/run", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+
+    const name = String(req.body?.command || "");
+    const allowed = allowedCommands(req.access);
+    if (req.access.staff) allowed.add("jdr_delete");
+
+    if (!allowed.has(name)) return res.status(403).json({ error: "Commande non autorisée" });
+
+    const messages = await G.runCommand({
+      client,
+      guild: req.guild,
+      member: req.member,
+      name,
+      input: req.body?.values || {}
+    });
+
+    res.json({ messages });
+  }));
+
+  // ---------- autocomplétion (JDR, styles, streamers, sessions) ----------
+  api.get("/guilds/:gid/autocomplete", guildCtx, wrap(async (req, res) => {
+    const name = String(req.query.command || "");
+    const option = String(req.query.option || "");
+    const q = String(req.query.q || "").slice(0, 100);
+
+    if (!allowedCommands(req.access).has(name) && !(req.access.staff && name === "jdr_delete")) {
+      return res.status(403).json({ error: "Commande non autorisée" });
+    }
+
+    // sessions : liste #id — date — titre
+    if (FIELDS[name]?.[option]?.kind === "session") {
+      const manageable = new Map(req.access.manageable.map(j => [j.id, j]));
+      const list = (await getUpcomingSessions(req.guild.id, Date.now()))
+        .filter(s => manageable.has(s.jdrId))
+        .filter(s => !q || `${s.id} ${s.title} ${manageable.get(s.jdrId).name}`.toLowerCase().includes(q.toLowerCase()))
+        .slice(0, 25)
+        .map(s => ({
+          name: `#${s.id} · ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(s.startTs))} · ${s.title} (${manageable.get(s.jdrId).name})`.slice(0, 100),
+          value: String(s.id)
+        }));
+      return res.json({ choices: list });
+    }
+
+    const choices = await G.autocomplete({
+      client,
+      guild: req.guild,
+      member: req.member,
+      name,
+      option,
+      q,
+      manageableIds: new Set(req.access.manageable.map(j => j.id))
+    });
+
+    res.json({ choices });
+  }));
+
+  // ---------- recherche de membres (joueur, propriétaire…) ----------
+  api.get("/guilds/:gid/members", guildCtx, wrap(async (req, res) => {
+    if (!req.access.mj) return res.status(403).json({ error: "Accès refusé" });
+    res.json({ members: await G.searchMembers(req.guild, req.query.q) });
+  }));
+
+  app.use("/api", api);
+  app.use("/api", (req, res) => res.status(404).json({ error: "Introuvable" }));
+
+  app.listen(CFG.PORT, () => console.log(`[WEB] panel web en ligne sur le port ${CFG.PORT} (${CFG.BASE_URL})`));
+};

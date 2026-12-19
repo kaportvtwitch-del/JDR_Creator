@@ -1,0 +1,107 @@
+// ==================================================
+// Menus du panel web : chaque commande du bot est rangée dans un menu et un sous-menu.
+// Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
+// Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
+// « __jdrs » et « __sessions » sont des vues spéciales du panel (liste des JDR / sessions à venir).
+// ==================================================
+const MENUS = [
+  {
+    id: "admin", label: "Admin", icon: "👑", level: "admin",
+    sections: [
+      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] }
+    ]
+  },
+  {
+    id: "staff", label: "Gestion", icon: "🛠️", level: "staff",
+    sections: [
+      { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
+      { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_semaine"] },
+      { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
+        "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
+        "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete", "jdr_twitch_terme"
+      ] },
+      { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["jdr_calendrier_set", "jdr_liste_send"] },
+      { id: "styles", label: "Styles", icon: "🎨", commands: ["jdr_style_liste", "jdr_style_add", "jdr_style_delete"] },
+      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] }
+    ]
+  },
+  {
+    id: "mj", label: "MJ", icon: "🎲", level: "mj",
+    sections: [
+      { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_add", "jdr_session_edit", "jdr_session_del"] },
+      { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
+      { id: "profil", label: "Profil du JDR", icon: "📖", commands: ["jdr_profil"] },
+      { id: "rappels", label: "Rappels & annonces", icon: "⏰", commands: ["jdr_rappel", "jdr_annonce_salon"] }
+    ]
+  },
+  {
+    id: "semaine", label: "Semaine", icon: "📣", level: "cm",
+    sections: [
+      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["jdr_session_semaine"] }
+    ]
+  },
+  {
+    id: "aide", label: "Aide", icon: "📖", level: "all",
+    sections: [
+      { id: "aide", label: "Commandes", icon: "📖", commands: ["jdr_help"] },
+      { id: "aide_staff", label: "Aide staff", icon: "🛡️", level: "cm", commands: ["jdr_help_staff"] }
+    ]
+  }
+];
+
+// Libellés lisibles + options à confirmer
+const META = {
+  jdr_gestion_list: { label: "Liste des gestionnaires", auto: true },
+  jdr_gestion_add: { label: "Ajouter un gestionnaire" },
+  jdr_gestion_del: { label: "Retirer un gestionnaire", danger: true },
+
+  jdr_create: { label: "Créer un JDR" },
+  jdr_proprietaire: { label: "Changer le propriétaire" },
+  jdr_historique: { label: "Historique des sessions" },
+
+  jdr_session_semaine: { label: "Sessions d’une semaine" },
+  jdr_annonce: { label: "Salon d’annonces général" },
+  jdr_notification_session: { label: "Rôle notifié : début de session" },
+  jdr_notification_twitch: { label: "Rôle notifié : live Twitch" },
+  jdr_twitch_liste: { label: "Streamers surveillés", auto: true },
+  jdr_twitch_add: { label: "Ajouter un streamer" },
+  jdr_twitch_delete: { label: "Retirer un streamer", danger: true },
+  jdr_twitch_terme: { label: "Terme des lives JDR" },
+
+  jdr_calendrier_set: { label: "Salon du calendrier" },
+  jdr_liste_send: { label: "Publier la liste des JDR par style" },
+
+  jdr_style_liste: { label: "Liste des styles", auto: true },
+  jdr_style_add: { label: "Ajouter un style" },
+  jdr_style_delete: { label: "Supprimer un style", danger: true },
+
+  jdr_cm_list: { label: "Liste des rôles CM", auto: true },
+  jdr_cm_add: { label: "Ajouter un rôle CM" },
+  jdr_cm_del: { label: "Retirer un rôle CM", danger: true },
+
+  jdr_session_add: { label: "Ajouter une session" },
+  jdr_session_edit: { label: "Modifier une session" },
+  jdr_session_del: { label: "Supprimer une session", danger: true },
+
+  jdr_joueur_list: { label: "Liste des joueurs" },
+  jdr_joueur_add: { label: "Ajouter un joueur" },
+  jdr_joueur_del: { label: "Retirer un joueur", danger: true },
+
+  jdr_profil: { label: "Style et description" },
+  jdr_rappel: { label: "Rappels ON / OFF" },
+  jdr_annonce_salon: { label: "Salon d’annonces du JDR" },
+
+  jdr_help: { label: "Aide générale", auto: true },
+  jdr_help_staff: { label: "Aide staff", auto: true }
+};
+
+// Surcharges de champs (le type est sinon déduit de la commande Discord)
+const FIELDS = {
+  jdr_session_del: { id: { kind: "session" } },
+  jdr_session_edit: { id: { kind: "session" } },
+  jdr_delete: { id: { kind: "autocomplete" } },
+  "*": { date: { kind: "datetime" }, description: { kind: "textarea" } }
+};
+
+
+module.exports = { MENUS, META, FIELDS };
