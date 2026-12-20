@@ -56,8 +56,10 @@ module.exports = {
         value:
           "`/jdr_gestion_add` → Ajouter un rôle gestionnaire\n" +
           "`/jdr_gestion_del` → Retirer un rôle gestionnaire\n" +
-          "`/jdr_gestion_list` → Liste des gestionnaires\n\n" +
-          "✔ Seuls les admins gèrent les gestionnaires"
+          "`/jdr_gestion_list` → Liste des gestionnaires\n" +
+          "`/jdr_cm_add` · `/jdr_cm_del` · `/jdr_cm_list` → Rôles CM (accès en lecture seule à `/jdr_session_semaine`)\n" +
+          "`/jdr_spec_add` · `/jdr_spec_del` · `/jdr_spec_list` → Rôles spectateurs : lecture des salons des JDR + connexion aux vocaux (nouveaux JDR et JDR existants)\n\n" +
+          "✔ Seuls les admins gèrent les gestionnaires, les CM et les spectateurs"
       })
 
       .addFields({
@@ -92,15 +94,6 @@ module.exports = {
           "`/jdr_notification_session` → Rôle mentionné au début d’une session\n" +
           "`/jdr_notification_twitch` → Rôle mentionné quand un live est annoncé\n" +
           "(`retirer:true` supprime la mention, sans option : affiche le rôle actuel)"
-      })
-
-      .addFields({
-        name: "📣 CM (community managers)",
-        value:
-          "`/jdr_cm_add` → Ajouter un rôle CM\n" +
-          "`/jdr_cm_del` → Retirer un rôle CM\n" +
-          "`/jdr_cm_list` → Liste des rôles CM\n\n" +
-          "✔ Les CM n’ont accès qu’à `/jdr_session_semaine` (lecture seule)"
       })
 
       .setFooter({ text: "Système JDR Bot • Aide staff" });

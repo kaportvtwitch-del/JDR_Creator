@@ -27,8 +27,7 @@ const actions = {
         row(
           button(cid("ges_sessions"), "🗓 Toutes les sessions"),
           button(cid("ges_cal"), "📅 Calendrier"),
-          button(cid("ges_lst"), "📚 Liste par style"),
-          button(cid("ges_cm"), "📣 Rôles CM")
+          button(cid("ges_lst"), "📚 Liste par style")
         ),
         row(
           button(cid("ges_style"), "🎨 Styles"),
@@ -386,47 +385,6 @@ const actions = {
 
   async ges_lst_ok(interaction) {
     return runCommand(interaction, "jdr_liste_send", { salon: interaction.channels.first() });
-  },
-
-  // ---------- Rôles CM ----------
-  async ges_cm(interaction) {
-    return render(interaction, {
-      embeds: [embed("📣 Rôles CM", "Les CM ont un accès en lecture seule à la vue semaine.", 0xe67e22)],
-      components: [
-        row(
-          button(cid("ges_cm_add"), "➕ Ajouter", ButtonStyle.Success),
-          button(cid("ges_cm_del"), "➖ Retirer", ButtonStyle.Danger),
-          button(cid("ges_cm_list"), "📋 Liste", ButtonStyle.Primary)
-        ),
-        back()
-      ]
-    });
-  },
-
-  async ges_cm_add(interaction) {
-    return render(interaction, {
-      embeds: [embed("➕ Ajouter un rôle CM", "Choisis le rôle 👇", 0xe67e22)],
-      components: [roleSelect(cid("ges_cm_add_ok"), "Rôle CM"), back("ges_cm")]
-    });
-  },
-
-  async ges_cm_add_ok(interaction) {
-    return runCommand(interaction, "jdr_cm_add", { role: interaction.roles.first() });
-  },
-
-  async ges_cm_del(interaction) {
-    return render(interaction, {
-      embeds: [embed("➖ Retirer un rôle CM", "Choisis le rôle 👇", 0xe67e22)],
-      components: [roleSelect(cid("ges_cm_del_ok"), "Rôle à retirer"), back("ges_cm")]
-    });
-  },
-
-  async ges_cm_del_ok(interaction) {
-    return runCommand(interaction, "jdr_cm_del", { role: interaction.roles.first() });
-  },
-
-  async ges_cm_list(interaction) {
-    return runCommand(interaction, "jdr_cm_list");
   }
 };
 

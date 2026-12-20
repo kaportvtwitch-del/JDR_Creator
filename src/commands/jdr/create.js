@@ -6,6 +6,7 @@ const {
 
 const { isAllowed } = require("../../utils/permissions");
 const { setJdr } = require("../../database/jdrRepository");
+const { getSpecOverwrites } = require("../../utils/specRoles");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -56,6 +57,9 @@ module.exports = {
 
       await owner.roles.add(mjRole);
 
+      // rôles spectateurs : lecture + connexion aux vocaux (hérités par les salons)
+      const specOverwrites = await getSpecOverwrites(guild);
+
       // ======================
       // CATEGORY
       // ======================
@@ -98,7 +102,8 @@ module.exports = {
               PermissionFlagsBits.UseVAD,
               PermissionFlagsBits.Speak
             ]
-          }
+          },
+          ...specOverwrites
         ]
       });
 

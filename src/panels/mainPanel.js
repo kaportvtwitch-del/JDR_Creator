@@ -27,11 +27,11 @@ async function buildMain(interaction) {
     sections.push(button(cid("sem"), "📣 Semaine", ButtonStyle.Primary));
   }
   if (staff) {
-    lines.push("🛠️ **Gestion** : JDR, calendrier, liste, rôles CM");
+    lines.push("🛠️ **Gestion** : JDR, calendrier, liste");
     sections.push(button(cid("ges"), "🛠 Gestion", ButtonStyle.Primary));
   }
   if (admin) {
-    lines.push("👑 **Admin** : rôles gestionnaires");
+    lines.push("👑 **Admin** : rôles gestionnaires, CM, spectateurs");
     sections.push(button(cid("adm"), "👑 Admin", ButtonStyle.Danger));
   }
 

@@ -8,7 +8,9 @@ const MENUS = [
   {
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
-      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] }
+      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
+      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
+      { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
     ]
   },
   {
@@ -21,8 +23,7 @@ const MENUS = [
         "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete", "jdr_twitch_terme"
       ] },
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["jdr_calendrier_set", "jdr_liste_send"] },
-      { id: "styles", label: "Styles", icon: "🎨", commands: ["jdr_style_liste", "jdr_style_add", "jdr_style_delete"] },
-      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] }
+      { id: "styles", label: "Styles", icon: "🎨", commands: ["jdr_style_liste", "jdr_style_add", "jdr_style_delete"] }
     ]
   },
   {
@@ -78,6 +79,10 @@ const META = {
   jdr_cm_list: { label: "Liste des rôles CM", auto: true },
   jdr_cm_add: { label: "Ajouter un rôle CM" },
   jdr_cm_del: { label: "Retirer un rôle CM", danger: true },
+
+  jdr_spec_list: { label: "Liste des rôles spectateurs", auto: true },
+  jdr_spec_add: { label: "Ajouter un rôle spectateur" },
+  jdr_spec_del: { label: "Retirer un rôle spectateur", danger: true },
 
   jdr_session_add: { label: "Ajouter une session" },
   jdr_session_edit: { label: "Modifier une session" },

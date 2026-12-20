@@ -91,3 +91,10 @@ CREATE TABLE IF NOT EXISTS jdr_twitch_streamers (
   lastStreamId VARCHAR(32) NULL,
   PRIMARY KEY (guildId, login)
 ) DEFAULT CHARSET=utf8mb4;
+
+-- Rôles spectateurs (lecture des salons JDR + connexion aux vocaux) — la table se crée aussi toute seule au premier usage
+CREATE TABLE IF NOT EXISTS jdr_spec_roles (
+  guildId VARCHAR(32) NOT NULL,
+  roleId VARCHAR(32) NOT NULL,
+  PRIMARY KEY (guildId, roleId)
+) DEFAULT CHARSET=utf8mb4;
