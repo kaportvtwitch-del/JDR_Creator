@@ -404,6 +404,7 @@ function weekView() {
   let y = today.getUTCFullYear(), m = today.getUTCMonth() + 1; // on arrive sur le mois en cours…
   let sel = dayKey(mondayOf(today));                           // …avec la semaine en cours choisie
   let byDay = new Map();
+  let limited = false; // vue MJ : descriptifs des autres JDR masqués
   let loading = true, seq = 0;
 
   // lundis des semaines affichées pour le mois
@@ -423,6 +424,7 @@ function weekView() {
       const data = await api(`/guilds/${state.gid}/week?year=${y}&month=${m}`);
       if (mine !== seq) return; // un autre mois a été demandé entre-temps
       byDay = new Map();
+      limited = !!data.limited;
       for (const s of data.sessions) {
         const k = parisKey(s.startTs);
         if (!byDay.has(k)) byDay.set(k, []);
@@ -477,6 +479,8 @@ function weekView() {
       h("div", {}, h("h3", { text: `📅 ${title}` }), h("div", { class: "sub", text: `${list.length} session(s) · heure de Paris` })),
       list.length ? h("button", { class: "btn small", onclick: () => copyText(weekText(title, list)) }, "📋 Copier pour Discord") : null);
 
+    const note = limited ? h("div", { class: "sub", text: "Les descriptifs des JDR que tu ne gères pas ne sont pas affichés." }) : null;
+
     if (loading) return h("div", {}, head, h("div", { class: "empty-state" }, "Chargement…"));
     if (!list.length) return h("div", {}, head, h("div", { class: "empty-state" }, "Aucune session prévue cette semaine."));
 
@@ -499,7 +503,7 @@ function weekView() {
           s.description ? h("div", { class: "msg wk-desc" }, md(s.description)) : null)));
     }
 
-    return h("div", {}, head, days);
+    return h("div", {}, head, note, days);
   }
 
   // même mise en forme que /jdr_session_semaine, à coller dans un salon d'annonces

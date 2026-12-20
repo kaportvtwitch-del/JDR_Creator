@@ -21,7 +21,10 @@ async function getAccess(guild, member) {
   // JDR que cette personne peut gérer (tous pour le staff)
   const manageable = staff ? jdrs : own;
 
-  return { admin, staff, cm, mj, jdrs, manageable, all: true };
+  // planning de la semaine : gestionnaires, CM et MJ (un MJ n'est pas forcément CM, et inversement)
+  const week = cm || mj;
+
+  return { admin, staff, cm, mj, week, jdrs, manageable, all: true };
 }
 
 const visibleMenus = (access) =>

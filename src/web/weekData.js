@@ -16,8 +16,9 @@ function monthGridRange(year, month) {
   return { startTs: from.startTs, endTs: to.endTs };
 }
 
-// Sessions de tous les JDR du serveur sur la grille d'un mois (comme /jdr_session_semaine)
-async function getMonthSessions(guildId, year, month) {
+// Sessions de tous les JDR du serveur sur la grille d'un mois (comme /jdr_session_semaine).
+// ownIds : si défini, les descriptifs ne sont gardés que pour ces JDR (vue MJ : planning sans les descriptifs des autres tables).
+async function getMonthSessions(guildId, year, month, ownIds = null) {
   const range = monthGridRange(year, month);
   if (!range) return null;
 
@@ -30,14 +31,14 @@ async function getMonthSessions(guildId, year, month) {
     .map(s => ({
       id: s.id,
       title: s.title,
-      description: s.description,
+      description: !ownIds || ownIds.has(s.jdrId) ? s.description : "",
       startTs: s.startTs,
       durationMin: s.durationMin,
       jdrId: s.jdrId,
       jdrName: visible.get(s.jdrId).name
     }));
 
-  return { ...range, sessions };
+  return { ...range, limited: !!ownIds, sessions };
 }
 
 module.exports = { monthGridRange, getMonthSessions };

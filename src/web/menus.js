@@ -1,6 +1,7 @@
 // ==================================================
 // Menus du panel web : chaque commande du bot est rangée dans un menu et un sous-menu.
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
+// « week » = planning de la semaine : gestionnaires, CM et MJ
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
 // « __jdrs », « __sessions » et « __semaine » sont des vues spéciales du panel (liste des JDR / sessions à venir / calendrier de la semaine).
 // ==================================================
@@ -36,7 +37,7 @@ const MENUS = [
     ]
   },
   {
-    id: "semaine", label: "Semaine", icon: "📣", level: "cm",
+    id: "semaine", label: "Semaine", icon: "📣", level: "week",
     sections: [
       { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] }
     ]

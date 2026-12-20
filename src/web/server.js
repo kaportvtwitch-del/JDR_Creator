@@ -73,7 +73,7 @@ module.exports = function startWeb(client) {
   });
 
   app.use(express.json({ limit: "50kb" }));
-  app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: "5m" }));
+  app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: 0 }));
 
   // ==================================================
   // CONNEXION DISCORD (OAuth2, scope « identify » seulement)
@@ -253,9 +253,9 @@ module.exports = function startWeb(client) {
     });
   }));
 
-  // ---------- calendrier « Semaine » : sessions de la grille d'un mois (gestionnaires et CM) ----------
+  // ---------- calendrier « Semaine » : sessions de la grille d'un mois (gestionnaires, CM et MJ) ----------
   api.get("/guilds/:gid/week", guildCtx, wrap(async (req, res) => {
-    if (!req.access.cm) return res.status(403).json({ error: "Réservé aux gestionnaires et aux CM" });
+    if (!req.access.week) return res.status(403).json({ error: "Réservé aux gestionnaires, aux CM et aux MJ" });
 
     const year = Number(req.query.year);
     const month = Number(req.query.month);
@@ -263,7 +263,9 @@ module.exports = function startWeb(client) {
       return res.status(400).json({ error: "Mois invalide" });
     }
 
-    const data = await getMonthSessions(req.guild.id, year, month);
+    // gestionnaires et CM : tout, descriptifs compris ; MJ : planning complet, descriptifs de leurs JDR seulement
+    const ownIds = req.access.cm ? null : new Set(req.access.manageable.map(j => j.id));
+    const data = await getMonthSessions(req.guild.id, year, month, ownIds);
     if (!data) return res.status(400).json({ error: "Mois invalide" });
 
     res.json(data);
