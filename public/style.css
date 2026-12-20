@@ -8,6 +8,7 @@ html, body { margin: 0; height: 100%; }
 body { background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); }
+a.btn { color: var(--text); text-decoration: none; }
 
 /* ---------- boutons & champs ---------- */
 .btn { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .9rem; cursor: pointer; transition: .15s; }
@@ -37,6 +38,27 @@ textarea { min-height: 90px; resize: vertical; }
 .guild img, .guild .ph { width: 48px; height: 48px; border-radius: 50%; background: var(--panel2); display: grid; place-items: center; font-weight: 700; flex: none; }
 .badges { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .25rem; }
 .badge { font-size: .72rem; padding: .05rem .5rem; border-radius: 99px; background: var(--panel2); color: var(--muted); }
+
+/* ---------- page d'accueil : présentation du bot ---------- */
+.landing { min-height: 100%; display: flex; flex-direction: column; align-items: center; gap: 1.5rem; padding: 1.5rem; }
+.intro { width: min(900px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.intro .banner { display: block; width: 100%; height: auto; }
+.intro-body { display: flex; gap: 1rem; align-items: center; padding: 1.2rem 1.5rem .4rem; }
+.intro .logo { width: 96px; height: 96px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px var(--accent), 0 0 24px #7c6cff66; margin-top: -3.2rem; background: var(--bg); }
+.intro h1 { margin: 0 0 .2rem; }
+.tagline { margin: 0; color: var(--muted); }
+.feats { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); padding: 1rem 1.5rem; }
+.feat { display: flex; flex-direction: column; gap: .2rem; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: .8rem; }
+.feat .fi { font-size: 1.4rem; }
+.feat span { color: var(--muted); font-size: .88rem; }
+.invite { display: flex; gap: .8rem 1.2rem; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 1rem 1.5rem 1.3rem; border-top: 1px solid var(--line); }
+.invite > span { color: var(--muted); }
+.btn.discord { display: inline-block; text-decoration: none; background: var(--accent2); border-color: var(--accent2); padding: .6rem 1.1rem; }
+.btn.discord:hover { filter: brightness(1.1); }
+.landing .login { margin-bottom: 1rem; width: min(420px, 100%); }
+.landing .login h2 { margin: .2rem 0 .5rem; }
+.guild-pick { width: min(900px, 100%); display: grid; justify-items: center; gap: .8rem; padding-bottom: 1rem; }
+.guild-pick h2 { margin: 0; }
 
 /* ---------- application ---------- */
 .shell { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: auto 1fr; height: 100%; }
@@ -133,6 +155,11 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
   nav.open { transform: none; box-shadow: 0 0 0 100vmax #0008; }
   #burger { display: inline-block; }
   main { padding: 1rem; }
+  .landing { padding: .8rem; }
+  .intro-body { flex-direction: column; text-align: center; padding: 1rem 1rem .2rem; }
+  .intro .logo { width: 84px; height: 84px; margin-top: -3rem; }
+  .feats, .invite { padding-left: 1rem; padding-right: 1rem; }
+  .invite { justify-content: center; text-align: center; }
   .cal-row { grid-template-columns: 34px repeat(7, 1fr); gap: 3px; }
   .cal-day { min-height: 44px; padding: .2rem .3rem; font-size: .85rem; }
   .cal-day em { font-size: .65rem; min-width: 1rem; padding: 0 .25rem; }
