@@ -7,7 +7,9 @@ const S = require("./session");
 const { FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
-const { getUpcomingSessions } = require("../database/sessionRepository");
+const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
+const { getProfile } = require("../database/profileRepository");
+const { getStyles } = require("../utils/styles");
 
 const DISCORD_API = "https://discord.com/api/v10";
 
@@ -15,6 +17,26 @@ const avatarUrl = (u) =>
   u.avatar
     ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64`
     : `https://cdn.discordapp.com/embed/avatars/${Number((BigInt(u.id) >> 22n) % 6n)}.png`;
+
+// ---------- valeurs déjà enregistrées, au format des champs du formulaire ----------
+const parisInput = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+});
+
+// timestamp -> "AAAA-MM-JJTHH:mm" (heure de Paris), format d'un champ datetime-local
+function toDatetimeInput(ts) {
+  const o = {};
+  for (const p of parisInput.formatToParts(new Date(ts))) if (p.type !== "literal") o[p.type] = p.value;
+  return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}`;
+}
+
+// minutes -> "3h", "2h30", "45min" (formats acceptés par la commande)
+function toDurationInput(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  if (!h) return `${m}min`;
+  return m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h`;
+}
 
 // petit limiteur en mémoire : 60 requêtes / minute / personne
 const hits = new Map();
@@ -286,6 +308,50 @@ module.exports = function startWeb(client) {
     });
 
     res.json({ choices });
+  }));
+
+  // ---------- pré-remplissage des formulaires de modification ----------
+  // Renvoie ce qui est déjà enregistré (profil d'un JDR, session) ; seuls les JDR que la personne peut gérer sont lisibles.
+  api.get("/guilds/:gid/prefill", guildCtx, wrap(async (req, res) => {
+    const name = String(req.query.command || "");
+    const key = String(req.query.key || "");
+
+    if (!allowedCommands(req.access).has(name)) return res.status(403).json({ error: "Commande non autorisée" });
+
+    const manageable = new Map(req.access.manageable.map(j => [String(j.id), j]));
+
+    if (name === "jdr_profil") {
+      const jdr = manageable.get(key);
+      if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+
+      const profile = await getProfile(jdr.id);
+      const style = (await getStyles(req.guild.id)).find(x => x.key === profile?.style);
+
+      return res.json({
+        values: {
+          style: style ? { value: style.key, label: `${style.emoji} ${style.label}` } : null,
+          description: profile?.description || ""
+        }
+      });
+    }
+
+    if (name === "jdr_session_edit") {
+      const session = await getSession(req.guild.id, Number(key));
+      if (!session || !manageable.has(String(session.jdrId))) {
+        return res.status(404).json({ error: "Session introuvable ou accès refusé" });
+      }
+
+      return res.json({
+        values: {
+          titre: session.title || "",
+          date: toDatetimeInput(session.startTs),
+          duree: toDurationInput(session.durationMin),
+          description: session.description || ""
+        }
+      });
+    }
+
+    res.json({ values: {} });
   }));
 
   // ---------- recherche de membres (joueur, propriétaire…) ----------

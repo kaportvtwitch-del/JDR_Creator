@@ -102,7 +102,7 @@ function searchField(f, cmdName, getter) {
   let timer, seq = 0;
 
   const close = () => list.classList.remove("open");
-  const pick = (value, label) => { hidden.value = value; input.value = label; close(); };
+  const pick = (value, label) => { hidden.value = value; input.value = label; close(); if (wrap.onPick) wrap.onPick(value, label); };
 
   async function load() {
     const mine = ++seq;
@@ -127,19 +127,21 @@ function searchField(f, cmdName, getter) {
 
   wrap.getValue = () => hidden.value;
   wrap.reset = () => { hidden.value = ""; input.value = ""; };
+  wrap.setValue = (value, label) => { hidden.value = value || ""; input.value = value ? (label || "") : ""; };
   return wrap;
 }
 
 // ---------- formulaire d'une commande ----------
 function buildField(f, cmdName) {
   const ctx = state.ctx;
-  let control, getValue, reset = () => {};
+  let control, getValue, reset = () => {}, setValue = () => {};
 
   switch (f.kind) {
     case "textarea": {
       control = h("textarea", { maxlength: f.maxLength || null });
       getValue = () => control.value;
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v || ""; };
       break;
     }
     case "datetime": {
@@ -149,12 +151,14 @@ function buildField(f, cmdName) {
         return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : ""; // format attendu par le bot : JJ/MM/AAAA HH:mm (heure de Paris)
       };
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v || ""; }; // format datetime-local : AAAA-MM-JJTHH:mm
       break;
     }
     case "number": {
       control = h("input", { type: "number", min: f.min, max: f.max });
       getValue = () => control.value;
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v ?? ""; };
       break;
     }
     case "boolean": {
@@ -162,18 +166,21 @@ function buildField(f, cmdName) {
       control = h("label", { class: "check" }, box, f.label);
       getValue = () => (box.checked ? true : "");
       reset = () => { box.checked = false; };
-      return { el: h("div", { class: "field" }, control), getValue, reset, name: f.name };
+      setValue = (v) => { box.checked = !!v; };
+      return { el: h("div", { class: "field" }, control), getValue, reset, setValue, name: f.name, control };
     }
     case "select": {
       control = h("select", {}, h("option", { value: "" }, "— choisir —"), f.choices.map(c => h("option", { value: c.value }, c.name)));
       getValue = () => control.value;
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v || ""; };
       break;
     }
     case "role": {
       control = h("select", {}, h("option", { value: "" }, "— choisir un rôle —"), ctx.roles.map(r => h("option", { value: r.id }, r.name)));
       getValue = () => control.value;
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v || ""; };
       break;
     }
     case "channel": {
@@ -187,30 +194,41 @@ function buildField(f, cmdName) {
         [...groups].map(([parent, chans]) => h("optgroup", { label: parent }, chans.map(c => h("option", { value: c.id }, `# ${c.name}`)))));
       getValue = () => control.value;
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v || ""; };
       break;
     }
     case "user": {
       control = searchField(f, cmdName, async (q) => q.length < 2 ? [] : (await api(`/guilds/${state.gid}/members?q=${encodeURIComponent(q)}`)).members.map(m => ({ name: `${m.name} (@${m.username})`, value: m.id, avatar: m.avatar })));
-      getValue = control.getValue; reset = control.reset;
+      getValue = control.getValue; reset = control.reset; setValue = control.setValue;
       break;
     }
     case "autocomplete":
     case "session": {
       control = searchField(f, cmdName, async (q) => (await api(`/guilds/${state.gid}/autocomplete?command=${cmdName}&option=${f.name}&q=${encodeURIComponent(q)}`)).choices);
-      getValue = control.getValue; reset = control.reset;
+      getValue = control.getValue; reset = control.reset; setValue = control.setValue;
       break;
     }
     default: {
       control = h("input", { type: "text", maxlength: f.maxLength || null });
       getValue = () => control.value;
       reset = () => { control.value = ""; };
+      setValue = (v) => { control.value = v || ""; };
     }
   }
 
   const label = f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.label;
   const el = h("div", { class: "field" }, h("label", {}, label, f.required ? h("span", { class: "req" }, " *") : null), control);
-  return { el, getValue, reset, name: f.name };
+  return { el, getValue, reset, setValue, name: f.name, control };
 }
+
+// Commandes de modification : le formulaire se remplit avec ce qui est déjà enregistré dès qu'on choisit le JDR / la session.
+//   trigger : champ de choix qui déclenche le chargement
+//   fields  : champs pré-remplis (seuls ceux que tu modifies sont envoyés)
+//   clear   : valeur envoyée à la commande quand tu vides un champ pour l'effacer
+const PREFILL = {
+  jdr_profil: { trigger: "jdr", fields: ["style", "description"], clear: { description: "-" } },
+  jdr_session_edit: { trigger: "id", fields: ["titre", "date", "duree", "description"] }
+};
 
 function commandCard(name) {
   const cmd = state.ctx.commands[name];
@@ -218,12 +236,51 @@ function commandCard(name) {
 
   const fields = cmd.fields.map(f => buildField(f, name));
   const out = h("div");
+
+  const pre = PREFILL[name];
+  const trigger = pre && fields.find(f => f.name === pre.trigger);
+  const initial = {}; // valeurs enregistrées, pour n'envoyer que ce qui change
+  let preSeq = 0;
+
+  async function loadPrefill(key) {
+    const mine = ++preSeq;
+    const targets = fields.filter(f => pre.fields.includes(f.name));
+    for (const k of Object.keys(initial)) delete initial[k];
+    targets.forEach(f => f.reset());
+    if (!key) return;
+
+    try {
+      const { values } = await api(`/guilds/${state.gid}/prefill?command=${name}&key=${encodeURIComponent(key)}`);
+      if (mine !== preSeq) return; // un autre choix a été fait entre-temps
+      for (const f of targets) {
+        const v = values[f.name];
+        if (v && typeof v === "object") f.setValue(v.value, v.label);
+        else f.setValue(v ?? "");
+        initial[f.name] = f.getValue();
+      }
+    } catch (err) {
+      if (err.code === 401) return render();
+      if (mine === preSeq) toast(err.message, "err");
+    }
+  }
+
+  if (trigger) trigger.control.onPick = (value) => loadPrefill(value);
   const submit = h("button", { class: `btn ${cmd.danger ? "danger" : "primary"}`, type: "button" }, cmd.auto && !fields.length ? "🔄 Actualiser" : "Valider");
 
   async function run(extra = {}) {
     const values = { ...extra };
     for (const f of fields) {
-      const v = f.getValue();
+      let v = f.getValue();
+
+      if (pre && pre.fields.includes(f.name)) {
+        const was = initial[f.name];
+        if (was !== undefined && v === was) continue; // inchangé : on n'y touche pas
+        if (was && v === "") {                         // champ vidé : effacement seulement là où c'est prévu
+          if (pre.clear?.[f.name]) v = pre.clear[f.name];
+          else continue;
+        }
+      }
+
       if (v !== "" && v !== undefined) values[f.name] = v;
     }
 
@@ -233,7 +290,13 @@ function commandCard(name) {
     try {
       const { messages } = await api(`/guilds/${state.gid}/run`, { method: "POST", body: { command: name, values } });
       out.replaceChildren(renderMessages(messages, cmd.fields.some(f => f.name === "forcer") ? () => run({ forcer: true }) : null));
-      if (!cmd.auto) fields.forEach(f => f.reset());
+      if (pre) {
+        // modification réussie : on recharge les valeurs enregistrées (en cas d'erreur ou de conflit, la saisie est conservée)
+        if (messages.some(m => /^✅/.test(m.content || ""))) {
+          fields.filter(f => f.name !== pre.trigger && !pre.fields.includes(f.name)).forEach(f => f.reset());
+          loadPrefill(trigger.getValue());
+        }
+      } else if (!cmd.auto) fields.forEach(f => f.reset());
       refreshOverview();
     } catch (err) {
       if (err.code === 401) return render();
