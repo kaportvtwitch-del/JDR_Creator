@@ -565,6 +565,7 @@ function homeView() {
 
 // ---------- présentation du bot (écran de connexion et choix du serveur) ----------
 const DISCORD_INVITE = "https://discord.gg/XT2nRmBYYx";
+const BOT_INVITE = "https://discord.com/oauth2/authorize?client_id=1515749805639471195";
 
 function discordLink(cls = "btn discord") {
   return h("a", { class: cls, href: DISCORD_INVITE, target: "_blank", rel: "noopener noreferrer" }, "💬 Rejoindre notre serveur Discord JDR");
@@ -586,7 +587,9 @@ function botIntro() {
       feat("🛡️", "Gestion par rôles", "Chacun ne voit, selon ses rôles Discord, que ce qu’il a le droit de gérer.")),
     h("div", { class: "invite" },
       h("span", { text: "Une question, envie de jouer avec nous ou de découvrir la communauté ?" }),
-      discordLink()));
+      h("div", { class: "invite-btns" },
+        discordLink(),
+        h("a", { class: "btn invite-bot", href: BOT_INVITE, target: "_blank", rel: "noopener noreferrer" }, "➕ Inviter le bot sur mon serveur"))));
 }
 
 // ---------- coquille ----------
