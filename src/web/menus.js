@@ -2,7 +2,7 @@
 // Menus du panel web : chaque commande du bot est rangée dans un menu et un sous-menu.
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
-// « __jdrs » et « __sessions » sont des vues spéciales du panel (liste des JDR / sessions à venir).
+// « __jdrs », « __sessions » et « __semaine » sont des vues spéciales du panel (liste des JDR / sessions à venir / calendrier de la semaine).
 // ==================================================
 const MENUS = [
   {
@@ -17,7 +17,7 @@ const MENUS = [
     id: "staff", label: "Gestion", icon: "🛠️", level: "staff",
     sections: [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
-      { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_semaine"] },
+      { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions"] },
       { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
         "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
         "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete", "jdr_twitch_terme"
@@ -38,7 +38,7 @@ const MENUS = [
   {
     id: "semaine", label: "Semaine", icon: "📣", level: "cm",
     sections: [
-      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["jdr_session_semaine"] }
+      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] }
     ]
   },
   {

@@ -9,6 +9,7 @@ const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
 const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
 const { getProfile } = require("../database/profileRepository");
+const { getMonthSessions } = require("./weekData");
 const { getStyles } = require("../utils/styles");
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -250,6 +251,22 @@ module.exports = function startWeb(client) {
       sessions: upcoming.filter(s => manageable.has(s.jdrId)).map(s => shape(s, manageable.get(s.jdrId))),
       mine: upcoming.filter(s => mine.has(s.jdrId)).slice(0, 15).map(s => shape(s, mine.get(s.jdrId)))
     });
+  }));
+
+  // ---------- calendrier « Semaine » : sessions de la grille d'un mois (gestionnaires et CM) ----------
+  api.get("/guilds/:gid/week", guildCtx, wrap(async (req, res) => {
+    if (!req.access.cm) return res.status(403).json({ error: "Réservé aux gestionnaires et aux CM" });
+
+    const year = Number(req.query.year);
+    const month = Number(req.query.month);
+    if (!Number.isInteger(year) || year < 2024 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      return res.status(400).json({ error: "Mois invalide" });
+    }
+
+    const data = await getMonthSessions(req.guild.id, year, month);
+    if (!data) return res.status(400).json({ error: "Mois invalide" });
+
+    res.json(data);
   }));
 
   // ---------- lancer une commande ----------

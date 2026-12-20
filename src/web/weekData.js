@@ -1,0 +1,43 @@
+const { getAllJdr } = require("../database/jdrRepository");
+const { findOverlapping } = require("../database/sessionRepository");
+const { isoWeekOf, weekRange } = require("../utils/sessionUtils");
+
+// Bornes [startTs, endTs[ de la grille d'un mois : du lundi de la 1re semaine au dimanche de la dernière
+function monthGridRange(year, month) {
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+  const first = isoWeekOf(year, month, 1);
+  const last = isoWeekOf(year, month, lastDay);
+
+  const from = weekRange(first.year, first.week);
+  const to = weekRange(last.year, last.week);
+  if (!from || !to) return null;
+
+  return { startTs: from.startTs, endTs: to.endTs };
+}
+
+// Sessions de tous les JDR du serveur sur la grille d'un mois (comme /jdr_session_semaine)
+async function getMonthSessions(guildId, year, month) {
+  const range = monthGridRange(year, month);
+  if (!range) return null;
+
+  const visible = new Map((await getAllJdr(guildId)).map(j => [j.id, j]));
+
+  const sessions = (await findOverlapping(guildId, range.startTs, range.endTs, null))
+    .filter(s => s.startTs >= range.startTs && s.startTs < range.endTs)
+    .filter(s => visible.has(s.jdrId))
+    .sort((a, b) => a.startTs - b.startTs)
+    .map(s => ({
+      id: s.id,
+      title: s.title,
+      description: s.description,
+      startTs: s.startTs,
+      durationMin: s.durationMin,
+      jdrId: s.jdrId,
+      jdrName: visible.get(s.jdrId).name
+    }));
+
+  return { ...range, sessions };
+}
+
+module.exports = { monthGridRange, getMonthSessions };

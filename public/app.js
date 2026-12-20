@@ -337,6 +337,8 @@ async function quickRun(command, values, okText) {
 }
 
 function specialViews(which) {
+  if (which === "__semaine") return [weekView()];
+
   const o = state.overview;
   const wrap = h("div", { "data-special": which });
   if (!o) { wrap.append(h("div", { class: "card cmd empty-state" }, "Chargement…")); return [wrap]; }
@@ -362,6 +364,187 @@ function specialViews(which) {
       o.sessions.length ? h("table", {}, h("tr", {}, h("th", {}, "Début"), h("th", {}, "Session"), h("th")), rows) : h("div", { class: "empty-state" }, "Aucune session à venir")));
   }
   return [wrap];
+}
+
+// ---------- vue « Semaine » : calendrier du mois, un clic sur une semaine affiche ses sessions ----------
+const MONTH_NAMES = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
+const WEEK_DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
+const FULL_WEEK_DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+
+const pad2 = (n) => String(n).padStart(2, "0");
+const dayKey = (d) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+const fromKey = (k) => { const [y, m, d] = k.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d)); };
+const addDays = (d, n) => new Date(d.getTime() + n * 86400000); // dates « à plat » en UTC : pas de piège d'heure d'été
+const mondayOf = (d) => addDays(d, -((d.getUTCDay() + 6) % 7));
+const rangeLabel = (monday) => {
+  const sunday = addDays(monday, 6);
+  return `${pad2(monday.getUTCDate())}/${pad2(monday.getUTCMonth() + 1)} → ${pad2(sunday.getUTCDate())}/${pad2(sunday.getUTCMonth() + 1)}/${sunday.getUTCFullYear()}`;
+};
+
+const parisDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" });
+const parisKey = (ts) => { const o = {}; for (const p of parisDayFmt.formatToParts(new Date(ts))) o[p.type] = p.value; return `${o.year}-${o.month}-${o.day}`; };
+const fmtHM = (ts) => paris({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ts)).replace(":", "h");
+
+function isoWeekNumber(d) {
+  const thu = addDays(d, 3 - ((d.getUTCDay() + 6) % 7));
+  const jan4 = new Date(Date.UTC(thu.getUTCFullYear(), 0, 4));
+  return 1 + Math.round(((thu - jan4) / 86400000 - 3 + ((jan4.getUTCDay() + 6) % 7)) / 7);
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("Texte copié, prêt à coller dans Discord", "ok"); }
+  catch { toast("Copie impossible sur ce navigateur", "err"); }
+}
+
+function weekView() {
+  const root = h("div", { class: "card cmd weekcal" });
+  const today = fromKey(parisKey(Date.now()));
+  const todayKey = dayKey(today);
+
+  let y = today.getUTCFullYear(), m = today.getUTCMonth() + 1; // on arrive sur le mois en cours…
+  let sel = dayKey(mondayOf(today));                           // …avec la semaine en cours choisie
+  let byDay = new Map();
+  let loading = true, seq = 0;
+
+  // lundis des semaines affichées pour le mois
+  function gridWeeks() {
+    const first = new Date(Date.UTC(y, m - 1, 1));
+    const last = new Date(Date.UTC(y, m, 0));
+    const weeks = [];
+    for (let mon = mondayOf(first); mon <= last; mon = addDays(mon, 7)) weeks.push(mon);
+    return weeks;
+  }
+
+  async function load() {
+    const mine = ++seq;
+    loading = true;
+    draw();
+    try {
+      const data = await api(`/guilds/${state.gid}/week?year=${y}&month=${m}`);
+      if (mine !== seq) return; // un autre mois a été demandé entre-temps
+      byDay = new Map();
+      for (const s of data.sessions) {
+        const k = parisKey(s.startTs);
+        if (!byDay.has(k)) byDay.set(k, []);
+        byDay.get(k).push(s);
+      }
+    } catch (err) {
+      if (mine !== seq) return;
+      if (err.code === 401) return render();
+      byDay = new Map();
+      toast(err.message, "err");
+    }
+    loading = false;
+    draw();
+  }
+
+  function go(delta) {
+    m += delta;
+    if (m < 1) { m = 12; y--; }
+    if (m > 12) { m = 1; y++; }
+
+    // la semaine choisie reste affichée si elle est dans le nouveau mois, sinon on retombe sur la semaine en cours (si visible)
+    const keys = gridWeeks().map(dayKey);
+    if (!keys.includes(sel)) {
+      const thisWeek = dayKey(mondayOf(today));
+      sel = keys.includes(thisWeek) ? thisWeek : null;
+    }
+    load();
+  }
+
+  function goToday() {
+    y = today.getUTCFullYear(); m = today.getUTCMonth() + 1;
+    sel = dayKey(mondayOf(today));
+    load();
+  }
+
+  function pick(mondayKey) { sel = mondayKey; draw(); }
+
+  function sessionsOf(monday) {
+    const list = [];
+    for (let i = 0; i < 7; i++) list.push(...(byDay.get(dayKey(addDays(monday, i))) || []));
+    return list.sort((a, b) => a.startTs - b.startTs);
+  }
+
+  function weekList() {
+    if (!sel) return h("div", { class: "empty-state" }, "Clique sur une semaine (S50…) ou sur un jour pour voir ses sessions.");
+
+    const monday = fromKey(sel);
+    const list = sessionsOf(monday);
+    const title = `Semaine ${isoWeekNumber(monday)} — ${rangeLabel(monday)}`;
+
+    const head = h("div", { class: "wk-head" },
+      h("div", {}, h("h3", { text: `📅 ${title}` }), h("div", { class: "sub", text: `${list.length} session(s) · heure de Paris` })),
+      list.length ? h("button", { class: "btn small", onclick: () => copyText(weekText(title, list)) }, "📋 Copier pour Discord") : null);
+
+    if (loading) return h("div", {}, head, h("div", { class: "empty-state" }, "Chargement…"));
+    if (!list.length) return h("div", {}, head, h("div", { class: "empty-state" }, "Aucune session prévue cette semaine."));
+
+    const days = [];
+    let lastDay = null;
+    for (const s of list) {
+      const k = parisKey(s.startTs);
+      if (k !== lastDay) {
+        const d = fromKey(k);
+        days.push(h("h4", { class: "wk-day", text: `${FULL_WEEK_DAYS[(d.getUTCDay() + 6) % 7]} ${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}` }));
+        lastDay = k;
+      }
+
+      const end = s.startTs + s.durationMin * 60000;
+      days.push(h("div", { class: "wk-sess" },
+        h("div", { class: "wk-time" }, `${fmtHM(s.startTs)} → ${fmtHM(end)}`, parisKey(end) !== k ? h("small", { text: " (+1j)" }) : null),
+        h("div", { class: "wk-body" },
+          h("strong", { text: s.title }),
+          h("div", { class: "sub", text: `${s.jdrName} · ${fmtDur(s.durationMin)} · #${s.id}` }),
+          s.description ? h("div", { class: "msg wk-desc" }, md(s.description)) : null)));
+    }
+
+    return h("div", {}, head, days);
+  }
+
+  // même mise en forme que /jdr_session_semaine, à coller dans un salon d'annonces
+  function weekText(title, list) {
+    const blocks = list.map(s => {
+      const d = fromKey(parisKey(s.startTs));
+      const end = s.startTs + s.durationMin * 60000;
+      return `**${FULL_WEEK_DAYS[(d.getUTCDay() + 6) % 7]} ${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} · ${fmtHM(s.startTs)} → ${fmtHM(end)}${parisKey(end) !== parisKey(s.startTs) ? " (+1j)" : ""}**\n` +
+        `**${s.title}** — *${s.jdrName}* \`#${s.id}\`` + (s.description ? `\n${s.description}` : "");
+    });
+    return [`📅 **${title}**`, ...blocks].join("\n\n");
+  }
+
+  function draw() {
+    const head = h("div", { class: "cal-head" },
+      h("button", { class: "btn small", title: "Mois précédent", onclick: () => go(-1) }, "‹"),
+      h("h3", { text: `${MONTH_NAMES[m - 1]} ${y}` }),
+      h("button", { class: "btn small", title: "Mois suivant", onclick: () => go(1) }, "›"),
+      h("span", { class: "grow" }),
+      h("button", { class: "btn small", onclick: goToday }, "Aujourd’hui"));
+
+    const grid = h("div", { class: "cal" },
+      h("div", { class: "cal-row cal-dow" }, h("span"), WEEK_DAYS.map(n => h("span", { text: n }))));
+
+    for (const monday of gridWeeks()) {
+      const mk = dayKey(monday);
+      const row = h("div", { class: `cal-row${mk === sel ? " sel" : ""}` },
+        h("button", { class: "cal-wk", title: "Voir les sessions de cette semaine", onclick: () => pick(mk) }, `S${isoWeekNumber(monday)}`));
+
+      for (let i = 0; i < 7; i++) {
+        const day = addDays(monday, i), k = dayKey(day), n = (byDay.get(k) || []).length;
+        row.append(h("button", {
+          class: `cal-day${day.getUTCMonth() + 1 !== m ? " other" : ""}${k === todayKey ? " today" : ""}`,
+          title: n ? `${n} session(s)` : null,
+          onclick: () => pick(mk)
+        }, h("span", { text: day.getUTCDate() }), n ? h("em", { text: n }) : null));
+      }
+      grid.append(row);
+    }
+
+    root.replaceChildren(head, grid, h("div", { class: "wk-list" }, weekList()));
+  }
+
+  load();
+  return root;
 }
 
 // ---------- accueil ----------
