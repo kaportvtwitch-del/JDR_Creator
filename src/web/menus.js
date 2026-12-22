@@ -12,6 +12,7 @@ const MENUS = [
     sections: [
       { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["__roles_gestion", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
       { id: "cm", label: "Rôles CM", icon: "📣", commands: ["__roles_cm", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
+      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
       { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["__roles_spec", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
     ]
   },
@@ -82,6 +83,8 @@ const META = {
   jdr_cm_list: { label: "Liste des rôles CM", auto: true },
   jdr_cm_add: { label: "Ajouter un rôle CM" },
   jdr_cm_del: { label: "Retirer un rôle CM", danger: true },
+
+  jdr_mj_perms: { label: "Donner aux MJ la gestion des permissions de leur catégorie" },
 
   jdr_spec_list: { label: "Liste des rôles spectateurs", auto: true },
   jdr_spec_add: { label: "Ajouter un rôle spectateur" },

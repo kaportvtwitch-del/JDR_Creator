@@ -76,6 +76,7 @@ module.exports = {
             allow: [
               PermissionFlagsBits.ViewChannel,
               PermissionFlagsBits.ManageChannels,
+              PermissionFlagsBits.ManageRoles, // « Gérer les permissions » : seulement dans la catégorie de ce JDR
               PermissionFlagsBits.ManageMessages,
               PermissionFlagsBits.SendMessages,
               PermissionFlagsBits.ReadMessageHistory,
