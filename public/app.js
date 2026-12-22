@@ -230,7 +230,7 @@ const PREFILL = {
   jdr_session_edit: { trigger: "id", fields: ["titre", "date", "duree", "description", "groupe"] }
 };
 
-function commandCard(name) {
+function commandCard(name, opts = {}) {
   const cmd = state.ctx.commands[name];
   if (!cmd) return null;
 
@@ -300,6 +300,7 @@ function commandCard(name) {
     try {
       const { messages } = await api(`/guilds/${state.gid}/run`, { method: "POST", body: { command: name, values } });
       out.replaceChildren(renderMessages(messages, cmd.fields.some(f => f.name === "forcer") ? () => run({ forcer: true }) : null));
+      if (opts.onDone && messages.some(m => /^✅/.test(m.content || ""))) { opts.onDone(); return; } // fenêtre d'un tableau : on referme et on actualise
       if (pre) {
         // modification réussie : on recharge les valeurs enregistrées (en cas d'erreur ou de conflit, la saisie est conservée)
         if (messages.some(m => /^✅/.test(m.content || ""))) {
@@ -316,9 +317,19 @@ function commandCard(name) {
     }
   }
 
+  // valeurs imposées par un tableau (JDR, session…) : champs pré-remplis et masqués
+  for (const [k, v] of Object.entries(opts.preset || {})) {
+    const f = fieldNamed(k);
+    if (!f) continue;
+    const val = v && typeof v === "object" ? v.value : v;
+    f.setValue(val, v && typeof v === "object" ? v.label : undefined);
+    f.el.style.display = "none";
+    if (pre && k === pre.trigger) loadPrefill(val);
+  }
+
   submit.addEventListener("click", () => run());
   const card = h("div", { class: "card cmd" },
-    h("h3", { text: cmd.label }),
+    h("h3", { text: opts.title || cmd.label }),
     h("p", { class: "desc", text: cmd.description }),
     fields.map(f => f.el),
     h("div", { class: "actions" }, submit),
@@ -337,43 +348,194 @@ async function refreshOverview() {
   } catch {}
 }
 
-async function quickRun(command, values, okText) {
+async function quickRun(command, values, okText, after) {
   try {
     const { messages } = await api(`/guilds/${state.gid}/run`, { method: "POST", body: { command, values } });
     const text = messages.map(m => m.content).filter(Boolean).join("\n");
     toast(text || okText, /^(❌|⛔|⚠️)/.test(text) ? "err" : "ok");
-    await refreshOverview();
+    await (after ? after() : refreshOverview());
   } catch (err) { toast(err.message, "err"); }
 }
 
+// ---------- fenêtre (formulaire d'une commande ouvert depuis un bouton de tableau) ----------
+function openModal(title, content) {
+  const back = h("div", { class: "modal-back" });
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  back.append(h("div", { class: "modal", role: "dialog", "aria-label": title },
+    h("div", { class: "modal-head" }, h("h3", { text: title }), h("button", { class: "btn small", type: "button", onclick: close }, "✕")),
+    content));
+  back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+  document.addEventListener("keydown", onKey);
+  document.body.append(back);
+  return close;
+}
+
+function openCommand(name, { title, preset, onDone } = {}) {
+  let close = () => {};
+  const card = commandCard(name, { title, preset, onDone: () => { close(); if (onDone) onDone(); } });
+  if (!card) return toast("Action non autorisée", "err");
+  close = openModal(title || state.ctx.commands[name].label, card);
+}
+
+// ---------- tableau avec boutons ----------
+//   load()       → lignes          cols → en-têtes         cells(r) → contenu des colonnes
+//   actions(r, reload) → boutons de fin de ligne           add { label, cmd, preset(), disabled() } → bouton « Ajouter »
+//   toolbar(redraw, reload) → filtres (ex : choix du JDR)  filter(rows) → filtre local     blocked() → message si rien à afficher
+function listCard(o) {
+  const root = h("div", { class: "card cmd tablecard" });
+  let rows = null, seq = 0;
+
+  async function load() {
+    const mine = ++seq;
+    rows = null; draw();
+    try { const r = await o.load(); if (mine !== seq) return; rows = r; }
+    catch (err) { if (mine !== seq) return; if (err.code === 401) return render(); toast(err.message, "err"); rows = []; }
+    draw();
+  }
+
+  function draw() {
+    const blocked = o.blocked ? o.blocked() : null;
+    const add = o.add ? h("button", {
+      class: "btn primary small", type: "button", disabled: !!(o.add.disabled && o.add.disabled()),
+      onclick: () => openCommand(o.add.cmd, { title: o.add.label.replace(/^\S+\s/, ""), preset: o.add.preset ? o.add.preset() : null, onDone: load })
+    }, o.add.label) : null;
+
+    const head = h("div", { class: "tbl-head" }, h("h3", { text: o.title }), h("span", { class: "grow" }), o.toolbar ? o.toolbar(draw, load) : null, add);
+    const shown = rows && (o.filter ? o.filter(rows) : rows);
+
+    let body;
+    if (blocked) body = h("div", { class: "empty-state", text: blocked });
+    else if (rows === null) body = h("div", { class: "empty-state", text: "Chargement…" });
+    else if (!shown.length) body = h("div", { class: "empty-state", text: o.empty || "Rien à afficher" });
+    else body = h("div", { class: "tbl-wrap" }, h("table", {},
+      h("tr", {}, o.cols.map(c => h("th", { text: c })), h("th")),
+      shown.map(r => h("tr", {}, o.cells(r).map(c => h("td", {}, c)), h("td", { class: "row-actions" }, o.actions ? o.actions(r, load) : null)))));
+
+    root.replaceChildren(head, body);
+  }
+
+  load();
+  return root;
+}
+
+const rowBtn = (label, onclick, cls = "") => h("button", { class: `btn small ${cls}`, type: "button", onclick }, label);
+const sub = (text) => h("div", { class: "sub", text });
+const jdrSelect = (jdrs, value, onchange, all) => h("select", { class: "tb-select", onchange: (e) => onchange(e.target.value) },
+  h("option", { value: "" }, all || "— choisir un JDR —"),
+  jdrs.map(j => h("option", { value: String(j.id), selected: String(j.id) === String(value) }, j.name)));
+const tableOf = async (name, extra = "") => (await api(`/guilds/${state.gid}/table?name=${name}${extra}`)).rows;
+async function loadOverview() { state.overview = await api(`/guilds/${state.gid}/overview`); return state.overview; }
+
+function jdrsView() {
+  const staff = state.ctx.access.staff;
+  return listCard({
+    title: "📜 Liste des JDR", cols: ["JDR", "MJ principal"], empty: "Aucun JDR",
+    load: async () => (await loadOverview()).jdrs,
+    add: staff ? { label: "➕ Créer un JDR", cmd: "jdr_create" } : null,
+    cells: (j) => [h("strong", { text: j.name }), j.ownerName],
+    actions: (j, reload) => !staff ? null : [
+      rowBtn("👤 Propriétaire", () => openCommand("jdr_proprietaire", { title: `Propriétaire de « ${j.name} »`, preset: { jdr: { value: String(j.id), label: j.name } }, onDone: reload })),
+      rowBtn("📜 Historique", () => openCommand("jdr_historique", { title: `Historique de « ${j.name} »`, preset: { jdr: { value: String(j.id), label: j.name } } })),
+      rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer définitivement « ${j.name} » (salons, rôles et données) ?`)) quickRun("jdr_delete", { id: j.id }, "JDR supprimé", reload); }, "danger")
+    ]
+  });
+}
+
+function sessionsView() {
+  let jdrs = state.overview?.jdrs || [], filter = "";
+  const label = (id) => jdrs.find(j => String(j.id) === String(id))?.name;
+  return listCard({
+    title: "🗓️ Sessions à venir", cols: ["Début", "Session"], empty: "Aucune session à venir",
+    load: async () => {
+      const o = await loadOverview(); jdrs = o.jdrs;
+      if (!filter && jdrs.length === 1) filter = String(jdrs[0].id);
+      return o.sessions;
+    },
+    filter: (rows) => filter ? rows.filter(s => String(s.jdrId) === filter) : rows,
+    toolbar: (redraw) => jdrs.length > 1 ? jdrSelect(jdrs, filter, (v) => { filter = v; redraw(); }, "Tous mes JDR") : null,
+    add: { label: "➕ Ajouter une session", cmd: "jdr_session_add", preset: () => filter ? { jdr: { value: filter, label: label(filter) } } : null },
+    cells: (s) => [fmtDate(s.startTs), [h("strong", { text: s.title }), sub(`${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)} · #${s.id}`)]],
+    actions: (s, reload) => [
+      rowBtn("✏️ Modifier", () => openCommand("jdr_session_edit", { title: `Modifier « ${s.title} »`, preset: { id: { value: String(s.id), label: `#${s.id} · ${s.title}` } }, onDone: reload })),
+      rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer la session « ${s.title} » ?`)) quickRun("jdr_session_del", { id: s.id }, "Session supprimée", reload); }, "danger")
+    ]
+  });
+}
+
+function playersView() {
+  let jdrs = state.overview?.jdrs || [], pj = "";
+  return listCard({
+    title: "👥 Joueurs", cols: ["Joueur"], empty: "Aucun joueur dans ce JDR",
+    load: async () => {
+      jdrs = (state.overview || await loadOverview()).jdrs;
+      if (!pj && jdrs.length === 1) pj = String(jdrs[0].id);
+      return pj ? tableOf("players", `&jdr=${encodeURIComponent(pj)}`) : [];
+    },
+    blocked: () => pj ? null : "Choisis un JDR pour voir ses joueurs.",
+    toolbar: (redraw, reload) => jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; reload(); }) : null,
+    add: { label: "➕ Ajouter un joueur", cmd: "jdr_joueur_add", disabled: () => !pj, preset: () => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name } }) },
+    cells: (p) => [h("div", { class: "who" }, p.avatar ? h("img", { src: p.avatar, alt: "" }) : null, h("div", {}, h("strong", { text: p.name }), p.username ? sub(`@${p.username}`) : null))],
+    actions: (p, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Retirer ${p.name} de ce JDR ?`)) quickRun("jdr_joueur_del", { jdr: pj, joueur: p.id }, "Joueur retiré", reload); }, "danger")]
+  });
+}
+
+function stylesView() {
+  return listCard({
+    title: "🎨 Styles de JDR", cols: ["Style", "JDR concernés"], empty: "Aucun style",
+    load: () => tableOf("styles"),
+    add: { label: "➕ Ajouter un style", cmd: "jdr_style_add" },
+    cells: (x) => [h("strong", { text: `${x.emoji} ${x.label}` }), String(x.count)],
+    actions: (x, reload) => [rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer le style « ${x.label} » ?`)) quickRun("jdr_style_delete", { nom: x.key }, "Style supprimé", reload); }, "danger")]
+  });
+}
+
+const ROLE_TABLES = {
+  gestion: { title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
+  cm: { title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
+  spec: { title: "👁️ Rôles spectateurs", add: "jdr_spec_add", del: "jdr_spec_del", empty: "Aucun rôle spectateur" }
+};
+function rolesView(kind) {
+  const c = ROLE_TABLES[kind];
+  return listCard({
+    title: c.title, cols: ["Rôle"], empty: c.empty,
+    load: () => tableOf(kind),
+    add: { label: "➕ Ajouter un rôle", cmd: c.add },
+    cells: (r) => [h("span", { class: "role-chip", style: r.color ? `--rc:${r.color}` : null, text: r.name })],
+    actions: (r, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Retirer le rôle « ${r.name} » ?`)) quickRun(c.del, { role: r.id }, "Rôle retiré", reload); }, "danger")]
+  });
+}
+
+function streamersView() {
+  return listCard({
+    title: "🎥 Streamers Twitch surveillés", cols: ["Streamer"], empty: "Aucun streamer surveillé",
+    load: () => tableOf("streamers"),
+    add: { label: "➕ Ajouter un streamer", cmd: "jdr_twitch_add" },
+    cells: (r) => [h("a", { href: `https://twitch.tv/${encodeURIComponent(r.login)}`, target: "_blank", rel: "noopener noreferrer", text: r.displayName })],
+    actions: (r, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Ne plus surveiller ${r.displayName} ?`)) quickRun("jdr_twitch_delete", { streamer: r.login }, "Streamer retiré", reload); }, "danger")]
+  });
+}
+
+const VIEWS = {
+  __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __styles: stylesView, __streamers: streamersView,
+  __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
+};
+
+// formulaires remplacés par les boutons des tableaux (les commandes restent autorisées côté serveur)
+const COVERED = new Set([
+  "jdr_create", "jdr_proprietaire", "jdr_historique",
+  "jdr_session_add", "jdr_session_edit", "jdr_session_del",
+  "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del",
+  "jdr_style_liste", "jdr_style_add", "jdr_style_delete",
+  "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del",
+  "jdr_cm_list", "jdr_cm_add", "jdr_cm_del",
+  "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
+  "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete"
+]);
+
 function specialViews(which) {
   if (which === "__semaine") return [weekView()];
-
-  const o = state.overview;
-  const wrap = h("div", { "data-special": which });
-  if (!o) { wrap.append(h("div", { class: "card cmd empty-state" }, "Chargement…")); return [wrap]; }
-
-  if (which === "__jdrs") {
-    const rows = o.jdrs.map(j => h("tr", {},
-      h("td", { text: j.name }), h("td", { text: j.ownerName }),
-      state.ctx.access.staff ? h("td", {}, h("button", { class: "btn danger small", onclick: () => {
-        if (confirm(`Supprimer définitivement « ${j.name} » (salons, rôles et données) ?`)) quickRun("jdr_delete", { id: j.id }, "JDR supprimé");
-      } }, "🗑 Supprimer")) : null));
-
-    wrap.append(h("div", { class: "card cmd" }, h("h3", {}, "📜 Liste des JDR"),
-      o.jdrs.length ? h("table", {}, h("tr", {}, h("th", {}, "JDR"), h("th", {}, "MJ principal"), h("th")), rows) : h("div", { class: "empty-state" }, "Aucun JDR")));
-  } else {
-    const rows = o.sessions.map(s => h("tr", {},
-      h("td", { text: fmtDate(s.startTs) }),
-      h("td", {}, h("strong", { text: s.title }), h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)} · #${s.id}` })),
-      h("td", {}, h("button", { class: "btn danger small", onclick: () => {
-        if (confirm(`Supprimer la session « ${s.title} » ?`)) quickRun("jdr_session_del", { id: s.id }, "Session supprimée");
-      } }, "🗑"))));
-
-    wrap.append(h("div", { class: "card cmd" }, h("h3", {}, "🗓️ Sessions à venir"),
-      o.sessions.length ? h("table", {}, h("tr", {}, h("th", {}, "Début"), h("th", {}, "Session"), h("th")), rows) : h("div", { class: "empty-state" }, "Aucune session à venir")));
-  }
-  return [wrap];
+  return VIEWS[which] ? [VIEWS[which]()] : [];
 }
 
 // ---------- vue « Semaine » : calendrier du mois, un clic sur une semaine affiche ses sessions ----------
@@ -631,7 +793,7 @@ function shell() {
     main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menu.icon} ${menu.label}`));
     for (const c of section.commands) {
       if (c.startsWith("__")) main.append(...specialViews(c));
-      else { const card = commandCard(c); if (card) main.append(card); }
+      else if (!COVERED.has(c)) { const card = commandCard(c); if (card) main.append(card); }
     }
   }
 

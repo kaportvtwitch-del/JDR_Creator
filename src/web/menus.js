@@ -3,15 +3,16 @@
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
 // « week » = planning de la semaine : gestionnaires, CM et MJ
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
-// « __jdrs », « __sessions » et « __semaine » sont des vues spéciales du panel (liste des JDR / sessions à venir / calendrier de la semaine).
+// Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers) et calendrier de la semaine.
+// Les commandes qui restent dans la liste servent aux boutons de ces tableaux (droits) : le panel n'en affiche plus le formulaire.
 // ==================================================
 const MENUS = [
   {
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
-      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
-      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
-      { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
+      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["__roles_gestion", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
+      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["__roles_cm", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
+      { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["__roles_spec", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
     ]
   },
   {
@@ -20,18 +21,18 @@ const MENUS = [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions"] },
       { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
-        "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
+        "__streamers", "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
         "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete", "jdr_twitch_terme"
       ] },
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["jdr_calendrier_set", "jdr_liste_send"] },
-      { id: "styles", label: "Styles", icon: "🎨", commands: ["jdr_style_liste", "jdr_style_add", "jdr_style_delete"] }
+      { id: "styles", label: "Styles", icon: "🎨", commands: ["__styles", "jdr_style_liste", "jdr_style_add", "jdr_style_delete"] }
     ]
   },
   {
     id: "mj", label: "MJ", icon: "🎲", level: "mj",
     sections: [
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_add", "jdr_session_edit", "jdr_session_del"] },
-      { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
+      { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
       { id: "profil", label: "Profil du JDR", icon: "📖", commands: ["jdr_profil"] },
       { id: "rappels", label: "Rappels & annonces", icon: "⏰", commands: ["jdr_rappel", "jdr_annonce_salon"] }

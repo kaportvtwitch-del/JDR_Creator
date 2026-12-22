@@ -13,6 +13,13 @@ const { getMonthSessions } = require("./weekData");
 const { attachGroups } = require("../utils/groups");
 const { listGroups } = require("../database/groupRepository");
 const { getStyles } = require("../utils/styles");
+const db = require("../database/mysql");
+const { getGuild } = require("../database/guildRepository");
+const { getCmRoles } = require("../database/sessionRepository");
+const { getSpecRoles } = require("../database/specRepository");
+const { listStreamers } = require("../database/twitchRepository");
+const { getAllJdr } = require("../database/jdrRepository");
+const { getProfilesByGuild } = require("../database/profileRepository");
 
 const DISCORD_API = "https://discord.com/api/v10";
 
@@ -384,6 +391,65 @@ module.exports = function startWeb(client) {
     }
 
     res.json({ values: {} });
+  }));
+
+  // ---------- listes affichées en tableaux (joueurs d'un JDR, styles, rôles, streamers) ----------
+  // Lecture seule : chaque liste exige le droit d'utiliser la commande « liste » correspondante.
+  const TABLE_NEEDS = {
+    players: "jdr_joueur_list", styles: "jdr_style_liste", gestion: "jdr_gestion_list",
+    cm: "jdr_cm_list", spec: "jdr_spec_list", streamers: "jdr_twitch_liste"
+  };
+
+  api.get("/guilds/:gid/table", guildCtx, wrap(async (req, res) => {
+    const name = String(req.query.name || "");
+    const need = TABLE_NEEDS[name];
+    if (!need || !allowedCommands(req.access).has(need)) return res.status(403).json({ error: "Liste non autorisée" });
+
+    const { guild, access } = req;
+    const roleRows = (ids) => (ids || []).map(id => {
+      const r = guild.roles.cache.get(String(id));
+      return { id: String(id), name: r ? r.name : "Rôle supprimé", color: r && r.color ? r.hexColor : null };
+    });
+
+    if (name === "players") {
+      const jdr = access.manageable.find(j => String(j.id) === String(req.query.jdr));
+      if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+
+      const [rows] = await db.execute("SELECT userId FROM jdr_players WHERE jdrId = ?", [jdr.id]);
+      const list = await Promise.all(rows.map(async r => {
+        const m = guild.members.cache.get(r.userId) || (await guild.members.fetch(r.userId).catch(() => null));
+        return {
+          id: r.userId,
+          name: m ? m.displayName : "Membre parti du serveur",
+          username: m ? m.user.username : null,
+          avatar: m ? m.displayAvatarURL({ size: 64 }) : null
+        };
+      }));
+      return res.json({ rows: list.sort((a, b) => a.name.localeCompare(b.name, "fr")) });
+    }
+
+    if (name === "styles") {
+      const [styles, jdrs, profiles] = await Promise.all([getStyles(guild.id), getAllJdr(guild.id), getProfilesByGuild(guild.id)]);
+      const counts = new Map();
+      for (const j of jdrs) {
+        const key = profiles.get(j.id)?.style;
+        if (styles.some(x => x.key === key)) counts.set(key, (counts.get(key) || 0) + 1);
+      }
+      return res.json({ rows: styles.map(x => ({ key: x.key, emoji: x.emoji, label: x.label, count: counts.get(x.key) || 0 })) });
+    }
+
+    if (name === "gestion") {
+      const g = await getGuild(guild.id);
+      let ids = g.allowedRoles;
+      if (typeof ids === "string") { try { ids = JSON.parse(ids); } catch { ids = []; } }
+      return res.json({ rows: roleRows(ids) });
+    }
+    if (name === "cm") return res.json({ rows: roleRows(await getCmRoles(guild.id)) });
+    if (name === "spec") return res.json({ rows: roleRows(await getSpecRoles(guild.id)) });
+
+    // streamers
+    const rows = await listStreamers(guild.id);
+    res.json({ rows: rows.map(r => ({ login: r.login, displayName: r.displayName || r.login })) });
   }));
 
   // ---------- recherche de membres (joueur, propriétaire…) ----------
