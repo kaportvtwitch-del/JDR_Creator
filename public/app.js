@@ -573,6 +573,35 @@ function homeView() {
   return [h("h1", {}, "Bienvenue"), h("p", { class: "sub" }, "Choisis une section dans le menu de gauche."), box];
 }
 
+// ---------- présentation du bot (écran de connexion et choix du serveur) ----------
+const DISCORD_INVITE = "https://discord.gg/XT2nRmBYYx";
+const BOT_INVITE = "https://discord.com/oauth2/authorize?client_id=1515749805639471195";
+
+function discordLink(cls = "btn discord") {
+  return h("a", { class: cls, href: DISCORD_INVITE, target: "_blank", rel: "noopener noreferrer" }, "💬 Rejoindre notre serveur Discord JDR");
+}
+
+function botIntro() {
+  const feat = (icon, title, text) => h("div", { class: "feat" }, h("div", { class: "fi", text: icon }), h("strong", { text: title }), h("span", { text }));
+  return h("section", { class: "intro" },
+    h("img", { class: "banner", src: "/img/banniere.webp", alt: "JDR Creator, le bot Discord des jeux de rôle", width: "1400", height: "495" }),
+    h("div", { class: "intro-body" },
+      h("img", { class: "logo", src: "/img/logo.webp", alt: "", width: "96", height: "96" }),
+      h("div", {},
+        h("h1", { text: "JDR Creator" }),
+        h("p", { class: "tagline", text: "Le bot Discord qui organise tes parties de jeu de rôle : JDR, sessions, annonces et lives Twitch." }))),
+    h("div", { class: "feats" },
+      feat("🎲", "JDR clés en main", "Création des salons et des rôles, fiche du JDR, joueurs, MJ et spectateurs."),
+      feat("📅", "Sessions & calendrier", "Planifie tes sessions, consulte le planning de la semaine, reçois des rappels."),
+      feat("📣", "Annonces & Twitch", "Annonces de sessions et notifications de live, avec le rôle à mentionner."),
+      feat("🛡️", "Gestion par rôles", "Chacun ne voit, selon ses rôles Discord, que ce qu’il a le droit de gérer.")),
+    h("div", { class: "invite" },
+      h("span", { text: "Une question, envie de jouer avec nous ou de découvrir la communauté ?" }),
+      h("div", { class: "invite-btns" },
+        discordLink(),
+        h("a", { class: "btn invite-bot", href: BOT_INVITE, target: "_blank", rel: "noopener noreferrer" }, "➕ Inviter le bot sur mon serveur"))));
+}
+
 // ---------- coquille ----------
 function setRoute() {
   const [, gid, menu, section] = location.hash.split("/");
@@ -622,18 +651,19 @@ function shell() {
 function loginView() {
   const err = new URLSearchParams(location.search).get("erreur");
   const msgs = { refuse: "Connexion refusée sur Discord.", etat: "Session de connexion expirée, réessaie.", connexion: "Connexion impossible, réessaie dans un instant." };
-  return h("div", { class: "center" }, h("div", { class: "card login" },
-    h("h1", {}, "🎲 Panel JDR"),
-    h("p", {}, "Gère tes JDR, sessions, annonces et Twitch depuis le navigateur."),
-    err ? h("p", { style: "color:var(--bad)", text: msgs[err] || "Erreur de connexion." }) : null,
-    h("a", { class: "btn primary", href: "/auth/login" }, "Se connecter avec Discord"),
-    h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")));
+  return h("div", { class: "landing" }, botIntro(),
+    h("div", { class: "card login" },
+      h("h2", {}, "🎲 Panel JDR"),
+      h("p", {}, "Gère tes JDR, sessions, annonces et Twitch depuis le navigateur."),
+      err ? h("p", { style: "color:var(--bad)", text: msgs[err] || "Erreur de connexion." }) : null,
+      h("a", { class: "btn primary", href: "/auth/login" }, "Se connecter avec Discord"),
+      h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")));
 }
 
 function guildsView() {
   const { guilds } = state.me;
-  return h("div", { class: "center" }, h("div", {},
-    h("h1", { style: "text-align:center" }, "Choisis un serveur"),
+  return h("div", { class: "landing" }, botIntro(), h("div", { class: "guild-pick" },
+    h("h2", { style: "text-align:center" }, "Choisis un serveur"),
     guilds.length
       ? h("div", { class: "guilds" }, guilds.map(g => h("a", { class: "card guild", href: `#/${g.id}`, style: "text-decoration:none;color:inherit" },
           g.icon ? h("img", { src: g.icon, alt: "" }) : h("div", { class: "ph", text: g.name.slice(0, 1) }),
