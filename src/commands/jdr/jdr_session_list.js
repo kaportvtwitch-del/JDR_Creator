@@ -3,6 +3,7 @@ const { getAllJdr } = require("../../database/jdrRepository");
 const { getUpcomingSessions } = require("../../database/sessionRepository");
 const { isAllowed } = require("../../utils/permissions");
 const { fmtDateShort, fmtTime, fmtDuration } = require("../../utils/sessionUtils");
+const { attachGroups } = require("../../utils/groups");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -43,9 +44,11 @@ module.exports = {
         return interaction.editReply("❌ Aucune session à venir");
       }
 
+      await attachGroups(sessions);
+
       const lines = sessions.map(s =>
         `\`#${s.id}\` **${fmtDateShort(s.startTs)}** ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)}\n` +
-        `↳ ${s.title} — *${visible.get(s.jdrId).name}*`
+        `↳ ${s.title} — *${visible.get(s.jdrId).name}*${s.groupName ? ` · 👥 ${s.groupName}` : ""}`
       );
 
       let text = "";

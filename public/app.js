@@ -204,7 +204,7 @@ function buildField(f, cmdName) {
     }
     case "autocomplete":
     case "session": {
-      control = searchField(f, cmdName, async (q) => (await api(`/guilds/${state.gid}/autocomplete?command=${cmdName}&option=${f.name}&q=${encodeURIComponent(q)}`)).choices);
+      control = searchField(f, cmdName, async (q) => (await api(`/guilds/${state.gid}/autocomplete?command=${cmdName}&option=${f.name}&q=${encodeURIComponent(q)}${control.getCtx ? control.getCtx() : ""}`)).choices);
       getValue = control.getValue; reset = control.reset; setValue = control.setValue;
       break;
     }
@@ -227,7 +227,7 @@ function buildField(f, cmdName) {
 //   clear   : valeur envoyée à la commande quand tu vides un champ pour l'effacer
 const PREFILL = {
   jdr_profil: { trigger: "jdr", fields: ["style", "description"], clear: { description: "-" } },
-  jdr_session_edit: { trigger: "id", fields: ["titre", "date", "duree", "description"] }
+  jdr_session_edit: { trigger: "id", fields: ["titre", "date", "duree", "description", "groupe"] }
 };
 
 function commandCard(name) {
@@ -236,6 +236,16 @@ function commandCard(name) {
 
   const fields = cmd.fields.map(f => buildField(f, name));
   const out = h("div");
+
+  // champ « groupe » : sa liste dépend du JDR (ou de la session) choisi plus haut
+  const fieldNamed = (n) => fields.find(f => f.name === n);
+  const groupField = fieldNamed("groupe");
+  if (groupField) {
+    groupField.control.getCtx = () =>
+      `&ctx_jdr=${encodeURIComponent(fieldNamed("jdr")?.getValue() || "")}&ctx_id=${encodeURIComponent(fieldNamed("id")?.getValue() || "")}`;
+    const jdrField = fieldNamed("jdr");
+    if (jdrField) jdrField.control.onPick = () => groupField.reset(); // autre JDR : autres groupes
+  }
 
   const pre = PREFILL[name];
   const trigger = pre && fields.find(f => f.name === pre.trigger);
@@ -355,7 +365,7 @@ function specialViews(which) {
   } else {
     const rows = o.sessions.map(s => h("tr", {},
       h("td", { text: fmtDate(s.startTs) }),
-      h("td", {}, h("strong", { text: s.title }), h("div", { class: "sub", text: `${s.jdrName} · ${fmtDur(s.durationMin)} · #${s.id}` })),
+      h("td", {}, h("strong", { text: s.title }), h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)} · #${s.id}` })),
       h("td", {}, h("button", { class: "btn danger small", onclick: () => {
         if (confirm(`Supprimer la session « ${s.title} » ?`)) quickRun("jdr_session_del", { id: s.id }, "Session supprimée");
       } }, "🗑"))));
@@ -499,7 +509,7 @@ function weekView() {
         h("div", { class: "wk-time" }, `${fmtHM(s.startTs)} → ${fmtHM(end)}`, parisKey(end) !== k ? h("small", { text: " (+1j)" }) : null),
         h("div", { class: "wk-body" },
           h("strong", { text: s.title }),
-          h("div", { class: "sub", text: `${s.jdrName} · ${fmtDur(s.durationMin)} · #${s.id}` }),
+          h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)} · #${s.id}` }),
           s.description ? h("div", { class: "msg wk-desc" }, md(s.description)) : null)));
     }
 
@@ -512,7 +522,7 @@ function weekView() {
       const d = fromKey(parisKey(s.startTs));
       const end = s.startTs + s.durationMin * 60000;
       return `**${FULL_WEEK_DAYS[(d.getUTCDay() + 6) % 7]} ${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} · ${fmtHM(s.startTs)} → ${fmtHM(end)}${parisKey(end) !== parisKey(s.startTs) ? " (+1j)" : ""}**\n` +
-        `**${s.title}** — *${s.jdrName}* \`#${s.id}\`` + (s.description ? `\n${s.description}` : "");
+        `**${s.title}** — *${s.jdrName}*${s.groupName ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\`` + (s.description ? `\n${s.description}` : "");
     });
     return [`📅 **${title}**`, ...blocks].join("\n\n");
   }
@@ -559,37 +569,8 @@ function homeView() {
   else if (!o.mine.length) box.append(h("div", { class: "empty-state" }, "Aucune session à venir pour tes JDR."));
   else box.append(h("table", {}, o.mine.map(s => h("tr", {},
     h("td", { text: fmtDate(s.startTs) }),
-    h("td", {}, h("strong", { text: s.title }), h("div", { class: "sub", text: `${s.jdrName} · ${fmtDur(s.durationMin)}` }))))));
+    h("td", {}, h("strong", { text: s.title }), h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)}` }))))));
   return [h("h1", {}, "Bienvenue"), h("p", { class: "sub" }, "Choisis une section dans le menu de gauche."), box];
-}
-
-// ---------- présentation du bot (écran de connexion et choix du serveur) ----------
-const DISCORD_INVITE = "https://discord.gg/XT2nRmBYYx";
-const BOT_INVITE = "https://discord.com/oauth2/authorize?client_id=1515749805639471195";
-
-function discordLink(cls = "btn discord") {
-  return h("a", { class: cls, href: DISCORD_INVITE, target: "_blank", rel: "noopener noreferrer" }, "💬 Rejoindre notre serveur Discord JDR");
-}
-
-function botIntro() {
-  const feat = (icon, title, text) => h("div", { class: "feat" }, h("div", { class: "fi", text: icon }), h("strong", { text: title }), h("span", { text }));
-  return h("section", { class: "intro" },
-    h("img", { class: "banner", src: "/img/banniere.webp", alt: "JDR Creator, le bot Discord des jeux de rôle", width: "1400", height: "495" }),
-    h("div", { class: "intro-body" },
-      h("img", { class: "logo", src: "/img/logo.webp", alt: "", width: "96", height: "96" }),
-      h("div", {},
-        h("h1", { text: "JDR Creator" }),
-        h("p", { class: "tagline", text: "Le bot Discord qui organise tes parties de jeu de rôle : JDR, sessions, annonces et lives Twitch." }))),
-    h("div", { class: "feats" },
-      feat("🎲", "JDR clés en main", "Création des salons et des rôles, fiche du JDR, joueurs, MJ et spectateurs."),
-      feat("📅", "Sessions & calendrier", "Planifie tes sessions, consulte le planning de la semaine, reçois des rappels."),
-      feat("📣", "Annonces & Twitch", "Annonces de sessions et notifications de live, avec le rôle à mentionner."),
-      feat("🛡️", "Gestion par rôles", "Chacun ne voit, selon ses rôles Discord, que ce qu’il a le droit de gérer.")),
-    h("div", { class: "invite" },
-      h("span", { text: "Une question, envie de jouer avec nous ou de découvrir la communauté ?" }),
-      h("div", { class: "invite-btns" },
-        discordLink(),
-        h("a", { class: "btn invite-bot", href: BOT_INVITE, target: "_blank", rel: "noopener noreferrer" }, "➕ Inviter le bot sur mon serveur"))));
 }
 
 // ---------- coquille ----------
@@ -641,19 +622,18 @@ function shell() {
 function loginView() {
   const err = new URLSearchParams(location.search).get("erreur");
   const msgs = { refuse: "Connexion refusée sur Discord.", etat: "Session de connexion expirée, réessaie.", connexion: "Connexion impossible, réessaie dans un instant." };
-  return h("div", { class: "landing" }, botIntro(),
-    h("div", { class: "card login" },
-      h("h2", {}, "🎲 Panel JDR"),
-      h("p", {}, "Gère tes JDR, sessions, annonces et Twitch depuis le navigateur."),
-      err ? h("p", { style: "color:var(--bad)", text: msgs[err] || "Erreur de connexion." }) : null,
-      h("a", { class: "btn primary", href: "/auth/login" }, "Se connecter avec Discord"),
-      h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")));
+  return h("div", { class: "center" }, h("div", { class: "card login" },
+    h("h1", {}, "🎲 Panel JDR"),
+    h("p", {}, "Gère tes JDR, sessions, annonces et Twitch depuis le navigateur."),
+    err ? h("p", { style: "color:var(--bad)", text: msgs[err] || "Erreur de connexion." }) : null,
+    h("a", { class: "btn primary", href: "/auth/login" }, "Se connecter avec Discord"),
+    h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")));
 }
 
 function guildsView() {
   const { guilds } = state.me;
-  return h("div", { class: "landing" }, botIntro(), h("div", { class: "guild-pick" },
-    h("h2", { style: "text-align:center" }, "Choisis un serveur"),
+  return h("div", { class: "center" }, h("div", {},
+    h("h1", { style: "text-align:center" }, "Choisis un serveur"),
     guilds.length
       ? h("div", { class: "guilds" }, guilds.map(g => h("a", { class: "card guild", href: `#/${g.id}`, style: "text-decoration:none;color:inherit" },
           g.icon ? h("img", { src: g.icon, alt: "" }) : h("div", { class: "ph", text: g.name.slice(0, 1) }),

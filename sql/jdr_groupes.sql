@@ -1,0 +1,20 @@
+-- Groupes de joueurs par JDR (ex : 2 groupes de 4 joueurs en campagne sur le même JDR)
+-- Le bot crée aussi ces tables / cette colonne tout seul au premier usage : ce fichier sert si tu préfères le faire à la main (phpMyAdmin).
+
+CREATE TABLE IF NOT EXISTS jdr_groups (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  guildId VARCHAR(32) NOT NULL,
+  jdrId VARCHAR(32) NOT NULL,
+  name VARCHAR(50) NOT NULL,
+  INDEX idx_groups_jdr (jdrId)
+) DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS jdr_group_members (
+  groupId INT NOT NULL,
+  userId VARCHAR(32) NOT NULL,
+  PRIMARY KEY (groupId, userId)
+) DEFAULT CHARSET=utf8mb4;
+
+-- Groupe concerné par une session (NULL = tous les joueurs du JDR).
+-- À exécuter UNE seule fois (erreur « Duplicate column » si la colonne existe déjà : sans conséquence).
+ALTER TABLE jdr_sessions ADD COLUMN groupId INT NULL;

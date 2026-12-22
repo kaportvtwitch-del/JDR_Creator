@@ -3,6 +3,7 @@ const { getAllJdr } = require("../../database/jdrRepository");
 const { findOverlapping } = require("../../database/sessionRepository");
 const { parisParts, isoWeekOf, weekRange, canViewWeek } = require("../../utils/sessionUtils");
 const { buildWeekChunks, packWeek } = require("../../utils/calendar");
+const { attachGroups } = require("../../utils/groups");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -51,6 +52,7 @@ module.exports = {
         return interaction.editReply(`❌ Aucune session prévue la semaine ${week} (${range.label})`);
       }
 
+      await attachGroups(sessions);
       const messages = packWeek(buildWeekChunks(sessions, visible));
       const lastMsg = messages.length - 1;
 

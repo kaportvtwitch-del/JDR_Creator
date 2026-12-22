@@ -2,6 +2,7 @@ const { PermissionFlagsBits } = require("discord.js");
 const { META, FIELDS } = require("./menus");
 const { getAllJdr } = require("../database/jdrRepository");
 const { respondJdr } = require("../utils/autocomplete");
+const { jdrIdFromOptions } = require("../utils/groups");
 
 // Erreur affichable telle quelle à la personne (saisie invalide…)
 class UserError extends Error {}
@@ -243,7 +244,7 @@ async function runCommand({ client, guild, member, name, input }) {
 // ==================================================
 // Autocomplétion (même logique que sur Discord)
 // ==================================================
-async function autocomplete({ client, guild, member, name, option, q, manageableIds }) {
+async function autocomplete({ client, guild, member, name, option, q, manageableIds, ctx = {} }) {
   const cmd = client.commands.get(name);
   if (!cmd) return [];
 
@@ -253,12 +254,23 @@ async function autocomplete({ client, guild, member, name, option, q, manageable
     guild,
     member,
     user: member.user,
-    options: { getFocused: (full) => (full ? { name: option, value: q || "" } : q || "") },
+    options: {
+      getFocused: (full) => (full ? { name: option, value: q || "" } : q || ""),
+      // champs déjà remplis du formulaire (ex : le JDR ou la session, pour lister ses groupes)
+      getString: (n) => (ctx[n] ? String(ctx[n]) : null),
+      getInteger: (n) => (ctx[n] ? Number(ctx[n]) : null)
+    },
     respond: async (list) => { choices = list; }
   };
 
   if (typeof cmd.autocomplete === "function") await cmd.autocomplete(fake);
   else await respondJdr(fake);
+
+  // groupes : seulement ceux d'un JDR que la personne gère
+  if (option === "groupe") {
+    const jdrId = await jdrIdFromOptions(fake);
+    if (!jdrId || !manageableIds.has(jdrId)) return [];
+  }
 
   // un MJ ne voit que ses JDR
   if (option === "jdr" || (name === "jdr_delete" && option === "id")) {

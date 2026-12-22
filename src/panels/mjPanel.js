@@ -3,6 +3,7 @@ const { getStyles } = require("../utils/styles");
 const { isAllowed } = require("../utils/permissions");
 const { getJdr } = require("../database/jdrRepository");
 const { getProfile } = require("../database/profileRepository");
+const { listGroups, MAX_GROUPS } = require("../database/groupRepository");
 const { getSession, getUpcomingSessions, getSettings } = require("../database/sessionRepository");
 const {
   canManageJdr, parseDateInput, parseDuration, fmtDateShort, fmtTime, fmtDuration
@@ -52,6 +53,70 @@ async function upcomingOf(interaction, jdrId) {
     .slice(0, 25);
 }
 
+// Formulaire d'une nouvelle session (le groupe, s'il y en a un, voyage dans l'identifiant)
+const sessionModal = (jdrId, group) =>
+  modal(cid("j_sadd_m", group ? `${jdrId}:${group}` : jdrId), "Nouvelle session", [
+    { id: "titre", label: "Titre de la session", max: 100 },
+    { id: "date", label: "Début (JJ/MM/AAAA HH:mm, Paris)", placeholder: "20/12/2026 20:30", max: 16 },
+    { id: "duree", label: "Durée estimée", placeholder: "3h, 2h30 ou 90min", max: 10 },
+    { id: "description", label: "Description (teaser)", paragraph: true, max: 1500 }
+  ]);
+
+async function showGroups(interaction, jdr) {
+  const groups = await listGroups(jdr.id);
+
+  const lines = groups.length
+    ? groups.map(g => `👥 **${g.name}** (${g.members.length}) : ${g.members.map(u => `<@${u}>`).join(" ") || "*aucun joueur*"}`).join("\n")
+    : "*Aucun groupe : les sessions concernent tous les joueurs du JDR.*";
+
+  return render(interaction, {
+    embeds: [embed("👥 Groupes", `JDR **${jdr.name}**\n\n${lines}`.slice(0, 4000), 0x57f287)],
+    components: [
+      row(
+        ...(groups.length < MAX_GROUPS ? [button(cid("j_gadd", jdr.id), "➕ Groupe", ButtonStyle.Success)] : []),
+        ...(groups.length ? [button(cid("j_gdel", jdr.id), "➖ Groupe", ButtonStyle.Danger), button(cid("j_gmem", jdr.id), "🧑‍🤝‍🧑 Joueurs d’un groupe", ButtonStyle.Primary)] : [])
+      ),
+      backToMenu(jdr)
+    ].filter(c => c.components.length)
+  });
+}
+
+// choix d'un groupe parmi ceux du JDR
+async function pickGroup(interaction, jdr, nextAction, title, placeholder) {
+  const groups = await listGroups(jdr.id);
+
+  if (!groups.length) {
+    return render(interaction, {
+      embeds: [embed(title, "❌ Ce JDR n’a pas encore de groupe.", 0x57f287)],
+      components: [row(button(cid("j_grp", jdr.id), "⬅ Retour"))]
+    });
+  }
+
+  return render(interaction, {
+    embeds: [embed(title, `JDR **${jdr.name}** : choisis le groupe 👇`, 0x57f287)],
+    components: [
+      stringSelect(cid(nextAction, jdr.id), placeholder, groups.map(g => ({ label: g.name.slice(0, 100), value: String(g.id), description: `${g.members.length} joueur(s)` }))),
+      row(button(cid("j_grp", jdr.id), "⬅ Retour"))
+    ]
+  });
+}
+
+async function showGroupMembers(interaction, jdr, gid) {
+  const group = (await listGroups(jdr.id)).find(g => String(g.id) === String(gid));
+  if (!group) return say(interaction, "❌ Groupe introuvable");
+
+  return render(interaction, {
+    embeds: [embed(`👥 ${group.name}`, `JDR **${jdr.name}**\n\n${group.members.map(u => `<@${u}>`).join(" ") || "*aucun joueur*"}`, 0x57f287)],
+    components: [
+      row(
+        button(cid("j_gpadd", `${jdr.id}:${group.id}`), "➕ Joueur", ButtonStyle.Success),
+        button(cid("j_gpdel", `${jdr.id}:${group.id}`), "➖ Joueur", ButtonStyle.Danger)
+      ),
+      row(button(cid("j_grp", jdr.id), "⬅ Groupes"))
+    ]
+  });
+}
+
 // ==================================================
 // MENU D'UN JDR
 // ==================================================
@@ -85,7 +150,8 @@ async function showJdrMenu(interaction, jdr) {
       row(
         button(cid("j_prof", id), "🎨 Profil"),
         button(cid("j_rapp", id), "🔔 Rappels"),
-        button(cid("j_ann", id), "📢 Annonces")
+        button(cid("j_ann", id), "📢 Annonces"),
+    button(cid("j_grp", id), "👥 Groupes")
       ),
       row(
         button(cid("mj"), "⬅ Autre JDR"),
@@ -136,20 +202,66 @@ const actions = {
 
   j_plist: withJdr((interaction, jdr) => runCommand(interaction, "jdr_joueur_list", { jdr: jdr.id })),
 
-  // ---------- Sessions : ajouter ----------
-  j_sadd: withJdr((interaction, jdr) =>
-    interaction.showModal(
-      modal(cid("j_sadd_m", jdr.id), "Nouvelle session", [
-        { id: "titre", label: "Titre de la session", max: 100 },
-        { id: "date", label: "Début (JJ/MM/AAAA HH:mm, Paris)", placeholder: "20/12/2026 20:30", max: 16 },
-        { id: "duree", label: "Durée estimée", placeholder: "3h, 2h30 ou 90min", max: 10 },
-        { id: "description", label: "Description (teaser)", paragraph: true, max: 1500 }
-      ])
-    )),
+  // ---------- Groupes ----------
+  j_grp: withJdr((interaction, jdr) => showGroups(interaction, jdr)),
 
-  j_sadd_m: withJdr((interaction, jdr) =>
+  j_gadd: withJdr((interaction, jdr) =>
+    interaction.showModal(modal(cid("j_gadd_m", jdr.id), "Nouveau groupe", [{ id: "nom", label: "Nom du groupe", max: 50 }]))),
+
+  j_gadd_m: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_groupe_add", { jdr: jdr.id, nom: interaction.fields.getTextInputValue("nom") })),
+
+  j_gdel: withJdr((interaction, jdr) => pickGroup(interaction, jdr, "j_gdel_ok", "➖ Supprimer un groupe", "Groupe à supprimer")),
+
+  j_gdel_ok: withJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_groupe_del", { jdr: jdr.id, groupe: interaction.values[0] })),
+
+  j_gmem: withJdr((interaction, jdr) => pickGroup(interaction, jdr, "j_gmem_sel", "🧑‍🤝‍🧑 Joueurs d’un groupe", "Choisis le groupe")),
+
+  j_gmem_sel: withJdr(async (interaction, jdr) => showGroupMembers(interaction, jdr, interaction.values[0])),
+
+  j_gmem_back: withJdr(async (interaction, jdr, [gid]) => showGroupMembers(interaction, jdr, gid)),
+
+  j_gpadd: withJdr((interaction, jdr, [gid]) => render(interaction, {
+    embeds: [embed("➕ Joueur dans le groupe", `JDR **${jdr.name}** : choisis le joueur (déjà joueur du JDR) 👇`, 0x57f287)],
+    components: [userSelect(cid("j_gpadd_ok", `${jdr.id}:${gid}`), "Joueur à ajouter"), row(button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour"))]
+  })),
+
+  j_gpadd_ok: withJdr((interaction, jdr, [gid]) =>
+    runCommand(interaction, "jdr_groupe_joueur_add", { jdr: jdr.id, groupe: gid, joueur: interaction.users.first() })),
+
+  j_gpdel: withJdr((interaction, jdr, [gid]) => render(interaction, {
+    embeds: [embed("➖ Joueur du groupe", `JDR **${jdr.name}** : choisis le joueur à retirer du groupe 👇`, 0x57f287)],
+    components: [userSelect(cid("j_gpdel_ok", `${jdr.id}:${gid}`), "Joueur à retirer"), row(button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour"))]
+  })),
+
+  j_gpdel_ok: withJdr((interaction, jdr, [gid]) =>
+    runCommand(interaction, "jdr_groupe_joueur_del", { jdr: jdr.id, groupe: gid, joueur: interaction.users.first() })),
+
+  // ---------- Sessions : ajouter ----------
+  // si le JDR a des groupes, on demande d'abord pour quel groupe
+  j_sadd: withJdr(async (interaction, jdr) => {
+    const groups = await listGroups(jdr.id);
+    if (!groups.length) return interaction.showModal(sessionModal(jdr.id));
+
+    return render(interaction, {
+      embeds: [embed("➕ Nouvelle session", `JDR **${jdr.name}** : pour quel groupe ? 👇`, 0x57f287)],
+      components: [
+        stringSelect(cid("j_sadd_g", jdr.id), "Groupe concerné", [
+          { label: "Tous les joueurs", value: "all", description: "Mentionne tous les joueurs du JDR" },
+          ...groups.map(g => ({ label: g.name.slice(0, 100), value: String(g.id), description: `${g.members.length} joueur(s)` }))
+        ]),
+        backToMenu(jdr)
+      ]
+    });
+  }),
+
+  j_sadd_g: withJdr((interaction, jdr) => interaction.showModal(sessionModal(jdr.id, interaction.values[0]))),
+
+  j_sadd_m: withJdr((interaction, jdr, [group]) =>
     runCommand(interaction, "jdr_session_add", {
       jdr: jdr.id,
+      groupe: group || null,
       titre: interaction.fields.getTextInputValue("titre"),
       date: interaction.fields.getTextInputValue("date"),
       duree: interaction.fields.getTextInputValue("duree"),

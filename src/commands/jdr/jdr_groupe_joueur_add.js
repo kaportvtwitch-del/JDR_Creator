@@ -1,0 +1,50 @@
+const { SlashCommandBuilder } = require("discord.js");
+const db = require("../../database/mysql");
+const { getJdr } = require("../../database/jdrRepository");
+const { addMember } = require("../../database/groupRepository");
+const { canManageJdr } = require("../../utils/sessionUtils");
+const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
+
+module.exports = {
+  data: new SlashCommandBuilder()
+    .setName("jdr_groupe_joueur_add")
+    .setDescription("Ajouter un joueur à un groupe")
+    .addStringOption(o => o.setName("jdr").setDescription("JDR concerné").setRequired(true).setAutocomplete(true))
+    .addStringOption(o => o.setName("groupe").setDescription("Groupe").setRequired(true).setAutocomplete(true))
+    .addUserOption(o => o.setName("joueur").setDescription("Joueur").setRequired(true)),
+
+  autocomplete: makeAutocomplete(),
+
+  async execute(interaction) {
+    if (!interaction.guild) {
+      return interaction.reply({ content: "❌ Commande utilisable sur un serveur uniquement", ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
+
+    try {
+      const jdr = await getJdr(interaction.guild.id, interaction.options.getString("jdr"));
+      if (!jdr) return interaction.editReply("❌ JDR introuvable");
+
+      if (!(await canManageJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
+
+      const { group } = await resolveGroup(jdr.id, interaction.options.getString("groupe"));
+      if (!group) return interaction.editReply("❌ Groupe introuvable dans ce JDR");
+
+      const user = interaction.options.getUser("joueur");
+
+      const [rows] = await db.execute(`SELECT 1 FROM jdr_players WHERE jdrId = ? AND userId = ?`, [jdr.id, user.id]);
+      if (!rows.length) {
+        return interaction.editReply(`❌ <@${user.id}> n’est pas joueur de **${jdr.name}** : ajoute-le d’abord avec \`/jdr_joueur_add\``);
+      }
+
+      if (group.members.includes(user.id)) return interaction.editReply(`ℹ️ <@${user.id}> est déjà dans **${group.name}**`);
+
+      await addMember(group.id, user.id);
+      return interaction.editReply({ content: `✅ <@${user.id}> ajouté au groupe **${group.name}** (${jdr.name})`, allowedMentions: { parse: [] } });
+    } catch (err) {
+      console.log(err);
+      return interaction.editReply("❌ Erreur lors de l’ajout au groupe");
+    }
+  }
+};

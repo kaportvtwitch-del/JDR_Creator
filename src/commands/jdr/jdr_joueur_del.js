@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const db = require("../../database/mysql");
 const { getJdr } = require("../../database/jdrRepository");
+const { removeUserFromJdrGroups } = require("../../database/groupRepository");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -52,6 +53,9 @@ module.exports = {
       `DELETE FROM jdr_players WHERE jdrId = ? AND userId = ?`,
       [jdrId, user.id]
     );
+
+    // il sort aussi de ses groupes
+    await removeUserFromJdrGroups(jdrId, user.id);
 
     // ======================
     // REMOVE ROLE JOUEUR

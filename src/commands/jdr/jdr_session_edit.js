@@ -17,6 +17,7 @@ const {
   sendAnnouncement
 } = require("../../utils/sessionUtils");
 const { updateCalendar } = require("../../utils/calendar");
+const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -37,9 +38,14 @@ module.exports = {
     .addStringOption(o =>
       o.setName("description").setDescription("Nouvelle description").setMaxLength(1500)
     )
+    .addStringOption(o =>
+      o.setName("groupe").setDescription("Nouveau groupe (ou « Tous les joueurs »)").setAutocomplete(true)
+    )
     .addBooleanOption(o =>
       o.setName("forcer").setDescription("Valider malgré un conflit de créneau")
     ),
+
+  autocomplete: makeAutocomplete({ withAll: true }),
 
   async execute(interaction) {
     if (!interaction.guild) {
@@ -65,9 +71,24 @@ module.exports = {
       const optDate = interaction.options.getString("date");
       const optDuree = interaction.options.getString("duree");
       const optDesc = interaction.options.getString("description");
+      const optGroupe = interaction.options.getString("groupe");
 
-      if (!optTitre && !optDate && !optDuree && !optDesc) {
-        return interaction.editReply("ℹ️ Rien à modifier : renseigne au moins une option (titre, date, duree, description)");
+      if (!optTitre && !optDate && !optDuree && !optDesc && !optGroupe) {
+        return interaction.editReply("ℹ️ Rien à modifier : renseigne au moins une option (titre, date, duree, description, groupe)");
+      }
+
+      let groupId = session.groupId ?? null;
+      let groupName = null;
+
+      if (optGroupe) {
+        if (optGroupe === "all") {
+          groupId = null;
+        } else {
+          const { group } = await resolveGroup(jdr.id, optGroupe);
+          if (!group) return interaction.editReply("❌ Groupe introuvable dans ce JDR");
+          groupId = group.id;
+          groupName = group.name;
+        }
       }
 
       let { startTs, durationMin } = session;
@@ -92,8 +113,8 @@ module.exports = {
       const forcer = interaction.options.getBoolean("forcer") === true;
       let conflicts = [];
 
-      if (startTs !== session.startTs || durationMin !== session.durationMin) {
-        conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, session.id);
+      if (startTs !== session.startTs || durationMin !== session.durationMin || groupId !== (session.groupId ?? null)) {
+        conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, session.id, groupId);
 
         if (conflicts.length && !forcer) {
           return interaction.editReply(
@@ -107,7 +128,8 @@ module.exports = {
         title: optTitre ? optTitre.trim() : session.title,
         description: optDesc ? optDesc.replace(/\\n/g, "\n").trim() : session.description,
         startTs,
-        durationMin
+        durationMin,
+        groupId
       };
 
       await updateSession(guild.id, session.id, updated);
@@ -118,12 +140,14 @@ module.exports = {
         await skipPastReminders(session.id, startTs);
       }
 
-      const announced = await sendAnnouncement(guild, jdr, { ...session, ...updated }, "updated");
+      const announced = await sendAnnouncement(guild, jdr, { ...session, ...updated, groupName }, "updated");
       await updateCalendar(interaction.client, guild.id);
 
       let reply =
         `✅ Session #${session.id} modifiée (**${updated.title}**)\n` +
         `📅 ${fmtDateTime(startTs)} · ⏱ ${fmtDuration(durationMin)}`;
+
+      if (optGroupe) reply += groupId === null ? "\n👥 Groupe : tous les joueurs" : `\n👥 Groupe : **${groupName}**`;
 
       if (!announced) reply += "\n⚠️ Annonce non envoyée (salon « annonces » introuvable ou accès refusé)";
       if (conflicts.length) reply += `\n⚠️ Modifiée malgré des conflits :\n${formatConflicts(conflicts)}`;

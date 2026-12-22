@@ -195,7 +195,7 @@ function buildWeekChunks(sessions, jdrMap) {
 
       return (
         `**${FULL_DAYS[wd]} ${pad(p.d)}/${pad(p.m)} · ${fmtTime(s.startTs)} → ${fmtTime(endTs)}${nextDay}**\n` +
-        `**${s.title}** — *${jdrName}* \`#${s.id}\`\n` +
+        `**${s.title}** — *${jdrName}*${s.groupName ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\`\n` +
         s.description
       );
     });

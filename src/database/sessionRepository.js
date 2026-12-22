@@ -1,4 +1,5 @@
 const db = require("./mysql");
+const { ensureGroupSchema } = require("./groupRepository");
 
 function normalize(row) {
   if (!row) return null;
@@ -6,15 +7,17 @@ function normalize(row) {
     ...row,
     id: Number(row.id),
     startTs: Number(row.startTs),
-    durationMin: Number(row.durationMin)
+    durationMin: Number(row.durationMin),
+    groupId: row.groupId === undefined || row.groupId === null ? null : Number(row.groupId)
   };
 }
 
-async function createSession({ guildId, jdrId, title, description, startTs, durationMin, createdBy }) {
+async function createSession({ guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId = null }) {
+  await ensureGroupSchema(); // colonne groupId
   const [res] = await db.execute(
-    `INSERT INTO jdr_sessions (guildId, jdrId, title, description, startTs, durationMin, createdBy)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    [guildId, jdrId, title, description, startTs, durationMin, createdBy]
+    `INSERT INTO jdr_sessions (guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId]
   );
   return res.insertId;
 }
@@ -27,13 +30,19 @@ async function getSession(guildId, id) {
   return normalize(rows[0]);
 }
 
-async function updateSession(guildId, id, { title, description, startTs, durationMin }) {
+async function updateSession(guildId, id, { title, description, startTs, durationMin, groupId }) {
   await db.execute(
     `UPDATE jdr_sessions
      SET title = ?, description = ?, startTs = ?, durationMin = ?
      WHERE guildId = ? AND id = ?`,
     [title, description, startTs, durationMin, guildId, id]
   );
+
+  // groupe : seulement s'il est précisé (null = tous les joueurs)
+  if (groupId !== undefined) {
+    await ensureGroupSchema();
+    await db.execute(`UPDATE jdr_sessions SET groupId = ? WHERE guildId = ? AND id = ?`, [groupId, guildId, id]);
+  }
 }
 
 async function deleteSession(guildId, id) {

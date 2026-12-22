@@ -27,6 +27,17 @@ module.exports = {
       })
 
       // ======================
+      // MJ : GROUPES
+      // ======================
+      .addFields({
+        name: "👥 MJ — Groupes",
+        value:
+          "`/jdr_groupe_add` · `/jdr_groupe_del` · `/jdr_groupe_list` → Groupes de joueurs d’un JDR\n" +
+          "`/jdr_groupe_joueur_add` · `/jdr_groupe_joueur_del` → Joueurs d’un groupe\n" +
+          "✔ Si le JDR a des groupes, `/jdr_session_add` demande le groupe, et seuls ses joueurs sont mentionnés"
+      })
+
+      // ======================
       // MJ : SESSIONS
       // ======================
       .addFields({

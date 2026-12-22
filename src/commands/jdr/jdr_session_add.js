@@ -12,6 +12,7 @@ const {
   sendAnnouncement
 } = require("../../utils/sessionUtils");
 const { updateCalendar } = require("../../utils/calendar");
+const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -34,9 +35,14 @@ module.exports = {
     .addStringOption(o =>
       o.setName("description").setDescription("Description de la session").setRequired(true).setMaxLength(1500)
     )
+    .addStringOption(o =>
+      o.setName("groupe").setDescription("Groupe concerné (obligatoire si le JDR a des groupes)").setAutocomplete(true)
+    )
     .addBooleanOption(o =>
       o.setName("forcer").setDescription("Valider malgré un conflit de créneau")
     ),
+
+  autocomplete: makeAutocomplete({ withAll: true }),
 
   async execute(interaction) {
     if (!interaction.guild) {
@@ -68,8 +74,27 @@ module.exports = {
         return interaction.editReply("❌ Durée invalide. Exemples : `3h`, `2h30`, `90min` (entre 15 min et 24 h)");
       }
 
+      // groupes : si le JDR en a, il faut choisir lequel (ou « tous les joueurs »)
+      const optGroupe = interaction.options.getString("groupe");
+      const { groups, group } = await resolveGroup(jdr.id, optGroupe);
+      let groupId = null;
+
+      if (groups.length) {
+        if (!optGroupe) {
+          return interaction.editReply(
+            `❌ **${jdr.name}** a des groupes : précise le \`groupe\` (${groups.map(g => g.name).join(", ")}) ou « Tous les joueurs ».`
+          );
+        }
+        if (optGroupe !== "all") {
+          if (!group) return interaction.editReply("❌ Groupe introuvable dans ce JDR");
+          groupId = group.id;
+        }
+      } else if (optGroupe && optGroupe !== "all") {
+        return interaction.editReply("❌ Ce JDR n’a pas de groupe");
+      }
+
       const forcer = interaction.options.getBoolean("forcer") === true;
-      const conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, null);
+      const conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, null, groupId);
 
       if (conflicts.length && !forcer) {
         return interaction.editReply(
@@ -88,7 +113,8 @@ module.exports = {
         description,
         startTs,
         durationMin,
-        createdBy: interaction.user.id
+        createdBy: interaction.user.id,
+        groupId
       });
 
       await skipPastReminders(id, startTs);
@@ -100,6 +126,8 @@ module.exports = {
       let reply =
         `✅ Session **${title}** ajoutée (#${id}) pour **${jdr.name}**\n` +
         `📅 ${fmtDateTime(startTs)} · ⏱ ${fmtDuration(durationMin)}`;
+
+      if (groupId !== null) reply += `\n👥 Groupe : **${group.name}**`;
 
       if (!announced) reply += "\n⚠️ Annonce non envoyée (salon « annonces » introuvable ou accès refusé)";
       if (conflicts.length) reply += `\n⚠️ Créée malgré des conflits :\n${formatConflicts(conflicts)}`;

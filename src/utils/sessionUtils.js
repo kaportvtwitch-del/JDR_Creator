@@ -7,6 +7,8 @@ const {
   getSettings,
   setAnnounceChannel
 } = require("../database/sessionRepository");
+const { getMembersByGroups } = require("../database/groupRepository");
+const { mentionFor, groupField } = require("./groups");
 const { getAllJdr } = require("../database/jdrRepository");
 
 const TZ = "Europe/Paris";
@@ -128,7 +130,7 @@ async function canViewWeek(interaction) {
 // ==================================================
 // CONFLITS (joueurs + MJ principal déjà pris sur le créneau)
 // ==================================================
-async function findConflicts(guildId, jdr, startTs, endTs, excludeId) {
+async function findConflicts(guildId, jdr, startTs, endTs, excludeId, groupId = null) {
   const overlapping = await findOverlapping(guildId, startTs, endTs, excludeId);
   if (!overlapping.length) return [];
 
@@ -138,20 +140,24 @@ async function findConflicts(guildId, jdr, startTs, endTs, excludeId) {
   const ids = [...new Set([jdr.id, ...overlapping.map(s => s.jdrId)])];
   const players = await getPlayersByJdr(ids);
 
-  const participants = (j) => {
-    const set = new Set(players.get(j.id) || []);
+  // une session de groupe ne concerne que les joueurs du groupe (sinon : tous les joueurs du JDR)
+  const groupMembers = await getMembersByGroups([groupId, ...overlapping.map(s => s.groupId)]);
+
+  const participants = (j, gid = null) => {
+    const members = gid != null ? groupMembers.get(Number(gid)) : null;
+    const set = new Set(members && members.length ? members : players.get(j.id) || []);
     if (j.ownerId) set.add(j.ownerId);
     return set;
   };
 
-  const mine = participants(jdr);
+  const mine = participants(jdr, groupId);
   const conflicts = [];
 
   for (const s of overlapping) {
     const other = jdrMap.get(s.jdrId);
     if (!other) continue;
 
-    const common = [...participants(other)].filter(u => mine.has(u));
+    const common = [...participants(other, s.groupId)].filter(u => mine.has(u));
     if (common.length) conflicts.push({ session: s, jdr: other, userIds: common });
   }
 
@@ -235,12 +241,13 @@ async function sendAnnouncement(guild, jdr, session, kind) {
     )
     .setFooter({ text: `Session #${session.id}` });
 
+  const gField = await groupField(session);
+  if (gField) embed.spliceFields(1, 0, gField);
+
   try {
-    await channel.send({
-      content: `<@&${jdr.playersRoleId}>`,
-      embeds: [embed],
-      allowedMentions: { roles: [jdr.playersRoleId] }
-    });
+    // groupe : on mentionne directement les joueurs du groupe ; sinon le rôle de tout le JDR
+    const mention = await mentionFor(session, jdr);
+    await channel.send({ ...mention, embeds: [embed] });
     return true;
   } catch (err) {
     console.log("[SESSION] annonce impossible :", err.message);

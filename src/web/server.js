@@ -10,6 +10,8 @@ const G = require("./gateway");
 const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
 const { getProfile } = require("../database/profileRepository");
 const { getMonthSessions } = require("./weekData");
+const { attachGroups } = require("../utils/groups");
+const { listGroups } = require("../database/groupRepository");
 const { getStyles } = require("../utils/styles");
 
 const DISCORD_API = "https://discord.com/api/v10";
@@ -238,9 +240,10 @@ module.exports = function startWeb(client) {
     );
 
     const upcoming = await getUpcomingSessions(guild.id, Date.now());
+    await attachGroups(upcoming);
     const shape = (s, jdr) => ({
       id: s.id, title: s.title, description: s.description, startTs: s.startTs, durationMin: s.durationMin,
-      jdrId: s.jdrId, jdrName: jdr?.name || "JDR supprimé"
+      jdrId: s.jdrId, jdrName: jdr?.name || "JDR supprimé", groupName: s.groupName || null
     });
 
     const ownerName = async (id) =>
@@ -305,14 +308,16 @@ module.exports = function startWeb(client) {
     // sessions : liste #id — date — titre
     if (FIELDS[name]?.[option]?.kind === "session") {
       const manageable = new Map(req.access.manageable.map(j => [j.id, j]));
-      const list = (await getUpcomingSessions(req.guild.id, Date.now()))
+      const found = (await getUpcomingSessions(req.guild.id, Date.now()))
         .filter(s => manageable.has(s.jdrId))
         .filter(s => !q || `${s.id} ${s.title} ${manageable.get(s.jdrId).name}`.toLowerCase().includes(q.toLowerCase()))
-        .slice(0, 25)
-        .map(s => ({
-          name: `#${s.id} · ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(s.startTs))} · ${s.title} (${manageable.get(s.jdrId).name})`.slice(0, 100),
-          value: String(s.id)
-        }));
+        .slice(0, 25);
+      await attachGroups(found);
+
+      const list = found.map(s => ({
+        name: `#${s.id} · ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(s.startTs))} · ${s.title} (${manageable.get(s.jdrId).name}${s.groupName ? ` · ${s.groupName}` : ""})`.slice(0, 100),
+        value: String(s.id)
+      }));
       return res.json({ choices: list });
     }
 
@@ -323,7 +328,8 @@ module.exports = function startWeb(client) {
       name,
       option,
       q,
-      manageableIds: new Set(req.access.manageable.map(j => j.id))
+      manageableIds: new Set(req.access.manageable.map(j => j.id)),
+      ctx: { jdr: String(req.query.ctx_jdr || "").slice(0, 40), id: String(req.query.ctx_id || "").slice(0, 20) }
     });
 
     res.json({ choices });
@@ -360,12 +366,19 @@ module.exports = function startWeb(client) {
         return res.status(404).json({ error: "Session introuvable ou accès refusé" });
       }
 
+      const groups = await listGroups(session.jdrId);
+      const g = session.groupId != null ? groups.find(x => x.id === session.groupId) : null;
+      const groupe = groups.length
+        ? (g ? { value: String(g.id), label: `👥 ${g.name}` } : { value: "all", label: "👥 Tous les joueurs" })
+        : null;
+
       return res.json({
         values: {
           titre: session.title || "",
           date: toDatetimeInput(session.startTs),
           duree: toDurationInput(session.durationMin),
-          description: session.description || ""
+          description: session.description || "",
+          groupe
         }
       });
     }

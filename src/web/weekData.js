@@ -1,6 +1,7 @@
 const { getAllJdr } = require("../database/jdrRepository");
 const { findOverlapping } = require("../database/sessionRepository");
 const { isoWeekOf, weekRange } = require("../utils/sessionUtils");
+const { attachGroups } = require("../utils/groups");
 
 // Bornes [startTs, endTs[ de la grille d'un mois : du lundi de la 1re semaine au dimanche de la dernière
 function monthGridRange(year, month) {
@@ -24,18 +25,22 @@ async function getMonthSessions(guildId, year, month, ownIds = null) {
 
   const visible = new Map((await getAllJdr(guildId)).map(j => [j.id, j]));
 
-  const sessions = (await findOverlapping(guildId, range.startTs, range.endTs, null))
+  const rows = (await findOverlapping(guildId, range.startTs, range.endTs, null))
     .filter(s => s.startTs >= range.startTs && s.startTs < range.endTs)
     .filter(s => visible.has(s.jdrId))
-    .sort((a, b) => a.startTs - b.startTs)
-    .map(s => ({
+    .sort((a, b) => a.startTs - b.startTs);
+
+  await attachGroups(rows);
+
+  const sessions = rows.map(s => ({
       id: s.id,
       title: s.title,
       description: !ownIds || ownIds.has(s.jdrId) ? s.description : "",
       startTs: s.startTs,
       durationMin: s.durationMin,
       jdrId: s.jdrId,
-      jdrName: visible.get(s.jdrId).name
+      jdrName: visible.get(s.jdrId).name,
+      groupName: s.groupName || null
     }));
 
   return { ...range, limited: !!ownIds, sessions };

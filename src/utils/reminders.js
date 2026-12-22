@@ -9,6 +9,7 @@ const {
 const { resolveAnnounceChannel, fmtDuration } = require("./sessionUtils");
 const { findStartedSessions } = require("../database/jdrExtraRepository");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
+const { mentionFor, groupField } = require("./groups");
 
 // Tolérance : un rappel n'est envoyé que s'il est en retard de moins de 15 min
 // (bot arrêté puis relancé) — au-delà il n'aurait plus de sens.
@@ -45,11 +46,12 @@ async function sendReminder(client, session, k) {
     )
     .setFooter({ text: `Session #${session.id}` });
 
-  await channel.send({
-    content: `<@&${jdr.playersRoleId}>`,
-    embeds: [embed],
-    allowedMentions: { roles: [jdr.playersRoleId] }
-  });
+  const gField = await groupField(session);
+  if (gField) embed.spliceFields(1, 0, gField);
+
+  // groupe : mention directe des joueurs du groupe ; sinon le rôle de tout le JDR
+  const mention = await mentionFor(session, jdr);
+  await channel.send({ ...mention, embeds: [embed] });
 }
 
 async function checkReminders(client) {
@@ -94,6 +96,9 @@ async function sendStartAnnouncement(client, session, channelId, roleId = null) 
     .setDescription(`**${jdr.name}** — ${session.title}\n\n${desc}`)
     .addFields({ name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true })
     .setFooter({ text: `Session #${session.id}` });
+
+  const gField = await groupField(session);
+  if (gField) embed.addFields(gField);
 
   // mention du rôle configuré (/jdr_notification_session) ; ignorée si le rôle n'existe plus
   const role = roleId ? guild.roles.cache.get(roleId) || (await guild.roles.fetch(roleId).catch(() => null)) : null;
