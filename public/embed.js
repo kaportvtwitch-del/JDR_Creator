@@ -117,7 +117,8 @@ function draw() {
 
   const list = sessions.filter((s) => sel && dayKey(mondayOf(fromKey(parisKey(s.startTs)))) === sel);
   const items = list.map((s) => h("div", { class: "wk-sess" },
-    h("div", { class: "wk-time" }, `${fmtDate(s.startTs)}`, h("small", { text: ` → ${fmtHM(s.startTs + s.durationMin * 60000)}` })),
+    h("div", { class: "wk-time" }, fmtDate(s.startTs).slice(0, -6).trim(),
+      h("div", { class: "sub", text: `${fmtHM(s.startTs)} → ${fmtHM(s.startTs + s.durationMin * 60000)}` })),
     h("div", { class: "wk-body" },
       h("strong", { text: s.title }),
       h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)}` }),
