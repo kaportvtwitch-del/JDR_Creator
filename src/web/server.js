@@ -397,7 +397,7 @@ module.exports = function startWeb(client) {
   // Lecture seule : chaque liste exige le droit d'utiliser la commande « liste » correspondante.
   const TABLE_NEEDS = {
     players: "jdr_joueur_list", styles: "jdr_style_liste", gestion: "jdr_gestion_list",
-    cm: "jdr_cm_list", spec: "jdr_spec_list", streamers: "jdr_twitch_liste"
+    cm: "jdr_cm_list", spec: "jdr_spec_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list"
   };
 
   api.get("/guilds/:gid/table", guildCtx, wrap(async (req, res) => {
@@ -426,6 +426,23 @@ module.exports = function startWeb(client) {
         };
       }));
       return res.json({ rows: list.sort((a, b) => a.name.localeCompare(b.name, "fr")) });
+    }
+
+    if (name === "groups") {
+      const jdr = access.manageable.find(j => String(j.id) === String(req.query.jdr));
+      if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+
+      const groups = await listGroups(jdr.id);
+      const rows = await Promise.all(groups.map(async g => ({
+        id: String(g.id),
+        name: g.name,
+        hasChannels: !!(g.textChannelId || g.voiceChannelId),
+        members: (await Promise.all(g.members.map(async uid => {
+          const m = guild.members.cache.get(uid) || (await guild.members.fetch(uid).catch(() => null));
+          return { id: uid, name: m ? m.displayName : "Membre parti", left: !m };
+        }))).sort((a, b) => a.name.localeCompare(b.name, "fr"))
+      })));
+      return res.json({ rows });
     }
 
     if (name === "styles") {

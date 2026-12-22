@@ -33,7 +33,7 @@ const MENUS = [
     sections: [
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_add", "jdr_session_edit", "jdr_session_del"] },
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
-      { id: "groupes", label: "Groupes", icon: "👥", commands: ["jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
+      { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
       { id: "profil", label: "Profil du JDR", icon: "📖", commands: ["jdr_profil"] },
       { id: "rappels", label: "Rappels & annonces", icon: "⏰", commands: ["jdr_rappel", "jdr_annonce_salon"] }
     ]

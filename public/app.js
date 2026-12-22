@@ -410,7 +410,7 @@ function listCard(o) {
     else if (!shown.length) body = h("div", { class: "empty-state", text: o.empty || "Rien à afficher" });
     else body = h("div", { class: "tbl-wrap" }, h("table", {},
       h("tr", {}, o.cols.map(c => h("th", { text: c })), h("th")),
-      shown.map(r => h("tr", {}, o.cells(r).map(c => h("td", {}, c)), h("td", { class: "row-actions" }, o.actions ? o.actions(r, load) : null)))));
+      shown.map(r => h("tr", {}, o.cells(r, load).map(c => h("td", {}, c)), h("td", { class: "row-actions" }, o.actions ? o.actions(r, load) : null)))));
 
     root.replaceChildren(head, body);
   }
@@ -490,6 +490,37 @@ function stylesView() {
   });
 }
 
+function groupsView() {
+  let jdrs = state.overview?.jdrs || [], pj = "";
+  const jdrPreset = () => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name } });
+  return listCard({
+    title: "👥 Groupes de joueurs", cols: ["Groupe", "Joueurs", "Salons"], empty: "Aucun groupe dans ce JDR",
+    load: async () => {
+      jdrs = (state.overview || await loadOverview()).jdrs;
+      if (!pj && jdrs.length === 1) pj = String(jdrs[0].id);
+      return pj ? tableOf("groups", `&jdr=${encodeURIComponent(pj)}`) : [];
+    },
+    blocked: () => pj ? null : "Choisis un JDR pour voir ses groupes.",
+    toolbar: (redraw, reload) => jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; reload(); }) : null,
+    add: { label: "➕ Créer un groupe", cmd: "jdr_groupe_add", disabled: () => !pj, preset: jdrPreset },
+    cells: (g, reload) => [
+      h("strong", { text: g.name }),
+      h("div", { class: "chips" }, g.members.length
+        ? g.members.map(m => h("span", { class: "chip" }, m.name, m.left ? null : h("button", {
+            type: "button", title: `Retirer ${m.name} du groupe`, "aria-label": `Retirer ${m.name}`,
+            onclick: () => { if (confirm(`Retirer ${m.name} du groupe « ${g.name} » ?`)) quickRun("jdr_groupe_joueur_del", { jdr: pj, groupe: g.id, joueur: m.id }, "Joueur retiré du groupe", reload); }
+          }, "✕")))
+        : [h("span", { class: "sub", text: "Aucun joueur" })]),
+      g.hasChannels ? "✅ Créés" : "—"
+    ],
+    actions: (g, reload) => [
+      rowBtn("➕ Joueur", () => openCommand("jdr_groupe_joueur_add", { title: `Ajouter un joueur à « ${g.name} »`, preset: { ...jdrPreset(), groupe: { value: g.id, label: g.name } }, onDone: reload })),
+      g.hasChannels ? null : rowBtn("🏠 Salons", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id }, "Salons créés", reload)),
+      rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer le groupe « ${g.name} » ?`)) quickRun("jdr_groupe_del", { jdr: pj, groupe: g.id }, "Groupe supprimé", reload); }, "danger")
+    ]
+  });
+}
+
 const ROLE_TABLES = {
   gestion: { title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
   cm: { title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
@@ -517,7 +548,7 @@ function streamersView() {
 }
 
 const VIEWS = {
-  __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
 
@@ -526,6 +557,7 @@ const COVERED = new Set([
   "jdr_create", "jdr_proprietaire", "jdr_historique",
   "jdr_session_add", "jdr_session_edit", "jdr_session_del",
   "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del",
+  "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add",
   "jdr_style_liste", "jdr_style_add", "jdr_style_delete",
   "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del",
   "jdr_cm_list", "jdr_cm_add", "jdr_cm_del",
