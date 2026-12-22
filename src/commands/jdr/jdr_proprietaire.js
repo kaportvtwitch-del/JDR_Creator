@@ -3,6 +3,8 @@ const { getJdr } = require("../../database/jdrRepository");
 const { setJdrOwner } = require("../../database/jdrExtraRepository");
 const { isAllowed } = require("../../utils/permissions");
 const { updateJdrList } = require("../../utils/jdrList");
+const { delCoMj, isCoMj } = require("../../database/accessRepository");
+const { setCoMjAccess } = require("../../utils/coMj");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -53,6 +55,12 @@ module.exports = {
       // 2) base de données
       const oldOwnerId = jdr.ownerId;
       await setJdrOwner(guild.id, jdr.id, newUser.id);
+
+      // il n'est plus « secondaire » : le rôle MJ couvre désormais tous ses droits
+      if (await isCoMj(jdr.id, newUser.id)) {
+        await delCoMj(jdr.id, newUser.id);
+        await setCoMjAccess(guild, jdr, newUser.id, false);
+      }
 
       // 3) l'ancien perd le rôle MJ
       const warnings = [];

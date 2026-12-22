@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { isAdmin } = require("../../utils/permissions");
+const { syncAccessRoles } = require("../../utils/accessRoles");
 const { delSpecRole } = require("../../database/specRepository");
 const { removeSpecRole } = require("../../utils/specRoles");
 
@@ -28,6 +29,7 @@ module.exports = {
 
       await delSpecRole(guild.id, role.id);
       const r = await removeSpecRole(guild, role.id);
+      await syncAccessRoles(guild, [role.id]); // si ce rôle est aussi staff / modo / gestionnaire
 
       let text = `🗑️ **${role.name}** retiré des rôles spectateurs`;
       if (r.jdrs) text += `\n🔄 Accès retiré sur ${r.jdrs} JDR existant(s)`;

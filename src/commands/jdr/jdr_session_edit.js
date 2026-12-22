@@ -11,7 +11,7 @@ const {
   parseDuration,
   fmtDateTime,
   fmtDuration,
-  canManageJdr,
+  canRunJdr,
   findConflicts,
   formatConflicts,
   sendAnnouncement
@@ -63,7 +63,7 @@ module.exports = {
       const jdr = await getJdr(guild.id, session.jdrId);
       if (!jdr) return interaction.editReply("❌ Le JDR de cette session n’existe plus");
 
-      if (!(await canManageJdr(interaction, jdr))) {
+      if (!(await canRunJdr(interaction, jdr))) {
         return interaction.editReply("⛔ Tu n’es pas MJ du JDR de cette session");
       }
 
@@ -114,7 +114,7 @@ module.exports = {
       let conflicts = [];
 
       if (startTs !== session.startTs || durationMin !== session.durationMin || groupId !== (session.groupId ?? null)) {
-        conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, session.id, groupId);
+        conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, session.id, groupId, session.createdBy);
 
         if (conflicts.length && !forcer) {
           return interaction.editReply(

@@ -47,7 +47,7 @@ function describeCommand(cmd) {
     label: meta.label || j.name,
     description: j.description,
     danger: !!meta.danger,
-    auto: !!meta.auto || fields.length === 0,
+    auto: meta.auto ?? fields.length === 0, // auto: false => attend un clic sur « Valider »
     fields
   };
 }

@@ -8,6 +8,7 @@ const actions = {
       embeds: [embed(
         "👑 Panel Admin",
         "🛡️ **Gestionnaires** : créent et gèrent tous les JDR\n" +
+        "🧰 **Staff** et 🔨 **Modos** : accèdent aux salons des JDR\n" +
         "📣 **Rôles CM** : consultent la vue semaine\n" +
         "👁️ **Spectateurs** : lisent les salons JDR et se connectent aux vocaux",
         0xe74c3c
@@ -19,8 +20,11 @@ const actions = {
           button(cid("adm_list"), "📋 Gestionnaires", ButtonStyle.Primary)
         ),
         row(
+          button(cid("adm_staff"), "🧰 Staff"),
+          button(cid("adm_modo"), "🔨 Modos"),
           button(cid("adm_cm"), "📣 Rôles CM"),
-          button(cid("adm_spec"), "👁️ Spectateurs")
+          button(cid("adm_spec"), "👁️ Spectateurs"),
+          button(cid("adm_sync"), "🔄 Sync accès")
         ),
         back("home")
       ]
@@ -47,6 +51,10 @@ const actions = {
 
   async adm_del_ok(interaction) {
     return runCommand(interaction, "jdr_gestion_del", { role: interaction.roles.first() });
+  },
+
+  async adm_sync(interaction) {
+    return runCommand(interaction, "jdr_acces_sync");
   },
 
   async adm_list(interaction) {
@@ -89,8 +97,18 @@ function roleManager(key, { title, intro, color, noun, add, del, list }) {
   };
 }
 
+const accessManager = (kind, title, noun) => roleManager(kind, {
+  title,
+  intro: "Ces rôles voient les salons de tous les JDR, avec les droits de leur rôle.\nAppliqué aux nouveaux JDR et aux JDR existants.",
+  color: 0x3498db,
+  noun,
+  add: `jdr_${kind}_add`, del: `jdr_${kind}_del`, list: `jdr_${kind}_list`
+});
+
 Object.assign(
   actions,
+  accessManager("staff", "🧰 Rôles staff", "un rôle staff"),
+  accessManager("modo", "🔨 Rôles modérateurs", "un rôle modérateur"),
   roleManager("cm", {
     title: "📣 Rôles CM",
     intro: "Les CM ont un accès en lecture seule à la vue semaine.",

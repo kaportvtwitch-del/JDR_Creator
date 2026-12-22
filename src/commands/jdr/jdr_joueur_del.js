@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const db = require("../../database/mysql");
 const { getJdr } = require("../../database/jdrRepository");
+const { canRunJdr } = require("../../utils/jdrRights");
 const { removeUserFromJdrGroupsWithRoles } = require("../../utils/groupRoles");
 
 module.exports = {
@@ -31,13 +32,8 @@ module.exports = {
       return interaction.reply({ content: "❌ JDR introuvable", ephemeral: true });
     }
 
-    const member = await interaction.guild.members.fetch(interaction.user.id);
-
-    // 🔒 SEULEMENT MJ OU OWNER
-    const isOwner = jdr.ownerId === interaction.user.id;
-    const isMJ = member.roles.cache.has(jdr.mjRoleId);
-
-    if (!isOwner && !isMJ) {
+    // 🔒 MJ principal / secondaire, ou gestionnaire
+    if (!(await canRunJdr(interaction, jdr))) {
       return interaction.reply({
         content: "⛔ Tu n’es pas MJ de ce JDR",
         ephemeral: true

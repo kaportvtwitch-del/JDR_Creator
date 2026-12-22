@@ -2,7 +2,7 @@ const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { listGroups, createGroup, MAX_GROUPS } = require("../../database/groupRepository");
 const { ensureGroupRole, ensureGroupChannels } = require("../../utils/groupRoles");
-const { canManageJdr } = require("../../utils/sessionUtils");
+const { canRunJdr } = require("../../utils/sessionUtils");
 const { makeAutocomplete } = require("../../utils/groups");
 
 module.exports = {
@@ -11,7 +11,8 @@ module.exports = {
     .setDescription("Créer un groupe de joueurs dans un JDR (ex : deux campagnes en parallèle)")
     .addStringOption(o => o.setName("jdr").setDescription("JDR concerné").setRequired(true).setAutocomplete(true))
     .addStringOption(o => o.setName("nom").setDescription("Nom du groupe").setRequired(true).setMaxLength(50))
-    .addBooleanOption(o => o.setName("sans_salons").setDescription("Ne pas créer de salons (texte + vocal) pour ce groupe")),
+    .addBooleanOption(o => o.setName("salon_texte").setDescription("Créer un salon texte (oui par défaut)"))
+    .addBooleanOption(o => o.setName("salon_vocal").setDescription("Créer un salon vocal (oui par défaut)")),
 
   autocomplete: makeAutocomplete(),
 
@@ -26,7 +27,7 @@ module.exports = {
       const jdr = await getJdr(interaction.guild.id, interaction.options.getString("jdr"));
       if (!jdr) return interaction.editReply("❌ JDR introuvable");
 
-      if (!(await canManageJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
+      if (!(await canRunJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
 
       const name = interaction.options.getString("nom").trim();
       if (!name) return interaction.editReply("❌ Nom de groupe vide");
@@ -44,11 +45,15 @@ module.exports = {
       const role = await ensureGroupRole(interaction.guild, group, jdr);
 
       let salons = "";
-      if (role && interaction.options.getBoolean("sans_salons") !== true) {
-        const r = await ensureGroupChannels(interaction.guild, jdr, group);
-        salons = r.text && r.voice
-          ? `\n🔒 Salons privés du groupe : <#${r.text.id}> et <#${r.voice.id}>`
-          : "\n⚠️ Salons non créés : vérifie les permissions du bot (réessaie avec `/jdr_groupe_salon_add`)";
+      const wanted = {
+        text: interaction.options.getBoolean("salon_texte") !== false,
+        voice: interaction.options.getBoolean("salon_vocal") !== false
+      };
+      if (role && (wanted.text || wanted.voice)) {
+        const r = await ensureGroupChannels(interaction.guild, jdr, group, wanted);
+        const made = [r.text, r.voice].filter(Boolean).map(c => `<#${c.id}>`).join(" et ");
+        if (made) salons = `\n🔒 Salon(s) privé(s) du groupe : ${made}`;
+        if (r.error) salons += "\n⚠️ Tous les salons n’ont pas été créés : vérifie les permissions du bot (réessaie avec `/jdr_groupe_salon_add`)";
       }
 
       return interaction.editReply({

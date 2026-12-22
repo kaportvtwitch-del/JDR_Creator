@@ -4,6 +4,7 @@ const { getUpcomingSessions } = require("../../database/sessionRepository");
 const { isAllowed } = require("../../utils/permissions");
 const { fmtDateShort, fmtTime, fmtDuration } = require("../../utils/sessionUtils");
 const { attachGroups } = require("../../utils/groups");
+const { getCoMjJdrIds } = require("../../database/accessRepository");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -26,10 +27,12 @@ module.exports = {
       const gestionnaire = await isAllowed(interaction);
 
       const jdrs = await getAllJdr(guild.id);
+      const co = await getCoMjJdrIds(guild.id, interaction.user.id);
       const visible = new Map(
         jdrs
           .filter(j =>
             gestionnaire ||
+            co.has(j.id) ||
             j.ownerId === interaction.user.id ||
             interaction.member.roles.cache.has(j.mjRoleId)
           )

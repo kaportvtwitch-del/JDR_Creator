@@ -1,6 +1,7 @@
 const { ChannelType, OverwriteType, PermissionFlagsBits: P } = require("discord.js");
 const { listGroups, setGroupRole, setGroupChannels, getMembers, removeUserFromJdrGroups } = require("../database/groupRepository");
 const { getSpecRoles } = require("../database/specRepository");
+const { getAccessRoleIds } = require("./accessRoles");
 
 // Rôle Discord d'un groupe : purement visuel (aucune permission), mentionnable.
 // Créé avec le groupe, donné aux joueurs ajoutés, retiré avec eux, supprimé avec le groupe ou le JDR.
@@ -78,9 +79,9 @@ async function deleteGroupRole(guild, group) {
   if (role) await role.delete(`Groupe « ${group.name} » supprimé`).catch(() => {});
 }
 
-// Salons privés du groupe (texte + vocal), dans la catégorie du JDR : le groupe et les MJ les voient ;
+// Salons privés du groupe (texte et/ou vocal), dans la catégorie du JDR : le groupe et les MJ les voient ;
 // les autres joueurs du JDR et les spectateurs, non. Le MJ les gère comme le reste de sa catégorie.
-async function ensureGroupChannels(guild, jdr, group) {
+async function ensureGroupChannels(guild, jdr, group, wanted = { text: true, voice: true }) {
   const role = await ensureGroupRole(guild, group, jdr);
   if (!role) return { error: "role" };
 
@@ -89,9 +90,12 @@ async function ensureGroupChannels(guild, jdr, group) {
 
   let text = group.textChannelId ? await guild.channels.fetch(group.textChannelId).catch(() => null) : null;
   let voice = group.voiceChannelId ? await guild.channels.fetch(group.voiceChannelId).catch(() => null) : null;
-  if (text && voice) return { text, voice, created: false };
+  const needText = wanted.text && !text;
+  const needVoice = wanted.voice && !voice;
+  if (!needText && !needVoice) return { text, voice, created: false };
 
-  const specIds = (await getSpecRoles(guild.id).catch(() => [])).filter(id => guild.roles.cache.has(id));
+  const accessIds = await getAccessRoleIds(guild).catch(() => []); // staff, modos, gestionnaires : gardent l'accès
+  const specIds = (await getSpecRoles(guild.id).catch(() => [])).filter(id => guild.roles.cache.has(id) && !accessIds.includes(id));
   const botId = guild.members.me?.id || guild.client?.user?.id;
 
   // la base : les droits de la catégorie (MJ, @everyone…), sans le rôle des joueurs ni les spectateurs
@@ -116,7 +120,7 @@ async function ensureGroupChannels(guild, jdr, group) {
   const slug = group.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "groupe";
 
   try {
-    if (!text) {
+    if (needText) {
       text = await guild.channels.create({
         name: `💬-${slug}`.slice(0, 100),
         type: ChannelType.GuildText,
@@ -125,7 +129,7 @@ async function ensureGroupChannels(guild, jdr, group) {
         reason: `Salon du groupe « ${group.name} »`
       });
     }
-    if (!voice) {
+    if (needVoice) {
       voice = await guild.channels.create({
         name: `🔊-${slug}`.slice(0, 100),
         type: ChannelType.GuildVoice,
@@ -140,9 +144,9 @@ async function ensureGroupChannels(guild, jdr, group) {
     return { error: "channels", text, voice };
   }
 
-  await setGroupChannels(group.id, text.id, voice.id);
-  group.textChannelId = text.id;
-  group.voiceChannelId = voice.id;
+  await setGroupChannels(group.id, text?.id || null, voice?.id || null);
+  group.textChannelId = text?.id || null;
+  group.voiceChannelId = voice?.id || null;
   return { text, voice, created: true };
 }
 

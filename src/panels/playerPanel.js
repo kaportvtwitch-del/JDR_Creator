@@ -1,4 +1,5 @@
 const { getAllJdr } = require("../database/jdrRepository");
+const { getCoMjJdrIds } = require("../database/accessRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
 const { fmtDateShort, fmtTime, fmtDuration } = require("../utils/sessionUtils");
 const { cid, button, row, embed, render } = require("./panelCore");
@@ -9,12 +10,14 @@ const actions = {
     const member = interaction.member;
     const jdrs = await getAllJdr(interaction.guild.id);
 
+    const co = await getCoMjJdrIds(interaction.guild.id, interaction.user.id);
     const mine = new Map(
       jdrs
         .filter(j =>
           member.roles.cache.has(j.playersRoleId) ||
           member.roles.cache.has(j.mjRoleId) ||
-          j.ownerId === interaction.user.id
+          j.ownerId === interaction.user.id ||
+          co.has(j.id)
         )
         .map(j => [j.id, j])
     );

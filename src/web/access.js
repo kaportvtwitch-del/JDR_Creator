@@ -1,4 +1,5 @@
 const { getAllJdr } = require("../database/jdrRepository");
+const { getCoMjJdrIds } = require("../database/accessRepository");
 const { isAdmin, isAllowed } = require("../utils/permissions");
 const { canViewWeek } = require("../utils/sessionUtils");
 const { MENUS } = require("./menus");
@@ -15,16 +16,23 @@ async function getAccess(guild, member) {
   const cm = await canViewWeek(ctx);
 
   const jdrs = await getAllJdr(guild.id);
-  const own = jdrs.filter(j => j.ownerId === member.id || member.roles.cache.has(j.mjRoleId));
-  const mj = staff || own.length > 0;
+  const co = await getCoMjJdrIds(guild.id, member.id);
+  const isFull = (j) => j.ownerId === member.id || member.roles.cache.has(j.mjRoleId);
 
-  // JDR que cette personne peut gérer (tous pour le staff)
-  const manageable = staff ? jdrs : own;
+  // manageable : joueurs, groupes, sessions (MJ secondaire compris)
+  // full : + profil, rappels, annonces — owned : + désigner les MJ secondaires
+  const manageable = staff ? jdrs : jdrs.filter(j => isFull(j) || co.has(j.id));
+  const full = staff ? jdrs : jdrs.filter(isFull);
+  const owned = staff ? jdrs : jdrs.filter(j => j.ownerId === member.id);
+
+  const mj = staff || manageable.length > 0;
+  const mjfull = staff || full.length > 0;
+  const mjowner = staff || owned.length > 0;
 
   // planning de la semaine : gestionnaires, CM et MJ (un MJ n'est pas forcément CM, et inversement)
   const week = cm || mj;
 
-  return { admin, staff, cm, mj, week, jdrs, manageable, all: true };
+  return { admin, staff, cm, mj, mjfull, mjowner, week, jdrs, manageable, full, owned, all: true };
 }
 
 const visibleMenus = (access) =>

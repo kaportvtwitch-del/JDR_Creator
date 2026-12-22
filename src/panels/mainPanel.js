@@ -1,4 +1,5 @@
 const { getAllJdr } = require("../database/jdrRepository");
+const { getCoMjJdrIds } = require("../database/accessRepository");
 const { isAdmin, isAllowed } = require("../utils/permissions");
 const { canViewWeek } = require("../utils/sessionUtils");
 const { cid, button, row, embed, render, runCommand, ButtonStyle } = require("./panelCore");
@@ -11,8 +12,9 @@ async function buildMain(interaction) {
   const cm = await canViewWeek(interaction);
 
   const jdrs = await getAllJdr(interaction.guild.id);
+  const co = await getCoMjJdrIds(interaction.guild.id, interaction.user.id);
   const mj = staff || jdrs.some(j =>
-    j.ownerId === interaction.user.id || member.roles.cache.has(j.mjRoleId)
+    co.has(j.id) || j.ownerId === interaction.user.id || member.roles.cache.has(j.mjRoleId)
   );
 
   const lines = ["🎭 **Mes sessions** : tes prochaines parties"];
@@ -31,7 +33,7 @@ async function buildMain(interaction) {
     sections.push(button(cid("ges"), "🛠 Gestion", ButtonStyle.Primary));
   }
   if (admin) {
-    lines.push("👑 **Admin** : rôles gestionnaires, CM, spectateurs");
+    lines.push("👑 **Admin** : rôles gestionnaires, staff, modos, CM, spectateurs");
     sections.push(button(cid("adm"), "👑 Admin", ButtonStyle.Danger));
   }
 

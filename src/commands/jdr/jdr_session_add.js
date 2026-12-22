@@ -6,7 +6,7 @@ const {
   parseDuration,
   fmtDateTime,
   fmtDuration,
-  canManageJdr,
+  canRunJdr,
   findConflicts,
   formatConflicts,
   sendAnnouncement
@@ -57,7 +57,7 @@ module.exports = {
 
       if (!jdr) return interaction.editReply("❌ JDR introuvable");
 
-      if (!(await canManageJdr(interaction, jdr))) {
+      if (!(await canRunJdr(interaction, jdr))) {
         return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
       }
 
@@ -94,7 +94,7 @@ module.exports = {
       }
 
       const forcer = interaction.options.getBoolean("forcer") === true;
-      const conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, null, groupId);
+      const conflicts = await findConflicts(guild.id, jdr, startTs, startTs + durationMin * 60000, null, groupId, interaction.user.id);
 
       if (conflicts.length && !forcer) {
         return interaction.editReply(

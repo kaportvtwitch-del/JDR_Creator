@@ -18,6 +18,7 @@ const db = require("../database/mysql");
 const { getGuild } = require("../database/guildRepository");
 const { getCmRoles } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
+const { getKindRoles, getCoMjs } = require("../database/accessRepository");
 const { listStreamers } = require("../database/twitchRepository");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getProfilesByGuild } = require("../database/profileRepository");
@@ -47,6 +48,14 @@ function toDurationInput(min) {
   const h = Math.floor(min / 60), m = min % 60;
   if (!h) return `${m}min`;
   return m ? `${h}h${String(m).padStart(2, "0")}` : `${h}h`;
+}
+
+// JDR proposés dans les listes selon la commande (profil, rappels, annonces : pas les MJ secondaires)
+function jdrIdsFor(access, command) {
+  const list = command.startsWith("jdr_mj2_") && command !== "jdr_mj2_list" ? access.owned
+    : ["jdr_profil", "jdr_rappel", "jdr_annonce_salon"].includes(command) ? access.full
+    : access.manageable;
+  return new Set(list.map(j => j.id));
 }
 
 // petit limiteur en mémoire : 60 requêtes / minute / personne
@@ -244,7 +253,7 @@ module.exports = function startWeb(client) {
     const manageable = new Map(access.manageable.map(j => [j.id, j]));
     const mine = new Map(
       access.jdrs
-        .filter(j => member.roles.cache.has(j.playersRoleId) || member.roles.cache.has(j.mjRoleId) || j.ownerId === member.id)
+        .filter(j => manageable.has(j.id) && !access.staff || member.roles.cache.has(j.playersRoleId) || member.roles.cache.has(j.mjRoleId) || j.ownerId === member.id)
         .map(j => [j.id, j])
     );
 
@@ -259,7 +268,7 @@ module.exports = function startWeb(client) {
       (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName || "—";
 
     res.json({
-      jdrs: await Promise.all(access.manageable.map(async j => ({ id: j.id, name: j.name, ownerId: j.ownerId, ownerName: await ownerName(j.ownerId) }))),
+      jdrs: await Promise.all(access.manageable.map(async j => ({ id: j.id, name: j.name, ownerId: j.ownerId, ownerName: await ownerName(j.ownerId), canOwn: access.owned.some(o => o.id === j.id) }))),
       sessions: upcoming.filter(s => manageable.has(s.jdrId)).map(s => shape(s, manageable.get(s.jdrId))),
       mine: upcoming.filter(s => mine.has(s.jdrId)).slice(0, 15).map(s => shape(s, mine.get(s.jdrId)))
     });
@@ -337,7 +346,7 @@ module.exports = function startWeb(client) {
       name,
       option,
       q,
-      manageableIds: new Set(req.access.manageable.map(j => j.id)),
+      manageableIds: jdrIdsFor(req.access, name),
       ctx: { jdr: String(req.query.ctx_jdr || "").slice(0, 40), id: String(req.query.ctx_id || "").slice(0, 20) }
     });
 
@@ -355,7 +364,7 @@ module.exports = function startWeb(client) {
     const manageable = new Map(req.access.manageable.map(j => [String(j.id), j]));
 
     if (name === "jdr_profil") {
-      const jdr = manageable.get(key);
+      const jdr = req.access.full.find(j => String(j.id) === key);
       if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
 
       const profile = await getProfile(jdr.id);
@@ -399,7 +408,7 @@ module.exports = function startWeb(client) {
   // Lecture seule : chaque liste exige le droit d'utiliser la commande « liste » correspondante.
   const TABLE_NEEDS = {
     players: "jdr_joueur_list", styles: "jdr_style_liste", gestion: "jdr_gestion_list",
-    cm: "jdr_cm_list", spec: "jdr_spec_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list"
+    cm: "jdr_cm_list", spec: "jdr_spec_list", staff: "jdr_staff_list", modo: "jdr_modo_list", comj: "jdr_mj2_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list"
   };
 
   api.get("/guilds/:gid/table", guildCtx, wrap(async (req, res) => {
@@ -438,12 +447,29 @@ module.exports = function startWeb(client) {
       const rows = await Promise.all(groups.map(async g => ({
         id: String(g.id),
         name: g.name,
-        hasChannels: !!(g.textChannelId || g.voiceChannelId),
+        hasText: !!g.textChannelId,
+        hasVoice: !!g.voiceChannelId,
         members: (await Promise.all(g.members.map(async uid => {
           const m = guild.members.cache.get(uid) || (await guild.members.fetch(uid).catch(() => null));
           return { id: uid, name: m ? m.displayName : "Membre parti", left: !m };
         }))).sort((a, b) => a.name.localeCompare(b.name, "fr"))
       })));
+      return res.json({ rows });
+    }
+
+    if (name === "comj") {
+      const jdr = access.owned.find(j => String(j.id) === String(req.query.jdr));
+      if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+
+      const rows = await Promise.all((await getCoMjs(jdr.id)).map(async id => {
+        const m = guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null));
+        return {
+          id,
+          name: m ? m.displayName : "Membre parti du serveur",
+          username: m ? m.user.username : null,
+          avatar: m ? m.displayAvatarURL({ size: 64 }) : null
+        };
+      }));
       return res.json({ rows });
     }
 
@@ -463,6 +489,7 @@ module.exports = function startWeb(client) {
       if (typeof ids === "string") { try { ids = JSON.parse(ids); } catch { ids = []; } }
       return res.json({ rows: roleRows(ids) });
     }
+    if (name === "staff" || name === "modo") return res.json({ rows: roleRows(await getKindRoles(guild.id, name)) });
     if (name === "cm") return res.json({ rows: roleRows(await getCmRoles(guild.id)) });
     if (name === "spec") return res.json({ rows: roleRows(await getSpecRoles(guild.id)) });
 

@@ -57,9 +57,11 @@ module.exports = {
           "`/jdr_gestion_add` → Ajouter un rôle gestionnaire\n" +
           "`/jdr_gestion_del` → Retirer un rôle gestionnaire\n" +
           "`/jdr_gestion_list` → Liste des gestionnaires\n" +
+          "`/jdr_staff_add` · `_del` · `_list` / `/jdr_modo_add` · `_del` · `_list` → Accès aux salons des JDR\n" +
+          "`/jdr_acces_sync` → Appliquer ces accès (+ gestionnaires) aux JDR existants\n" +
           "`/jdr_cm_add` · `/jdr_cm_del` · `/jdr_cm_list` → Rôles CM (accès en lecture seule à `/jdr_session_semaine`)\n" +
           "`/jdr_spec_add` · `/jdr_spec_del` · `/jdr_spec_list` → Rôles spectateurs : lecture des salons des JDR + connexion aux vocaux (nouveaux JDR et JDR existants)\n\n" +
-          "✔ Seuls les admins gèrent les gestionnaires, les CM et les spectateurs"
+          "✔ Seuls les admins gèrent les gestionnaires, le staff, les modos, les CM et les spectateurs"
       })
 
       .addFields({

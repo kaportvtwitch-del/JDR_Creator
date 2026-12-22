@@ -74,4 +74,4 @@ const removeSpecRole = (guild, roleId) =>
     if (ch.permissionOverwrites.cache.has(roleId)) await ch.permissionOverwrites.delete(roleId);
   });
 
-module.exports = { getSpecOverwrites, applySpecRole, removeSpecRole };
+module.exports = { getSpecOverwrites, applySpecRole, removeSpecRole, jdrChannels, forEachJdrChannel };

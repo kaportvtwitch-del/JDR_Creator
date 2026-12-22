@@ -132,6 +132,8 @@ function searchField(f, cmdName, getter) {
 }
 
 // ---------- formulaire d'une commande ----------
+const SALON_LABELS = { salon_texte: "Créer salon texte", salon_vocal: "Créer salon vocal" };
+
 function buildField(f, cmdName) {
   const ctx = state.ctx;
   let control, getValue, reset = () => {}, setValue = () => {};
@@ -162,10 +164,12 @@ function buildField(f, cmdName) {
       break;
     }
     case "boolean": {
+      const salon = SALON_LABELS[f.name]; // cochée par défaut, et « décochée » doit être envoyée
       const box = h("input", { type: "checkbox" });
-      control = h("label", { class: "check" }, box, f.label);
-      getValue = () => (box.checked ? true : "");
-      reset = () => { box.checked = false; };
+      box.checked = !!salon;
+      control = h("label", { class: "check" }, box, salon || f.label);
+      getValue = () => (salon ? box.checked : box.checked ? true : "");
+      reset = () => { box.checked = !!salon; };
       setValue = (v) => { box.checked = !!v; };
       return { el: h("div", { class: "field" }, control), getValue, reset, setValue, name: f.name, control };
     }
@@ -511,17 +515,37 @@ function groupsView() {
             onclick: () => { if (confirm(`Retirer ${m.name} du groupe « ${g.name} » ?`)) quickRun("jdr_groupe_joueur_del", { jdr: pj, groupe: g.id, joueur: m.id }, "Joueur retiré du groupe", reload); }
           }, "✕")))
         : [h("span", { class: "sub", text: "Aucun joueur" })]),
-      g.hasChannels ? "✅ Créés" : "—"
+      [g.hasText ? "💬 Texte" : null, g.hasVoice ? "🔊 Vocal" : null].filter(Boolean).join(" · ") || "—"
     ],
     actions: (g, reload) => [
       rowBtn("➕ Joueur", () => openCommand("jdr_groupe_joueur_add", { title: `Ajouter un joueur à « ${g.name} »`, preset: { ...jdrPreset(), groupe: { value: g.id, label: g.name } }, onDone: reload })),
-      g.hasChannels ? null : rowBtn("🏠 Salons", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id }, "Salons créés", reload)),
+      g.hasText ? null : rowBtn("💬 Créer texte", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: true, salon_vocal: false }, "Salon créé", reload)),
+      g.hasVoice ? null : rowBtn("🔊 Créer vocal", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: false, salon_vocal: true }, "Salon créé", reload)),
       rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer le groupe « ${g.name} » ?`)) quickRun("jdr_groupe_del", { jdr: pj, groupe: g.id }, "Groupe supprimé", reload); }, "danger")
     ]
   });
 }
 
+function comjView() {
+  let jdrs = [], pj = "";
+  return listCard({
+    title: "🎙️ MJ secondaires", cols: ["MJ secondaire"], empty: "Aucun MJ secondaire sur ce JDR",
+    load: async () => {
+      jdrs = (state.overview || await loadOverview()).jdrs.filter(j => j.canOwn);
+      if (!pj && jdrs.length === 1) pj = String(jdrs[0].id);
+      return pj ? tableOf("comj", `&jdr=${encodeURIComponent(pj)}`) : [];
+    },
+    blocked: () => pj ? null : "Choisis un JDR pour voir ses MJ secondaires.",
+    toolbar: (redraw, reload) => jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; reload(); }) : null,
+    add: { label: "➕ Ajouter un MJ secondaire", cmd: "jdr_mj2_add", disabled: () => !pj, preset: () => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name } }) },
+    cells: (p) => [h("div", { class: "who" }, p.avatar ? h("img", { src: p.avatar, alt: "" }) : null, h("div", {}, h("strong", { text: p.name }), p.username ? sub(`@${p.username}`) : null))],
+    actions: (p, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Retirer ${p.name} des MJ secondaires ?`)) quickRun("jdr_mj2_del", { jdr: pj, mj: p.id }, "MJ secondaire retiré", reload); }, "danger")]
+  });
+}
+
 const ROLE_TABLES = {
+  staff: { title: "🧰 Rôles staff", add: "jdr_staff_add", del: "jdr_staff_del", empty: "Aucun rôle staff" },
+  modo: { title: "🔨 Rôles modérateurs", add: "jdr_modo_add", del: "jdr_modo_del", empty: "Aucun rôle modérateur" },
   gestion: { title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
   cm: { title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
   spec: { title: "👁️ Rôles spectateurs", add: "jdr_spec_add", del: "jdr_spec_del", empty: "Aucun rôle spectateur" }
@@ -549,6 +573,7 @@ function streamersView() {
 
 const VIEWS = {
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
 
@@ -562,7 +587,9 @@ const COVERED = new Set([
   "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del",
   "jdr_cm_list", "jdr_cm_add", "jdr_cm_del",
   "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
-  "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete"
+  "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
+  "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
+  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"
 ]);
 
 function specialViews(which) {

@@ -26,6 +26,14 @@ module.exports = {
           "`/jdr_joueur_list` → Liste des joueurs d’un JDR"
       })
 
+      .addFields({
+        name: "🎙️ MJ secondaire",
+        value:
+          "`/jdr_mj2_add` · `/jdr_mj2_del` → Désigner / retirer (MJ principal ou gestionnaire)\n" +
+          "`/jdr_mj2_list` → Voir les MJ d’un JDR\n" +
+          "✔ Il gère les joueurs, les groupes et les sessions ; les annonces de ses sessions l’affichent comme MJ"
+      })
+
       // ======================
       // MJ : GROUPES
       // ======================
@@ -34,7 +42,7 @@ module.exports = {
         value:
           "`/jdr_groupe_add` · `/jdr_groupe_del` · `/jdr_groupe_list` → Groupes de joueurs d’un JDR\n" +
           "`/jdr_groupe_joueur_add` · `/jdr_groupe_joueur_del` → Joueurs d’un groupe (rôle `@jdr_groupe` donné automatiquement)\n" +
-          "`/jdr_groupe_salon_add` → Salons privés (texte + vocal) d’un groupe, créés aussi avec le groupe\n" +
+          "`/jdr_groupe_salon_add` → Salons privés d’un groupe (texte et/ou vocal, au choix aussi à la création)\n" +
           "✔ Si le JDR a des groupes, `/jdr_session_add` demande le groupe, et le rôle du groupe est mentionné"
       })
 

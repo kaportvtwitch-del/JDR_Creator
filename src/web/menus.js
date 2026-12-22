@@ -11,6 +11,9 @@ const MENUS = [
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
       { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["__roles_gestion", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
+      { id: "staff", label: "Rôles staff", icon: "🧰", commands: ["__roles_staff", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del"] },
+      { id: "modo", label: "Rôles modérateurs", icon: "🔨", commands: ["__roles_modo", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del"] },
+      { id: "acces", label: "Accès aux salons", icon: "🔄", commands: ["jdr_acces_sync"] },
       { id: "cm", label: "Rôles CM", icon: "📣", commands: ["__roles_cm", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
       { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
       { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["__roles_spec", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
@@ -35,8 +38,9 @@ const MENUS = [
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_add", "jdr_session_edit", "jdr_session_del"] },
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
-      { id: "profil", label: "Profil du JDR", icon: "📖", commands: ["jdr_profil"] },
-      { id: "rappels", label: "Rappels & annonces", icon: "⏰", commands: ["jdr_rappel", "jdr_annonce_salon"] }
+      { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
+      { id: "profil", label: "Profil du JDR", icon: "📖", level: "mjfull", commands: ["jdr_profil"] },
+      { id: "rappels", label: "Rappels & annonces", icon: "⏰", level: "mjfull", commands: ["jdr_rappel", "jdr_annonce_salon"] }
     ]
   },
   {
@@ -59,6 +63,18 @@ const META = {
   jdr_gestion_list: { label: "Liste des gestionnaires", auto: true },
   jdr_gestion_add: { label: "Ajouter un gestionnaire" },
   jdr_gestion_del: { label: "Retirer un gestionnaire", danger: true },
+
+  jdr_staff_list: { label: "Liste des rôles staff", auto: true },
+  jdr_staff_add: { label: "Ajouter un rôle staff" },
+  jdr_staff_del: { label: "Retirer un rôle staff", danger: true },
+  jdr_modo_list: { label: "Liste des rôles modérateurs", auto: true },
+  jdr_modo_add: { label: "Ajouter un rôle modérateur" },
+  jdr_modo_del: { label: "Retirer un rôle modérateur", danger: true },
+  jdr_acces_sync: { label: "Appliquer les accès aux JDR existants", auto: false },
+
+  jdr_mj2_list: { label: "MJ d’un JDR" },
+  jdr_mj2_add: { label: "Ajouter un MJ secondaire" },
+  jdr_mj2_del: { label: "Retirer un MJ secondaire", danger: true },
 
   jdr_create: { label: "Créer un JDR" },
   jdr_proprietaire: { label: "Changer le propriétaire" },

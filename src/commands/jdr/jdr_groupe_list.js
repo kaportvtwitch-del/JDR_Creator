@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { listGroups } = require("../../database/groupRepository");
-const { canManageJdr } = require("../../utils/sessionUtils");
+const { canRunJdr } = require("../../utils/sessionUtils");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -20,7 +20,7 @@ module.exports = {
       const jdr = await getJdr(interaction.guild.id, interaction.options.getString("jdr"));
       if (!jdr) return interaction.editReply("❌ JDR introuvable");
 
-      if (!(await canManageJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
+      if (!(await canRunJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
 
       const groups = await listGroups(jdr.id);
       if (!groups.length) {
@@ -28,7 +28,7 @@ module.exports = {
       }
 
       const lines = groups.map(g =>
-        `👥 **${g.name}** (${g.members.length})${g.roleId ? ` · <@&${g.roleId}>` : ""}${g.textChannelId ? ` · <#${g.textChannelId}>` : ""}\n` + (g.members.length ? g.members.map(u => `<@${u}>`).join(" ") : "*aucun joueur*")
+        `👥 **${g.name}** (${g.members.length})${g.roleId ? ` · <@&${g.roleId}>` : ""}${g.textChannelId ? ` · <#${g.textChannelId}>` : ""}${g.voiceChannelId ? ` · <#${g.voiceChannelId}>` : ""}\n` + (g.members.length ? g.members.map(u => `<@${u}>`).join(" ") : "*aucun joueur*")
       );
 
       return interaction.editReply({

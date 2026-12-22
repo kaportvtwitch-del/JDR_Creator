@@ -4,9 +4,11 @@ const { isAllowed } = require("../utils/permissions");
 const { getJdr } = require("../database/jdrRepository");
 const { getProfile } = require("../database/profileRepository");
 const { listGroups, MAX_GROUPS } = require("../database/groupRepository");
+const { getCoMjs } = require("../database/accessRepository");
+const { canOwnJdr } = require("../utils/jdrRights");
 const { getSession, getUpcomingSessions, getSettings } = require("../database/sessionRepository");
 const {
-  canManageJdr, parseDateInput, parseDuration, fmtDateShort, fmtTime, fmtDuration
+  canManageJdr, canRunJdr, parseDateInput, parseDuration, fmtDateShort, fmtTime, fmtDuration
 } = require("../utils/sessionUtils");
 const {
   cid, button, row, embed, stringSelect, userSelect, channelSelect, modal,
@@ -18,14 +20,18 @@ const { pickerScreen } = require("./jdrPicker");
 // GARDES : on recharge le JDR / la session et on revérifie les droits
 // (les commandes les revérifient encore une fois)
 // ==================================================
-const withJdr = (fn) => async (interaction, args) => {
+const guardJdr = (allowed, denied) => (fn) => async (interaction, args) => {
   const jdr = await getJdr(interaction.guild.id, args[0]);
   if (!jdr) return say(interaction, "❌ JDR introuvable");
 
-  if (!(await canManageJdr(interaction, jdr))) return say(interaction, "⛔ Tu n’es pas MJ de ce JDR");
+  if (!(await allowed(interaction, jdr))) return say(interaction, denied);
 
   return fn(interaction, jdr, args.slice(1));
 };
+
+const withJdr = guardJdr(canRunJdr, "⛔ Tu n’es pas MJ de ce JDR"); // MJ secondaire compris
+const withFullJdr = guardJdr(canManageJdr, "⛔ Réservé au MJ principal et aux gestionnaires"); // profil, rappels, annonces
+const withOwnerJdr = guardJdr(canOwnJdr, "⛔ Réservé au MJ principal et aux gestionnaires"); // MJ secondaires
 
 const withSession = (fn) => async (interaction, args) => {
   const session = await getSession(interaction.guild.id, Number(args[0]));
@@ -34,7 +40,7 @@ const withSession = (fn) => async (interaction, args) => {
   const jdr = await getJdr(interaction.guild.id, session.jdrId);
   if (!jdr) return say(interaction, "❌ Le JDR de cette session n’existe plus");
 
-  if (!(await canManageJdr(interaction, jdr))) return say(interaction, "⛔ Tu n’es pas MJ de ce JDR");
+  if (!(await canRunJdr(interaction, jdr))) return say(interaction, "⛔ Tu n’es pas MJ de ce JDR");
 
   return fn(interaction, jdr, session);
 };
@@ -118,6 +124,40 @@ async function showGroupMembers(interaction, jdr, gid) {
   });
 }
 
+// cases à cocher avant de créer un groupe (les formulaires Discord n'en proposent pas ici)
+function groupOptions(interaction, jdr, flags) {
+  const [t, v] = [flags[0] === "1", flags[1] === "1"];
+  const toggle = (on, label, next) => button(cid("j_gadd_t", `${jdr.id}:${next}`), `${on ? "☑" : "☐"} ${label}`, on ? ButtonStyle.Success : ButtonStyle.Secondary);
+
+  return render(interaction, {
+    embeds: [embed("➕ Nouveau groupe", `JDR **${jdr.name}** : coche les salons à créer, puis continue 👇`, 0x57f287)],
+    components: [
+      row(
+        toggle(t, "Créer salon texte", `${t ? 0 : 1}${v ? 1 : 0}`),
+        toggle(v, "Créer salon vocal", `${t ? 1 : 0}${v ? 0 : 1}`)
+      ),
+      row(
+        button(cid("j_gadd_n", `${jdr.id}:${flags}`), "Continuer ➡", ButtonStyle.Primary),
+        button(cid("j_grp", jdr.id), "⬅ Retour")
+      )
+    ]
+  });
+}
+
+async function showCoMjs(interaction, jdr) {
+  const ids = await getCoMjs(jdr.id);
+  return render(interaction, {
+    embeds: [embed("🎙️ MJ secondaires",
+      `JDR **${jdr.name}**\nMJ principal : <@${jdr.ownerId}>\nSecondaire(s) : ${ids.map(u => `<@${u}>`).join(" ") || "*aucun*"}\n\n` +
+      "Un MJ secondaire gère les joueurs, les groupes et les sessions.", 0x57f287)],
+    components: [
+      userSelect(cid("j_mj2_add", jdr.id), "➕ Ajouter un MJ secondaire"),
+      ...(ids.length ? [userSelect(cid("j_mj2_del", jdr.id), "➖ Retirer un MJ secondaire")] : []),
+      backToMenu(jdr)
+    ]
+  });
+}
+
 // ==================================================
 // MENU D'UN JDR
 // ==================================================
@@ -134,6 +174,7 @@ async function showJdrMenu(interaction, jdr) {
   ];
 
   const id = jdr.id;
+  const [full, owner] = await Promise.all([canManageJdr(interaction, jdr), canOwnJdr(interaction, jdr)]);
   return render(interaction, {
     embeds: [embed(`🎲 ${jdr.name}`, lines.join("\n"), 0x57f287)],
     components: [
@@ -149,10 +190,13 @@ async function showJdrMenu(interaction, jdr) {
         button(cid("j_slist", id), "📋 Sessions", ButtonStyle.Primary)
       ),
       row(
-        button(cid("j_prof", id), "🎨 Profil"),
-        button(cid("j_rapp", id), "🔔 Rappels"),
-        button(cid("j_ann", id), "📢 Annonces"),
-    button(cid("j_grp", id), "👥 Groupes")
+        ...(full ? [
+          button(cid("j_prof", id), "🎨 Profil"),
+          button(cid("j_rapp", id), "🔔 Rappels"),
+          button(cid("j_ann", id), "📢 Annonces")
+        ] : []),
+        button(cid("j_grp", id), "👥 Groupes"),
+        ...(owner ? [button(cid("j_mj2", id), "🎙️ MJ secondaires")] : [])
       ),
       row(
         button(cid("mj"), "⬅ Autre JDR"),
@@ -206,11 +250,26 @@ const actions = {
   // ---------- Groupes ----------
   j_grp: withJdr((interaction, jdr) => showGroups(interaction, jdr)),
 
-  j_gadd: withJdr((interaction, jdr) =>
-    interaction.showModal(modal(cid("j_gadd_m", jdr.id), "Nouveau groupe", [{ id: "nom", label: "Nom du groupe", max: 50 }]))),
+  j_gadd: withJdr((interaction, jdr) => groupOptions(interaction, jdr, "11")),
+  j_gadd_t: withJdr((interaction, jdr, [flags]) => groupOptions(interaction, jdr, flags)),
 
-  j_gadd_m: withJdr((interaction, jdr) =>
-    runCommand(interaction, "jdr_groupe_add", { jdr: jdr.id, nom: interaction.fields.getTextInputValue("nom") })),
+  j_gadd_n: withJdr((interaction, jdr, [flags]) =>
+    interaction.showModal(modal(cid("j_gadd_m", `${jdr.id}:${flags}`), "Nouveau groupe", [{ id: "nom", label: "Nom du groupe", max: 50 }]))),
+
+  j_gadd_m: withJdr((interaction, jdr, [flags = "11"]) =>
+    runCommand(interaction, "jdr_groupe_add", {
+      jdr: jdr.id,
+      nom: interaction.fields.getTextInputValue("nom"),
+      salon_texte: flags[0] === "1",
+      salon_vocal: flags[1] === "1"
+    })),
+
+  // ---------- MJ secondaires ----------
+  j_mj2: withOwnerJdr((interaction, jdr) => showCoMjs(interaction, jdr)),
+  j_mj2_add: withOwnerJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_mj2_add", { jdr: jdr.id, mj: interaction.users.first() })),
+  j_mj2_del: withOwnerJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_mj2_del", { jdr: jdr.id, mj: interaction.users.first() })),
 
   j_gdel: withJdr((interaction, jdr) => pickGroup(interaction, jdr, "j_gdel_ok", "➖ Supprimer un groupe", "Groupe à supprimer")),
 
@@ -236,8 +295,18 @@ const actions = {
     components: [userSelect(cid("j_gpdel_ok", `${jdr.id}:${gid}`), "Joueur à retirer"), row(button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour"))]
   })),
 
-  j_gsalon: withJdr((interaction, jdr, [gid]) =>
-    runCommand(interaction, "jdr_groupe_salon_add", { jdr: jdr.id, groupe: gid })),
+  j_gsalon: withJdr((interaction, jdr, [gid]) => render(interaction, {
+    embeds: [embed("🔒 Salons du groupe", `JDR **${jdr.name}** : quel(s) salon(s) créer ? 👇`, 0x57f287)],
+    components: [row(
+      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:10`), "💬 Texte"),
+      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:01`), "🔊 Vocal"),
+      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:11`), "Les deux", ButtonStyle.Primary),
+      button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour")
+    )]
+  })),
+
+  j_gsalon_ok: withJdr((interaction, jdr, [gid, flags]) =>
+    runCommand(interaction, "jdr_groupe_salon_add", { jdr: jdr.id, groupe: gid, salon_texte: flags[0] === "1", salon_vocal: flags[1] === "1" })),
 
   j_gpdel_ok: withJdr((interaction, jdr, [gid]) =>
     runCommand(interaction, "jdr_groupe_joueur_del", { jdr: jdr.id, groupe: gid, joueur: interaction.users.first() })),
@@ -360,7 +429,7 @@ const actions = {
   j_slist: withJdr((interaction, jdr) => runCommand(interaction, "jdr_session_list", { jdr: jdr.id })),
 
   // ---------- Profil (style + description) ----------
-  j_prof: withJdr(async (interaction, jdr) => {
+  j_prof: withFullJdr(async (interaction, jdr) => {
     const [profile, styles] = await Promise.all([getProfile(jdr.id), getStyles(interaction.guild.id)]);
 
     return render(interaction, {
@@ -383,10 +452,10 @@ const actions = {
     });
   }),
 
-  j_prof_style: withJdr((interaction, jdr) =>
+  j_prof_style: withFullJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_profil", { jdr: jdr.id, style: interaction.values[0] })),
 
-  j_prof_desc: withJdr(async (interaction, jdr) => {
+  j_prof_desc: withFullJdr(async (interaction, jdr) => {
     const profile = await getProfile(jdr.id);
 
     return interaction.showModal(
@@ -396,13 +465,13 @@ const actions = {
     );
   }),
 
-  j_prof_m: withJdr((interaction, jdr) => {
+  j_prof_m: withFullJdr((interaction, jdr) => {
     const desc = interaction.fields.getTextInputValue("description").trim();
     return runCommand(interaction, "jdr_profil", { jdr: jdr.id, description: desc || "-" });
   }),
 
   // ---------- Rappels ----------
-  j_rapp: withJdr(async (interaction, jdr) => {
+  j_rapp: withFullJdr(async (interaction, jdr) => {
     const settings = await getSettings(jdr.id);
     const on = !settings || Number(settings.reminderEnabled) !== 0;
 
@@ -422,12 +491,12 @@ const actions = {
     });
   }),
 
-  j_rapp_on: withJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "on" })),
-  j_rapp_off: withJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "off" })),
+  j_rapp_on: withFullJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "on" })),
+  j_rapp_off: withFullJdr((interaction, jdr) => runCommand(interaction, "jdr_rappel", { jdr: jdr.id, etat: "off" })),
 
   // ---------- Salon d'annonces ----------
   // gestionnaires / admins : n'importe quel salon ; MJ : uniquement les salons de la catégorie de son JDR
-  j_ann: withJdr(async (interaction, jdr) => {
+  j_ann: withFullJdr(async (interaction, jdr) => {
     if (await isAllowed(interaction)) {
       return render(interaction, {
         embeds: [embed("📢 Salon d’annonces", `**${jdr.name}** : choisis le salon des annonces et rappels 👇`, 0x57f287)],
@@ -457,10 +526,10 @@ const actions = {
     });
   }),
 
-  j_ann_pick: withJdr((interaction, jdr) =>
+  j_ann_pick: withFullJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.guild.channels.cache.get(interaction.values[0]) })),
 
-  j_ann_ok: withJdr((interaction, jdr) =>
+  j_ann_ok: withFullJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.channels.first() }))
 };
 

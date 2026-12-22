@@ -1,5 +1,6 @@
 const { ChannelType, EmbedBuilder } = require("discord.js");
 const { isAllowed } = require("./permissions");
+const { canManageJdr, canRunJdr, sessionMjId } = require("./jdrRights");
 const {
   findOverlapping,
   getPlayersByJdr,
@@ -108,17 +109,6 @@ function fmtDuration(min) {
   return `${h}h${pad(m)}`;
 }
 
-// ==================================================
-// PERMISSIONS : gestionnaire/admin = tous les JDR
-//               MJ (rôle ou owner)  = ses JDR uniquement
-// ==================================================
-async function canManageJdr(interaction, jdr) {
-  if (!jdr) return false;
-  if (await isAllowed(interaction)) return true;
-  if (jdr.ownerId === interaction.user.id) return true;
-  return interaction.member.roles.cache.has(jdr.mjRoleId);
-}
-
 // Vue « semaine » : gestionnaires/admins + rôles CM (lecture seule)
 async function canViewWeek(interaction) {
   if (await isAllowed(interaction)) return true;
@@ -128,9 +118,9 @@ async function canViewWeek(interaction) {
 }
 
 // ==================================================
-// CONFLITS (joueurs + MJ principal déjà pris sur le créneau)
+// CONFLITS (joueurs + MJ de la session déjà pris sur le créneau)
 // ==================================================
-async function findConflicts(guildId, jdr, startTs, endTs, excludeId, groupId = null) {
+async function findConflicts(guildId, jdr, startTs, endTs, excludeId, groupId = null, createdBy = null) {
   const overlapping = await findOverlapping(guildId, startTs, endTs, excludeId);
   if (!overlapping.length) return [];
 
@@ -143,21 +133,22 @@ async function findConflicts(guildId, jdr, startTs, endTs, excludeId, groupId = 
   // une session de groupe ne concerne que les joueurs du groupe (sinon : tous les joueurs du JDR)
   const groupMembers = await getMembersByGroups([groupId, ...overlapping.map(s => s.groupId)]);
 
-  const participants = (j, gid = null) => {
+  const participants = (j, mjId, gid = null) => {
     const members = gid != null ? groupMembers.get(Number(gid)) : null;
     const set = new Set(members && members.length ? members : players.get(j.id) || []);
-    if (j.ownerId) set.add(j.ownerId);
+    if (mjId) set.add(mjId);
     return set;
   };
 
-  const mine = participants(jdr, groupId);
+  const mine = participants(jdr, await sessionMjId(jdr, createdBy), groupId);
   const conflicts = [];
 
   for (const s of overlapping) {
     const other = jdrMap.get(s.jdrId);
     if (!other) continue;
 
-    const common = [...participants(other, s.groupId)].filter(u => mine.has(u));
+    const theirs = participants(other, await sessionMjId(other, s.createdBy), s.groupId);
+    const common = [...theirs].filter(u => mine.has(u));
     if (common.length) conflicts.push({ session: s, jdr: other, userIds: common });
   }
 
@@ -235,6 +226,7 @@ async function sendAnnouncement(guild, jdr, session, kind) {
     .setDescription(session.description)
     .addFields(
       { name: "🎭 JDR", value: jdr.name, inline: true },
+      { name: "🎙️ MJ", value: `<@${await sessionMjId(jdr, session.createdBy)}>`, inline: true },
       { name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true },
       { name: "📅 Début", value: `<t:${startUnix}:F>\n(<t:${startUnix}:R>)` },
       { name: "🏁 Fin estimée", value: `<t:${endUnix}:t>`, inline: true }
@@ -308,6 +300,7 @@ module.exports = {
   fmtDateTime,
   fmtDuration,
   canManageJdr,
+  canRunJdr,
   canViewWeek,
   findConflicts,
   formatConflicts,
