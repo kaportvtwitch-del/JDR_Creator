@@ -50,7 +50,7 @@ async function sendReminder(client, session, k) {
   if (gField) embed.spliceFields(1, 0, gField);
 
   // groupe : mention directe des joueurs du groupe ; sinon le rôle de tout le JDR
-  const mention = await mentionFor(session, jdr);
+  const mention = await mentionFor(session, jdr, guild);
   await channel.send({ ...mention, embeds: [embed] });
 }
 

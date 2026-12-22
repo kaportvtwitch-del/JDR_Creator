@@ -4,6 +4,7 @@ const { getJdr } = require("../../database/jdrRepository");
 const { addMember } = require("../../database/groupRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
 const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
+const { giveGroupRole } = require("../../utils/groupRoles");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -41,7 +42,16 @@ module.exports = {
       if (group.members.includes(user.id)) return interaction.editReply(`ℹ️ <@${user.id}> est déjà dans **${group.name}**`);
 
       await addMember(group.id, user.id);
-      return interaction.editReply({ content: `✅ <@${user.id}> ajouté au groupe **${group.name}** (${jdr.name})`, allowedMentions: { parse: [] } });
+
+      // il reçoit aussi le rôle (visuel) du groupe
+      const given = await giveGroupRole(interaction.guild, group, user.id, jdr);
+
+      return interaction.editReply({
+        content:
+          `✅ <@${user.id}> ajouté au groupe **${group.name}** (${jdr.name})` +
+          (given ? "\n🏷️ Rôle du groupe donné" : "\n⚠️ Rôle du groupe non donné (permission « Gérer les rôles » du bot ? joueur absent du serveur ?)"),
+        allowedMentions: { parse: [] }
+      });
     } catch (err) {
       console.log(err);
       return interaction.editReply("❌ Erreur lors de l’ajout au groupe");

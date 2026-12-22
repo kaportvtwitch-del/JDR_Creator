@@ -110,7 +110,8 @@ async function showGroupMembers(interaction, jdr, gid) {
     components: [
       row(
         button(cid("j_gpadd", `${jdr.id}:${group.id}`), "➕ Joueur", ButtonStyle.Success),
-        button(cid("j_gpdel", `${jdr.id}:${group.id}`), "➖ Joueur", ButtonStyle.Danger)
+        button(cid("j_gpdel", `${jdr.id}:${group.id}`), "➖ Joueur", ButtonStyle.Danger),
+        button(cid("j_gsalon", `${jdr.id}:${group.id}`), "🔒 Salons", ButtonStyle.Secondary)
       ),
       row(button(cid("j_grp", jdr.id), "⬅ Groupes"))
     ]
@@ -234,6 +235,9 @@ const actions = {
     embeds: [embed("➖ Joueur du groupe", `JDR **${jdr.name}** : choisis le joueur à retirer du groupe 👇`, 0x57f287)],
     components: [userSelect(cid("j_gpdel_ok", `${jdr.id}:${gid}`), "Joueur à retirer"), row(button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour"))]
   })),
+
+  j_gsalon: withJdr((interaction, jdr, [gid]) =>
+    runCommand(interaction, "jdr_groupe_salon_add", { jdr: jdr.id, groupe: gid })),
 
   j_gpdel_ok: withJdr((interaction, jdr, [gid]) =>
     runCommand(interaction, "jdr_groupe_joueur_del", { jdr: jdr.id, groupe: gid, joueur: interaction.users.first() })),

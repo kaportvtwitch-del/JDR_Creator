@@ -13,6 +13,9 @@ function ensureGroupSchema() {
            guildId VARCHAR(32) NOT NULL,
            jdrId VARCHAR(32) NOT NULL,
            name VARCHAR(50) NOT NULL,
+           roleId VARCHAR(32) NULL,
+           textChannelId VARCHAR(32) NULL,
+           voiceChannelId VARCHAR(32) NULL,
            INDEX idx_groups_jdr (jdrId)
          ) DEFAULT CHARSET=utf8mb4`
       );
@@ -23,6 +26,14 @@ function ensureGroupSchema() {
            PRIMARY KEY (groupId, userId)
          ) DEFAULT CHARSET=utf8mb4`
       );
+      const [roleCols] = await db.query(`SHOW COLUMNS FROM jdr_groups LIKE 'roleId'`);
+      if (!roleCols.length) await db.query(`ALTER TABLE jdr_groups ADD COLUMN roleId VARCHAR(32) NULL`);
+
+      const [chanCols] = await db.query(`SHOW COLUMNS FROM jdr_groups LIKE 'textChannelId'`);
+      if (!chanCols.length) {
+        await db.query(`ALTER TABLE jdr_groups ADD COLUMN textChannelId VARCHAR(32) NULL, ADD COLUMN voiceChannelId VARCHAR(32) NULL`);
+      }
+
       const [cols] = await db.query(`SHOW COLUMNS FROM jdr_sessions LIKE 'groupId'`);
       if (!cols.length) await db.query(`ALTER TABLE jdr_sessions ADD COLUMN groupId INT NULL`);
     })().catch((err) => {
@@ -38,7 +49,7 @@ const MAX_GROUPS = 20;
 // Groupes d'un JDR avec leurs joueurs : [{ id, name, members: [userId] }]
 async function listGroups(jdrId) {
   await ensureGroupSchema();
-  const [groups] = await db.execute(`SELECT id, name FROM jdr_groups WHERE jdrId = ? ORDER BY id`, [jdrId]);
+  const [groups] = await db.execute(`SELECT id, name, roleId, textChannelId, voiceChannelId FROM jdr_groups WHERE jdrId = ? ORDER BY id`, [jdrId]);
   if (!groups.length) return [];
 
   const [rows] = await db.query(
@@ -49,6 +60,9 @@ async function listGroups(jdrId) {
   return groups.map(g => ({
     id: Number(g.id),
     name: g.name,
+    roleId: g.roleId || null,
+    textChannelId: g.textChannelId || null,
+    voiceChannelId: g.voiceChannelId || null,
     members: rows.filter(r => Number(r.groupId) === Number(g.id)).map(r => r.userId)
   }));
 }
@@ -61,7 +75,7 @@ async function createGroup(guildId, jdrId, name) {
 
 async function getGroup(groupId) {
   await ensureGroupSchema();
-  const [rows] = await db.execute(`SELECT id, guildId, jdrId, name FROM jdr_groups WHERE id = ?`, [groupId]);
+  const [rows] = await db.execute(`SELECT id, guildId, jdrId, name, roleId, textChannelId, voiceChannelId FROM jdr_groups WHERE id = ?`, [groupId]);
   return rows[0] ? { ...rows[0], id: Number(rows[0].id) } : null;
 }
 
@@ -72,9 +86,19 @@ async function getGroupsByIds(ids) {
   if (!list.length) return map;
 
   await ensureGroupSchema();
-  const [rows] = await db.query(`SELECT id, jdrId, name FROM jdr_groups WHERE id IN (?)`, [list]);
-  for (const r of rows) map.set(Number(r.id), { id: Number(r.id), jdrId: r.jdrId, name: r.name });
+  const [rows] = await db.query(`SELECT id, jdrId, name, roleId FROM jdr_groups WHERE id IN (?)`, [list]);
+  for (const r of rows) map.set(Number(r.id), { id: Number(r.id), jdrId: r.jdrId, name: r.name, roleId: r.roleId || null });
   return map;
+}
+
+async function setGroupRole(groupId, roleId) {
+  await ensureGroupSchema();
+  await db.execute(`UPDATE jdr_groups SET roleId = ? WHERE id = ?`, [roleId, groupId]);
+}
+
+async function setGroupChannels(groupId, textChannelId, voiceChannelId) {
+  await ensureGroupSchema();
+  await db.execute(`UPDATE jdr_groups SET textChannelId = ?, voiceChannelId = ? WHERE id = ?`, [textChannelId, voiceChannelId, groupId]);
 }
 
 async function getMembers(groupId) {
@@ -153,6 +177,8 @@ module.exports = {
   listGroups,
   createGroup,
   getGroup,
+  setGroupRole,
+  setGroupChannels,
   getGroupsByIds,
   getMembers,
   getMembersByGroups,

@@ -3,6 +3,7 @@ const { getJdr } = require("../../database/jdrRepository");
 const { deleteGroup, countUpcomingSessions } = require("../../database/groupRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
 const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
+const { deleteGroupRole, deleteGroupChannels } = require("../../utils/groupRoles");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -37,8 +38,10 @@ module.exports = {
         );
       }
 
+      await deleteGroupChannels(interaction.guild, group);
+      await deleteGroupRole(interaction.guild, group);
       await deleteGroup(group.id);
-      return interaction.editReply(`🗑️ Groupe **${group.name}** supprimé de **${jdr.name}**`);
+      return interaction.editReply(`🗑️ Groupe **${group.name}** supprimé de **${jdr.name}** (son rôle et ses salons aussi)`);
     } catch (err) {
       console.log(err);
       return interaction.editReply("❌ Erreur lors de la suppression du groupe");

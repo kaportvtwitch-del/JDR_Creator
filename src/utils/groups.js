@@ -1,5 +1,6 @@
 const { listGroups, getGroupsByIds, getGroup, getMembers } = require("../database/groupRepository");
 const { getSession } = require("../database/sessionRepository");
+const { ensureGroupRole } = require("./groupRoles");
 
 const match = (name, q) => name.toLowerCase().includes(String(q || "").toLowerCase());
 const safe = (fn) => { try { return fn(); } catch { return null; } };
@@ -19,12 +20,19 @@ async function resolveGroup(jdrId, value) {
   return { groups, group: found || null };
 }
 
-// Qui mentionner pour une session : les joueurs du groupe, sinon le rôle de tout le JDR
-async function mentionFor(session, jdr) {
+// Qui mentionner pour une session : le rôle du groupe ; à défaut ses joueurs un par un ; sinon le rôle de tout le JDR
+async function mentionFor(session, jdr, guild = null) {
   if (session.groupId != null) {
-    const ids = await getMembers(session.groupId);
-    if (ids.length) {
-      return { content: ids.map(u => `<@${u}>`).join(" "), allowedMentions: { users: ids } };
+    const group = await getGroup(session.groupId);
+
+    if (group) {
+      const role = guild ? await ensureGroupRole(guild, group, jdr) : null;
+      if (role) return { content: `<@&${role.id}>`, allowedMentions: { roles: [role.id] } };
+
+      const ids = await getMembers(group.id);
+      if (ids.length) {
+        return { content: ids.map(u => `<@${u}>`).join(" "), allowedMentions: { users: ids } };
+      }
     }
   }
   return { content: `<@&${jdr.playersRoleId}>`, allowedMentions: { roles: [jdr.playersRoleId] } };

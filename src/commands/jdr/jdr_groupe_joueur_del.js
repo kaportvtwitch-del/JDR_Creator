@@ -3,6 +3,7 @@ const { getJdr } = require("../../database/jdrRepository");
 const { removeMember } = require("../../database/groupRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
 const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
+const { takeGroupRole } = require("../../utils/groupRoles");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -35,6 +36,7 @@ module.exports = {
       if (!group.members.includes(user.id)) return interaction.editReply(`ℹ️ <@${user.id}> n’est pas dans **${group.name}**`);
 
       await removeMember(group.id, user.id);
+      await takeGroupRole(interaction.guild, group, user.id);
       return interaction.editReply({ content: `🗑️ <@${user.id}> retiré du groupe **${group.name}** (${jdr.name})`, allowedMentions: { parse: [] } });
     } catch (err) {
       console.log(err);

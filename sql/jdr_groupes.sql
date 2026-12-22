@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS jdr_groups (
   guildId VARCHAR(32) NOT NULL,
   jdrId VARCHAR(32) NOT NULL,
   name VARCHAR(50) NOT NULL,
+  roleId VARCHAR(32) NULL,
+  textChannelId VARCHAR(32) NULL,
+  voiceChannelId VARCHAR(32) NULL,
   INDEX idx_groups_jdr (jdrId)
 ) DEFAULT CHARSET=utf8mb4;
 
@@ -14,6 +17,11 @@ CREATE TABLE IF NOT EXISTS jdr_group_members (
   userId VARCHAR(32) NOT NULL,
   PRIMARY KEY (groupId, userId)
 ) DEFAULT CHARSET=utf8mb4;
+
+-- Si la table jdr_groups existait déjà (version précédente) sans la colonne du rôle Discord du groupe :
+ALTER TABLE jdr_groups ADD COLUMN roleId VARCHAR(32) NULL;
+-- et sans les colonnes des salons du groupe :
+ALTER TABLE jdr_groups ADD COLUMN textChannelId VARCHAR(32) NULL, ADD COLUMN voiceChannelId VARCHAR(32) NULL;
 
 -- Groupe concerné par une session (NULL = tous les joueurs du JDR).
 -- À exécuter UNE seule fois (erreur « Duplicate column » si la colonne existe déjà : sans conséquence).

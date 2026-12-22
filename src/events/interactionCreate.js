@@ -1,3 +1,4 @@
+const { deleteJdrGroupRoles } = require("../utils/groupRoles");
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -185,6 +186,9 @@ module.exports = (client) => {
 
         guild.roles.cache.get(jdr.playersRoleId)?.delete().catch(() => {});
         guild.roles.cache.get(jdr.mjRoleId)?.delete().catch(() => {});
+
+        // rôles des groupes du JDR (avant la purge des groupes en base)
+        await deleteJdrGroupRoles(guild, jdr.id);
 
         await deleteJdr(guild.id, jdrId);
 

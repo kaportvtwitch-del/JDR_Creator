@@ -246,7 +246,7 @@ async function sendAnnouncement(guild, jdr, session, kind) {
 
   try {
     // groupe : on mentionne directement les joueurs du groupe ; sinon le rôle de tout le JDR
-    const mention = await mentionFor(session, jdr);
+    const mention = await mentionFor(session, jdr, guild);
     await channel.send({ ...mention, embeds: [embed] });
     return true;
   } catch (err) {

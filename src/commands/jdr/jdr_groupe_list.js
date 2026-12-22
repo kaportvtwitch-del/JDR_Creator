@@ -28,7 +28,7 @@ module.exports = {
       }
 
       const lines = groups.map(g =>
-        `👥 **${g.name}** (${g.members.length})\n` + (g.members.length ? g.members.map(u => `<@${u}>`).join(" ") : "*aucun joueur*")
+        `👥 **${g.name}** (${g.members.length})${g.roleId ? ` · <@&${g.roleId}>` : ""}${g.textChannelId ? ` · <#${g.textChannelId}>` : ""}\n` + (g.members.length ? g.members.map(u => `<@${u}>`).join(" ") : "*aucun joueur*")
       );
 
       return interaction.editReply({

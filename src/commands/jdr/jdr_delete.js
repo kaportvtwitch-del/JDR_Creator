@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr, deleteJdr } = require("../../database/jdrRepository");
 const { isAllowed } = require("../../utils/permissions");
+const { deleteJdrGroupRoles } = require("../../utils/groupRoles");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -53,6 +54,9 @@ module.exports = {
 
       if (playersRole) await playersRole.delete().catch(() => {});
       if (mjRole) await mjRole.delete().catch(() => {});
+
+      // rôles des groupes du JDR (avant la purge des groupes en base)
+      await deleteJdrGroupRoles(guild, jdr.id);
 
       // ======================
       // 3. DELETE DATABASE
