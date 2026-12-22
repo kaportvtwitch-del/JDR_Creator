@@ -1,0 +1,94 @@
+const path = require("path");
+const crypto = require("crypto");
+const CFG = require("./config");
+const { humanize } = require("./gateway");
+const { getMonthSessions } = require("./weekData");
+const repo = require("../database/embedRepository");
+
+const TTL = 3600e3; // 1 heure
+const cache = new Map();
+const TOKEN = /^[a-f0-9]{48}$/;
+
+async function build(client, token, year, month) {
+  const cfg = await repo.getEmbedByToken(token);
+  const guild = cfg && client.guilds.cache.get(cfg.guildId);
+  if (!guild) return null;
+
+  const data = await getMonthSessions(guild.id, year, month);
+  if (!data) return null;
+
+  const sessions = await Promise.all(data.sessions.map(async (s) => ({
+    title: await humanize(guild, s.title),
+    description: cfg.showDescriptions ? await humanize(guild, s.description) : "",
+    startTs: s.startTs,
+    durationMin: s.durationMin,
+    jdrName: s.jdrName,
+    groupName: s.groupName
+  })));
+  return { name: guild.name, sessions };
+}
+
+// routes publiques (lecture seule, affichables dans une iframe)
+function publicRoutes(app, client) {
+  app.get("/embed/:token", (req, res) => {
+    res.removeHeader("X-Frame-Options");
+    res.set("Content-Security-Policy",
+      "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'");
+    res.set("Referrer-Policy", "no-referrer");
+    res.sendFile(path.join(__dirname, "..", "..", "public", "embed.html"));
+  });
+
+  app.get("/embed/:token/data", async (req, res) => {
+    try {
+      const { token } = req.params;
+      const year = Number(req.query.year), month = Number(req.query.month);
+      const now = new Date();
+      const offset = (year - now.getUTCFullYear()) * 12 + month - 1 - now.getUTCMonth();
+      // un an autour d'aujourd'hui : évite de remplir le cache à l'infini
+      if (!TOKEN.test(token) || !Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12 || Math.abs(offset) > 12) {
+        return res.status(400).json({ error: "Demande invalide" });
+      }
+
+      const key = `${token}:${year}-${month}`;
+      let hit = cache.get(key);
+      if (!hit || Date.now() - hit.at > TTL) {
+        const data = await build(client, token, year, month);
+        if (!data) return res.status(404).json({ error: "Ce calendrier n’est plus disponible" });
+        hit = { at: Date.now(), data };
+        cache.set(key, hit);
+      }
+      res.set("Cache-Control", "no-store");
+      res.json(hit.data);
+    } catch (err) {
+      console.log("[EMBED] erreur :", err.message);
+      res.status(500).json({ error: "Calendrier momentanément indisponible" });
+    }
+  });
+}
+
+// réglages depuis le panel : réservés aux gestionnaires
+function apiRoutes(api, guildCtx, wrap) {
+  const shape = (c) => c
+    ? { enabled: true, showDescriptions: !!c.showDescriptions, url: `${CFG.BASE_URL}/embed/${c.token}` }
+    : { enabled: false, showDescriptions: false };
+  const staffOnly = (req, res, next) => (req.access.staff ? next() : res.status(403).json({ error: "Réservé aux gestionnaires" }));
+
+  api.get("/guilds/:gid/embed", guildCtx, staffOnly, wrap(async (req, res) => {
+    res.json(shape(await repo.getEmbed(req.guild.id)));
+  }));
+
+  api.post("/guilds/:gid/embed", guildCtx, staffOnly, wrap(async (req, res) => {
+    const { disable, regenerate, showDescriptions } = req.body || {};
+    if (disable) {
+      await repo.deleteEmbed(req.guild.id);
+    } else {
+      const old = await repo.getEmbed(req.guild.id);
+      const token = old && !regenerate ? old.token : crypto.randomBytes(24).toString("hex");
+      await repo.saveEmbed(req.guild.id, token, showDescriptions === true);
+    }
+    cache.clear();
+    res.json(shape(await repo.getEmbed(req.guild.id)));
+  }));
+}
+
+module.exports = { publicRoutes, apiRoutes };

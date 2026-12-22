@@ -566,7 +566,7 @@ const COVERED = new Set([
 ]);
 
 function specialViews(which) {
-  if (which === "__semaine") return [weekView()];
+  if (which === "__semaine") return state.ctx.access.staff ? [weekView(), embedCard()] : [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
 
@@ -752,6 +752,46 @@ function weekView() {
   }
 
   load();
+  return root;
+}
+
+// ---------- intégration du calendrier sur un site externe (gestionnaires) ----------
+function embedCard() {
+  const root = h("div", { class: "card cmd" });
+  const url = `/guilds/${state.gid}/embed`;
+
+  async function call(body) {
+    try { draw(await api(url, body ? { method: "POST", body } : {})); }
+    catch (err) { if (err.code === 401) return render(); toast(err.message, "err"); }
+  }
+
+  function draw(c) {
+    const title = h("h3", { text: "🌐 Intégrer sur un site" });
+    const check = h("input", { type: "checkbox" });
+    check.checked = c.showDescriptions;
+    const option = h("label", {}, check, " Afficher les descriptions (visibles par tout le monde)");
+
+    if (!c.enabled) {
+      return root.replaceChildren(title, option,
+        h("button", { class: "btn small", onclick: () => call({ showDescriptions: check.checked }) }, "Intégrer"));
+    }
+
+    check.addEventListener("change", () => call({ showDescriptions: check.checked }));
+    const code = `<iframe src="${c.url}" style="width:100%;height:900px;border:0" loading="lazy" title="Sessions JDR"></iframe>`;
+    const area = h("textarea", { rows: 4, readonly: true, style: null }, code);
+    const copy = async () => {
+      try { await navigator.clipboard.writeText(code); toast("Code copié", "ok"); }
+      catch { area.select(); toast("Copie le code sélectionné", "err"); }
+    };
+
+    root.replaceChildren(title, option, area,
+      h("button", { class: "btn small", onclick: copy }, "📋 Copier le code"), " ",
+      h("a", { href: c.url, target: "_blank", rel: "noopener", class: "btn small" }, "Aperçu"), " ",
+      h("button", { class: "btn small", onclick: () => confirm("L’ancien code ne fonctionnera plus. Continuer ?") && call({ regenerate: true, showDescriptions: check.checked }) }, "Nouveau lien"), " ",
+      h("button", { class: "btn small", onclick: () => confirm("Désactiver l’intégration ?") && call({ disable: true }) }, "Désactiver"));
+  }
+
+  call();
   return root;
 }
 

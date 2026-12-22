@@ -7,6 +7,7 @@ const S = require("./session");
 const { FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
+const embed = require("./embed");
 const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
 const { getProfile } = require("../database/profileRepository");
 const { getMonthSessions } = require("./weekData");
@@ -82,6 +83,7 @@ module.exports = function startWeb(client) {
   });
 
   app.use(express.json({ limit: "50kb" }));
+  embed.publicRoutes(app, client);
   app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: 0 }));
 
   // ==================================================
@@ -474,6 +476,8 @@ module.exports = function startWeb(client) {
     if (!req.access.mj) return res.status(403).json({ error: "Accès refusé" });
     res.json({ members: await G.searchMembers(req.guild, req.query.q) });
   }));
+
+  embed.apiRoutes(api, guildCtx, wrap);
 
   app.use("/api", api);
   app.use("/api", (req, res) => res.status(404).json({ error: "Introuvable" }));
