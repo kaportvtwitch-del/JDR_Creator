@@ -42,7 +42,11 @@ async function getAccessOverwrites(guild) {
   }
 }
 
-const editFor = (guild, roleId) => Object.fromEntries(allowedNames(guild, roleId).map(n => [n, true]));
+// null = retour à « hérité » : un droit retiré au rôle sur le serveur est aussi retiré des salons
+function editFor(guild, roleId) {
+  const allowed = allowedNames(guild, roleId);
+  return Object.fromEntries(["ViewChannel", ...COPIED].map(n => [n, allowed.includes(n) ? true : null]));
+}
 
 // applique les rôles (tous, ou ceux indiqués) aux catégories et salons des JDR existants
 async function syncAccessRoles(guild, onlyIds = null) {
@@ -73,4 +77,20 @@ function syncNote(r) {
   return text;
 }
 
-module.exports = { getAccessRoleIds, getAccessOverwrites, syncAccessRoles, revokeAccessRole, syncNote };
+// bouton « Synchroniser » : spectateurs puis gestionnaires / staff / modos (ces derniers sont prioritaires)
+async function syncAllRoles(guild) {
+  const access = await getAccessRoleIds(guild);
+  const specs = (await getSpecRoles(guild.id))
+    .filter(id => id !== guild.id && guild.roles.cache.has(id) && !access.includes(id));
+
+  let failed = 0, jdrs = 0;
+  for (const id of specs) {
+    const r = await applySpecRole(guild, id);
+    failed += r.failed;
+    jdrs = Math.max(jdrs, r.jdrs);
+  }
+  const r = await syncAccessRoles(guild);
+  return { roles: specs.length + r.roles, jdrs: Math.max(jdrs, r.jdrs), failed: failed + r.failed };
+}
+
+module.exports = { syncAllRoles, getAccessRoleIds, getAccessOverwrites, syncAccessRoles, revokeAccessRole, syncNote };

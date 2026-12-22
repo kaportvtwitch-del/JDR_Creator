@@ -10,13 +10,8 @@ const MENUS = [
   {
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
-      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["__roles_gestion", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
-      { id: "staff", label: "Rôles staff", icon: "🧰", commands: ["__roles_staff", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del"] },
-      { id: "modo", label: "Rôles modérateurs", icon: "🔨", commands: ["__roles_modo", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del"] },
-      { id: "acces", label: "Accès aux salons", icon: "🔄", commands: ["jdr_acces_sync"] },
-      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["__roles_cm", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
-      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
-      { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["__roles_spec", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
+      { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
+      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] }
     ]
   },
   {

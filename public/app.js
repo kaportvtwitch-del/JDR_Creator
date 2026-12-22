@@ -543,19 +543,32 @@ function comjView() {
   });
 }
 
+function syncView() {
+  const btn = h("button", { class: "btn primary", type: "button" }, "🔄 Synchroniser");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    await quickRun("jdr_acces_sync", {}, "Accès synchronisés");
+    btn.disabled = false;
+  });
+  return h("div", { class: "card cmd" },
+    h("h3", { text: "🔄 Synchroniser les salons" }),
+    h("p", { class: "desc", text: "Réapplique les rôles gestionnaires, staff, modérateurs et spectateurs aux salons des JDR existants. À utiliser après avoir modifié les permissions d’un rôle." }),
+    h("div", { class: "actions" }, btn));
+}
+
 const ROLE_TABLES = {
-  staff: { title: "🧰 Rôles staff", add: "jdr_staff_add", del: "jdr_staff_del", empty: "Aucun rôle staff" },
-  modo: { title: "🔨 Rôles modérateurs", add: "jdr_modo_add", del: "jdr_modo_del", empty: "Aucun rôle modérateur" },
-  gestion: { title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
-  cm: { title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
-  spec: { title: "👁️ Rôles spectateurs", add: "jdr_spec_add", del: "jdr_spec_del", empty: "Aucun rôle spectateur" }
+  staff: { addLabel: "➕ Ajouter un rôle staff", title: "🧰 Rôles staff", add: "jdr_staff_add", del: "jdr_staff_del", empty: "Aucun rôle staff" },
+  modo: { addLabel: "➕ Ajouter un rôle modérateur", title: "🔨 Rôles modérateurs", add: "jdr_modo_add", del: "jdr_modo_del", empty: "Aucun rôle modérateur" },
+  gestion: { addLabel: "➕ Ajouter un gestionnaire", title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
+  cm: { addLabel: "➕ Ajouter un rôle CM", title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
+  spec: { addLabel: "➕ Ajouter un rôle spectateur", title: "👁️ Rôles spectateurs", add: "jdr_spec_add", del: "jdr_spec_del", empty: "Aucun rôle spectateur" }
 };
 function rolesView(kind) {
   const c = ROLE_TABLES[kind];
   return listCard({
     title: c.title, cols: ["Rôle"], empty: c.empty,
     load: () => tableOf(kind),
-    add: { label: "➕ Ajouter un rôle", cmd: c.add },
+    add: { label: c.addLabel, cmd: c.add },
     cells: (r) => [h("span", { class: "role-chip", style: r.color ? `--rc:${r.color}` : null, text: r.name })],
     actions: (r, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Retirer le rôle « ${r.name} » ?`)) quickRun(c.del, { role: r.id }, "Rôle retiré", reload); }, "danger")]
   });
@@ -573,7 +586,7 @@ function streamersView() {
 
 const VIEWS = {
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
-  __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
+  __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
 
@@ -589,7 +602,7 @@ const COVERED = new Set([
   "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
   "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
   "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
-  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"
+  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync"
 ]);
 
 function specialViews(which) {

@@ -1,130 +1,58 @@
-const { cid, button, row, embed, roleSelect, render, runCommand, ButtonStyle } = require("./panelCore");
+const { cid, button, row, embed, stringSelect, roleSelect, render, runCommand, ButtonStyle } = require("./panelCore");
+const { getGuild } = require("../database/guildRepository");
+const { getKindRoles } = require("../database/accessRepository");
+const { getCmRoles } = require("../database/sessionRepository");
+const { getSpecRoles } = require("../database/specRepository");
 
-const back = (to = "adm") => row(button(cid(to), "⬅ Retour"));
-
-const actions = {
-  async adm(interaction) {
-    return render(interaction, {
-      embeds: [embed(
-        "👑 Panel Admin",
-        "🛡️ **Gestionnaires** : créent et gèrent tous les JDR\n" +
-        "🧰 **Staff** et 🔨 **Modos** : accèdent aux salons des JDR\n" +
-        "📣 **Rôles CM** : consultent la vue semaine\n" +
-        "👁️ **Spectateurs** : lisent les salons JDR et se connectent aux vocaux",
-        0xe74c3c
-      )],
-      components: [
-        row(
-          button(cid("adm_add"), "➕ Gestionnaire", ButtonStyle.Success),
-          button(cid("adm_del"), "➖ Gestionnaire", ButtonStyle.Danger),
-          button(cid("adm_list"), "📋 Gestionnaires", ButtonStyle.Primary)
-        ),
-        row(
-          button(cid("adm_staff"), "🧰 Staff"),
-          button(cid("adm_modo"), "🔨 Modos"),
-          button(cid("adm_cm"), "📣 Rôles CM"),
-          button(cid("adm_spec"), "👁️ Spectateurs"),
-          button(cid("adm_sync"), "🔄 Sync accès")
-        ),
-        back("home")
-      ]
-    });
-  },
-
-  async adm_add(interaction) {
-    return render(interaction, {
-      embeds: [embed("➕ Ajouter un gestionnaire", "Choisis le rôle à autoriser 👇", 0xe74c3c)],
-      components: [roleSelect(cid("adm_add_ok"), "Rôle gestionnaire"), back()]
-    });
-  },
-
-  async adm_add_ok(interaction) {
-    return runCommand(interaction, "jdr_gestion_add", { role: interaction.roles.first() });
-  },
-
-  async adm_del(interaction) {
-    return render(interaction, {
-      embeds: [embed("➖ Retirer un gestionnaire", "Choisis le rôle à retirer 👇", 0xe74c3c)],
-      components: [roleSelect(cid("adm_del_ok"), "Rôle à retirer"), back()]
-    });
-  },
-
-  async adm_del_ok(interaction) {
-    return runCommand(interaction, "jdr_gestion_del", { role: interaction.roles.first() });
-  },
-
-  async adm_sync(interaction) {
-    return runCommand(interaction, "jdr_acces_sync");
-  },
-
-  async adm_list(interaction) {
-    return runCommand(interaction, "jdr_gestion_list");
-  }
+const TYPES = {
+  gestion: { title: "🛡️ Gestionnaires", info: "créent et gèrent tous les JDR", load: async (g) => (await getGuild(g)).allowedRoles },
+  staff: { title: "🧰 Staff", info: "accèdent aux salons des JDR", load: (g) => getKindRoles(g, "staff") },
+  modo: { title: "🔨 Modérateurs", info: "accèdent aux salons des JDR", load: (g) => getKindRoles(g, "modo") },
+  cm: { title: "📣 CM", info: "consultent la vue semaine", load: (g) => getCmRoles(g) },
+  spec: { title: "👁️ Spectateurs", info: "lisent les salons et se connectent aux vocaux", load: (g) => getSpecRoles(g) }
 };
 
-// Écrans « ajouter / retirer / liste » des rôles CM et des rôles spectateurs
-function roleManager(key, { title, intro, color, noun, add, del, list }) {
-  const home = `adm_${key}`;
+const mentions = (ids) => ids.map(id => `<@&${id}>`).join(" ").slice(0, 1000) || "*aucun*";
 
-  return {
-    [home]: (interaction) => render(interaction, {
-      embeds: [embed(title, intro, color)],
-      components: [
-        row(
-          button(cid(`${home}_add`), "➕ Ajouter", ButtonStyle.Success),
-          button(cid(`${home}_del`), "➖ Retirer", ButtonStyle.Danger),
-          button(cid(`${home}_list`), "📋 Liste", ButtonStyle.Primary)
-        ),
-        back()
-      ]
-    }),
+// écran unique : tous les rôles, puis on choisit la catégorie à modifier
+async function overview(interaction) {
+  const blocks = await Promise.all(Object.values(TYPES).map(async t =>
+    `**${t.title}** (${t.info})\n${mentions(await t.load(interaction.guild.id))}`));
 
-    [`${home}_add`]: (interaction) => render(interaction, {
-      embeds: [embed(`➕ Ajouter ${noun}`, "Choisis le rôle 👇", color)],
-      components: [roleSelect(cid(`${home}_add_ok`), "Rôle à ajouter"), back(home)]
-    }),
-
-    [`${home}_add_ok`]: (interaction) => runCommand(interaction, add, { role: interaction.roles.first() }),
-
-    [`${home}_del`]: (interaction) => render(interaction, {
-      embeds: [embed(`➖ Retirer ${noun}`, "Choisis le rôle 👇", color)],
-      components: [roleSelect(cid(`${home}_del_ok`), "Rôle à retirer"), back(home)]
-    }),
-
-    [`${home}_del_ok`]: (interaction) => runCommand(interaction, del, { role: interaction.roles.first() }),
-
-    [`${home}_list`]: (interaction) => runCommand(interaction, list)
-  };
+  return render(interaction, {
+    embeds: [embed("🧩 Gestion des rôles", blocks.join("\n\n").slice(0, 4000), 0xe74c3c)],
+    components: [
+      stringSelect(cid("adm_type"), "Quels rôles modifier ?",
+        Object.entries(TYPES).map(([value, t]) => ({ value, label: t.title, description: t.info }))),
+      row(
+        button(cid("adm_sync"), "🔄 Synchroniser", ButtonStyle.Primary),
+        button(cid("home"), "⬅ Retour")
+      )
+    ]
+  });
 }
 
-const accessManager = (kind, title, noun) => roleManager(kind, {
-  title,
-  intro: "Ces rôles voient les salons de tous les JDR, avec les droits de leur rôle.\nAppliqué aux nouveaux JDR et aux JDR existants.",
-  color: 0x3498db,
-  noun,
-  add: `jdr_${kind}_add`, del: `jdr_${kind}_del`, list: `jdr_${kind}_list`
-});
+async function typeScreen(interaction, kind) {
+  const t = TYPES[kind];
+  return render(interaction, {
+    embeds: [embed(t.title, mentions(await t.load(interaction.guild.id)), 0xe74c3c)],
+    components: [
+      roleSelect(cid("adm_radd", kind), "➕ Ajouter un rôle"),
+      roleSelect(cid("adm_rdel", kind), "➖ Retirer un rôle"),
+      row(button(cid("adm"), "⬅ Retour"))
+    ]
+  });
+}
 
-Object.assign(
-  actions,
-  accessManager("staff", "🧰 Rôles staff", "un rôle staff"),
-  accessManager("modo", "🔨 Rôles modérateurs", "un rôle modérateur"),
-  roleManager("cm", {
-    title: "📣 Rôles CM",
-    intro: "Les CM ont un accès en lecture seule à la vue semaine.",
-    color: 0xe67e22,
-    noun: "un rôle CM",
-    add: "jdr_cm_add", del: "jdr_cm_del", list: "jdr_cm_list"
-  }),
-  roleManager("spec", {
-    title: "👁️ Rôles spectateurs",
-    intro:
-      "Ces rôles peuvent **lire** les salons des JDR et **se connecter** aux vocaux (sans écrire ni parler).\n" +
-      "Appliqué aux nouveaux JDR et aux JDR existants.",
-    color: 0x9b59b6,
-    noun: "un rôle spectateur",
-    add: "jdr_spec_add", del: "jdr_spec_del", list: "jdr_spec_list"
-  })
-);
+const change = (verb) => (interaction, [kind]) =>
+  runCommand(interaction, `jdr_${kind}_${verb}`, { role: interaction.roles.first() });
+
+const actions = {
+  adm: overview,
+  adm_type: (interaction) => typeScreen(interaction, interaction.values[0]),
+  adm_radd: change("add"),
+  adm_rdel: change("del"),
+  adm_sync: (interaction) => runCommand(interaction, "jdr_acces_sync")
+};
 
 module.exports = { actions };
