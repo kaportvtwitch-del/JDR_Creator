@@ -10,6 +10,7 @@ const { resolveAnnounceChannel, fmtDuration } = require("./sessionUtils");
 const { findStartedSessions } = require("../database/jdrExtraRepository");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { mentionFor, groupField } = require("./groups");
+const { sessionMjId } = require("./jdrRights");
 
 // Tolérance : un rappel n'est envoyé que s'il est en retard de moins de 15 min
 // (bot arrêté puis relancé) — au-delà il n'aurait plus de sens.
@@ -41,6 +42,7 @@ async function sendReminder(client, session, k) {
     .setDescription(`**${session.title}**\n${desc}`)
     .addFields(
       { name: "🎭 JDR", value: jdr.name, inline: true },
+      { name: "🎙️ MJ", value: `<@${await sessionMjId(jdr, session.createdBy)}>`, inline: true },
       { name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true },
       { name: "📅 Début", value: `<t:${startUnix}:F>\n(<t:${startUnix}:R>)` }
     )
@@ -94,7 +96,10 @@ async function sendStartAnnouncement(client, session, channelId, roleId = null) 
     .setTitle("🎲 Session en cours !")
     .setColor(0x57f287)
     .setDescription(`**${jdr.name}** — ${session.title}\n\n${desc}`)
-    .addFields({ name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true })
+    .addFields(
+      { name: "🎙️ MJ", value: `<@${await sessionMjId(jdr, session.createdBy)}>`, inline: true },
+      { name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true }
+    )
     .setFooter({ text: `Session #${session.id}` });
 
   const gField = await groupField(session);

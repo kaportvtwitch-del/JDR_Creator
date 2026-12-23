@@ -3,10 +3,13 @@ const {
   ChannelType,
   PermissionFlagsBits
 } = require("discord.js");
+const { syncJdrPost, syncNote: forumNote } = require("../../utils/forum");
+const { refreshMjRole } = require("../../utils/mjRole");
 
 const { isAllowed } = require("../../utils/permissions");
 const { setJdr } = require("../../database/jdrRepository");
 const { getSpecOverwrites } = require("../../utils/specRoles");
+const { getAccessOverwrites } = require("../../utils/accessRoles");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -36,6 +39,9 @@ module.exports = {
     const ownerUser = interaction.options.getUser("proprietaire");
     const guild = interaction.guild;
 
+    // la création prend plus de 3 s : on prévient Discord tout de suite
+    await interaction.deferReply({ ephemeral: true });
+
     const owner = await guild.members.fetch(ownerUser.id);
 
     try {
@@ -56,9 +62,13 @@ module.exports = {
       });
 
       await owner.roles.add(mjRole);
+      await refreshMjRole(guild, owner.id); // rôle MJ automatique (s'il est défini)
 
       // rôles spectateurs : lecture + connexion aux vocaux (hérités par les salons)
-      const specOverwrites = await getSpecOverwrites(guild);
+      // gestionnaires, staff et modos : accès aux salons (prioritaire sur « spectateur »)
+      const accessOverwrites = await getAccessOverwrites(guild);
+      const withAccess = new Set(accessOverwrites.map(o => o.id));
+      const specOverwrites = (await getSpecOverwrites(guild)).filter(o => !withAccess.has(o.id));
 
       // ======================
       // CATEGORY
@@ -104,7 +114,8 @@ module.exports = {
               PermissionFlagsBits.Speak
             ]
           },
-          ...specOverwrites
+          ...specOverwrites,
+          ...accessOverwrites
         ]
       });
 
@@ -145,18 +156,15 @@ module.exports = {
         ownerId: owner.id
       });
 
-      return interaction.reply({
-        content: `✅ JDR **${nom}** créé avec succès`,
-        ephemeral: true
-      });
+      // sujet du JDR dans le forum des JDR (s'il est défini)
+      const post = await syncJdrPost(guild, { id: category.id, name: nom, ownerId: owner.id });
+
+      return interaction.editReply(`✅ JDR **${nom}** créé avec succès${forumNote(post)}`);
 
     } catch (err) {
       console.log(err);
 
-      return interaction.reply({
-        content: "❌ Erreur lors de la création du JDR",
-        ephemeral: true
-      });
+      return interaction.editReply("❌ Erreur lors de la création du JDR");
     }
   }
 };

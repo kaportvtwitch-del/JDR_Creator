@@ -17,7 +17,7 @@ const back = (to = "ges") => row(button(cid(to), "⬅ Retour"));
 const actions = {
   async ges(interaction) {
     return render(interaction, {
-      embeds: [embed("🛠️ Panel Gestion", "Gestion des JDR, du calendrier et des listes", 0x3498db)],
+      embeds: [embed("🛠️ Panel Gestion", "Gestion des JDR, des sessions et de Twitch", 0x3498db)],
       components: [
         row(
           button(cid("ges_create"), "➕ Créer un JDR", ButtonStyle.Success),
@@ -25,9 +25,7 @@ const actions = {
           button(cid("ges_delete"), "🗑 Supprimer un JDR", ButtonStyle.Danger)
         ),
         row(
-          button(cid("ges_sessions"), "🗓 Toutes les sessions"),
-          button(cid("ges_cal"), "📅 Calendrier"),
-          button(cid("ges_lst"), "📚 Liste par style")
+          button(cid("ges_sessions"), "🗓 Toutes les sessions")
         ),
         row(
           button(cid("ges_style"), "🎨 Styles"),
@@ -127,7 +125,7 @@ const actions = {
     return interaction.showModal(
       modal(cid("ges_style_add_m"), "Ajouter un style", [
         { id: "emote", label: "Émote (un seul émoji)", placeholder: "🏴‍☠️", max: 16 },
-        { id: "nom", label: "Nom du style", placeholder: "Pirates", max: 30 }
+        { id: "nom", label: "Nom du style", placeholder: "Pirates", max: 20 }
       ])
     );
   },
@@ -186,8 +184,15 @@ const actions = {
 
   // ---------- Twitch ----------
   async ges_tw(interaction) {
+    const s = await getGuildSettings(interaction.guild.id);
+    const streamers = await listStreamers(interaction.guild.id);
     return render(interaction, {
-      embeds: [embed("🎥 Surveillance Twitch", "Annonce les lives des streamers listés quand ils sont en catégorie JDR sur table avec le terme choisi.", 0x9146ff)],
+      embeds: [embed("🎥 Surveillance Twitch", "Annonce les lives des streamers listés quand ils sont en catégorie JDR sur table avec le terme choisi.", 0x9146ff).addFields(
+        { name: "📢 Salon des notifications", value: s.generalChannelId ? `<#${s.generalChannelId}>` : "❌ non défini", inline: true },
+        { name: "🔔 Rôle notifié", value: roleLine(s.twitchRoleId), inline: true },
+        { name: "🔎 Terme", value: s.twitchTerm || "❌ non défini", inline: true },
+        { name: `🎥 Streamers (${streamers.length})`, value: streamers.map(r => r.displayName || r.login).join(", ").replace(/_/g, "\\_").slice(0, 1000) || "*aucun*" }
+      )],
       components: [
         row(
           button(cid("ges_tw_add"), "➕ Streamer", ButtonStyle.Success),
@@ -362,29 +367,6 @@ const actions = {
 
   async ges_sessions(interaction) {
     return runCommand(interaction, "jdr_session_list");
-  },
-
-  // ---------- Calendrier / liste ----------
-  async ges_cal(interaction) {
-    return render(interaction, {
-      embeds: [embed("📅 Calendrier des sessions", "Choisis le salon où afficher le calendrier 👇", 0x3498db)],
-      components: [channelSelect(cid("ges_cal_ok"), "Salon du calendrier"), back()]
-    });
-  },
-
-  async ges_cal_ok(interaction) {
-    return runCommand(interaction, "jdr_calendrier_set", { salon: interaction.channels.first() });
-  },
-
-  async ges_lst(interaction) {
-    return render(interaction, {
-      embeds: [embed("📚 Liste des JDR par style", "Choisis le salon où publier la liste 👇", 0x3498db)],
-      components: [channelSelect(cid("ges_lst_ok"), "Salon de la liste"), back()]
-    });
-  },
-
-  async ges_lst_ok(interaction) {
-    return runCommand(interaction, "jdr_liste_send", { salon: interaction.channels.first() });
   }
 };
 

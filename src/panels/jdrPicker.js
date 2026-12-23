@@ -1,4 +1,5 @@
 const { getAllJdr } = require("../database/jdrRepository");
+const { getCoMjJdrIds } = require("../database/accessRepository");
 const { isAllowed } = require("../utils/permissions");
 const { cid, button, row, embed, stringSelect, render } = require("./panelCore");
 
@@ -15,7 +16,10 @@ async function jdrChoices(interaction, mode, query = "") {
   const staff = await isAllowed(interaction);
   const jdrs = await getAllJdr(interaction.guild.id);
 
+  const co = await getCoMjJdrIds(interaction.guild.id, interaction.user.id);
+
   const mine = jdrs.filter(j =>
+    co.has(j.id) ||
     MODES[mode].all ||
     staff ||
     j.ownerId === interaction.user.id ||

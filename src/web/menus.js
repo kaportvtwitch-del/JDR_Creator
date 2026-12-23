@@ -10,10 +10,11 @@ const MENUS = [
   {
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
-      { id: "gestionnaires", label: "Rôles gestionnaires", icon: "🛡️", commands: ["__roles_gestion", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del"] },
-      { id: "cm", label: "Rôles CM", icon: "📣", commands: ["__roles_cm", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del"] },
+      { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_mjrole", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
       { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
-      { id: "spectateurs", label: "Rôles spectateurs", icon: "👁️", commands: ["__roles_spec", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] }
+      { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["jdr_forum_set", "jdr_forum_sync"] },
+      { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
+      { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
     ]
   },
   {
@@ -22,10 +23,9 @@ const MENUS = [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions"] },
       { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
-        "__streamers", "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
+        "__twitch", "__streamers", "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
         "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete", "jdr_twitch_terme"
       ] },
-      { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["jdr_calendrier_set", "jdr_liste_send"] },
       { id: "styles", label: "Styles", icon: "🎨", commands: ["__styles", "jdr_style_liste", "jdr_style_add", "jdr_style_delete"] }
     ]
   },
@@ -35,8 +35,9 @@ const MENUS = [
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_add", "jdr_session_edit", "jdr_session_del"] },
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
-      { id: "profil", label: "Profil du JDR", icon: "📖", commands: ["jdr_profil"] },
-      { id: "rappels", label: "Rappels & annonces", icon: "⏰", commands: ["jdr_rappel", "jdr_annonce_salon"] }
+      { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
+      { id: "profil", label: "Profil du JDR", icon: "📖", level: "mjfull", commands: ["jdr_profil"] },
+      { id: "rappels", label: "Rappels & annonces", icon: "⏰", level: "mjfull", commands: ["jdr_rappel", "jdr_annonce_salon"] }
     ]
   },
   {
@@ -59,6 +60,23 @@ const META = {
   jdr_gestion_list: { label: "Liste des gestionnaires", auto: true },
   jdr_gestion_add: { label: "Ajouter un gestionnaire" },
   jdr_gestion_del: { label: "Retirer un gestionnaire", danger: true },
+
+  jdr_staff_list: { label: "Liste des rôles staff", auto: true },
+  jdr_staff_add: { label: "Ajouter un rôle staff" },
+  jdr_staff_del: { label: "Retirer un rôle staff", danger: true },
+  jdr_modo_list: { label: "Liste des rôles modérateurs", auto: true },
+  jdr_modo_add: { label: "Ajouter un rôle modérateur" },
+  jdr_modo_del: { label: "Retirer un rôle modérateur", danger: true },
+  jdr_mjrole_list: { label: "Rôle MJ automatique" },
+  jdr_mjrole_add: { label: "Définir le rôle MJ automatique" },
+  jdr_mjrole_del: { label: "Ne plus donner de rôle MJ", danger: true },
+  jdr_message: { label: "Envoyer un message avec le bot" },
+
+  jdr_acces_sync: { label: "Appliquer les accès aux JDR existants", auto: false },
+
+  jdr_mj2_list: { label: "MJ d’un JDR" },
+  jdr_mj2_add: { label: "Ajouter un MJ secondaire" },
+  jdr_mj2_del: { label: "Retirer un MJ secondaire", danger: true },
 
   jdr_create: { label: "Créer un JDR" },
   jdr_proprietaire: { label: "Changer le propriétaire" },
@@ -105,7 +123,9 @@ const META = {
   jdr_groupe_joueur_del: { label: "Retirer un joueur d’un groupe", danger: true },
   jdr_groupe_salon_add: { label: "Créer les salons d’un groupe" },
 
-  jdr_profil: { label: "Style et description" },
+  jdr_profil: { label: "Style, statuts et description" },
+  jdr_forum_set: { label: "Définir le forum des JDR" },
+  jdr_forum_sync: { label: "Mettre à jour les sujets du forum", auto: false },
   jdr_rappel: { label: "Rappels ON / OFF" },
   jdr_annonce_salon: { label: "Salon d’annonces du JDR" },
 
@@ -118,7 +138,7 @@ const FIELDS = {
   jdr_session_del: { id: { kind: "session" } },
   jdr_session_edit: { id: { kind: "session" } },
   jdr_delete: { id: { kind: "autocomplete" } },
-  "*": { date: { kind: "datetime" }, description: { kind: "textarea" } }
+  "*": { date: { kind: "datetime" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
 };
 
 

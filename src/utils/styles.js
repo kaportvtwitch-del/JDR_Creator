@@ -5,7 +5,7 @@ const {
 } = require("../database/styleRepository");
 const { getGuildSettings, markStylesSeeded } = require("../database/guildSettingsRepository");
 
-const MAX_STYLES = 24; // 25 options max dans une liste déroulante Discord, dont « Aucun style »
+const MAX_STYLES = 16; // un forum Discord accepte 20 tags, dont 4 pour les statuts
 
 const strip = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const slug = (s) => strip(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 32);
@@ -61,7 +61,7 @@ async function addStyle(guildId, emojiRaw, nameRaw) {
   if (!isSingleEmoji(emoji)) {
     return { ok: false, error: "❌ L’émote doit être **un seul émoji** standard (les émojis personnalisés du serveur ne peuvent pas apparaître dans un nom de catégorie)." };
   }
-  if (label.length < 2 || label.length > 30) return { ok: false, error: "❌ Le nom doit faire entre 2 et 30 caractères" };
+  if (label.length < 2 || label.length > 20) return { ok: false, error: "❌ Le nom doit faire entre 2 et 20 caractères" };
   if (/[<>@#`*_~|]/.test(label)) return { ok: false, error: "❌ Le nom ne peut pas contenir de mention ni de mise en forme" };
 
   const styles = await getStyles(guildId);

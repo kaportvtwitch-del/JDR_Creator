@@ -75,12 +75,12 @@ const userSelect = (customId, placeholder) =>
 const roleSelect = (customId, placeholder) =>
   row(new RoleSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setMinValues(1).setMaxValues(1));
 
-const channelSelect = (customId, placeholder) =>
+const channelSelect = (customId, placeholder, types = [ChannelType.GuildText, ChannelType.GuildAnnouncement]) =>
   row(
     new ChannelSelectMenuBuilder()
       .setCustomId(customId)
       .setPlaceholder(placeholder)
-      .setChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+      .setChannelTypes(...types)
       .setMinValues(1)
       .setMaxValues(1)
   );

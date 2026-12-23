@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { isAdmin } = require("../../utils/permissions");
+const { revokeAccessRole, syncNote } = require("../../utils/accessRoles");
 const { getGuild, updateGuild } = require("../../database/guildRepository");
 
 module.exports = {
@@ -20,6 +21,8 @@ module.exports = {
 
     const role = interaction.options.getRole("role");
 
+    await interaction.deferReply({ ephemeral: true });
+
     const guildData = await getGuild(interaction.guild.id);
 
     guildData.allowedRoles = guildData.allowedRoles.filter(
@@ -28,6 +31,8 @@ module.exports = {
 
     await updateGuild(interaction.guild.id, guildData);
 
-    return interaction.reply({ content: `🗑️ ${role.name} retiré`, ephemeral: true });
+    const r = await revokeAccessRole(interaction.guild, role.id);
+
+    return interaction.editReply(`🗑️ ${role.name} retiré${r.kept ? "" : syncNote(r)}`);
   }
 };

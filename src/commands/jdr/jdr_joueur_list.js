@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const db = require("../../database/mysql");
 const { getJdr } = require("../../database/jdrRepository");
-const { isAllowed } = require("../../utils/permissions");
+const { canRunJdr } = require("../../utils/jdrRights");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -27,10 +27,7 @@ module.exports = {
       });
     }
 
-    const isOwner = jdr.ownerId === interaction.user.id;
-    const isMJ = interaction.member.roles.cache.has(jdr.mjRoleId);
-
-    if (!isOwner && !isMJ && !(await isAllowed(interaction))) {
+    if (!(await canRunJdr(interaction, jdr))) {
       return interaction.reply({
         content: "⛔ Tu n’es pas MJ de ce JDR",
         ephemeral: true

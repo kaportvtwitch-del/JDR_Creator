@@ -132,6 +132,8 @@ function searchField(f, cmdName, getter) {
 }
 
 // ---------- formulaire d'une commande ----------
+const SALON_LABELS = { salon_texte: "Créer salon texte", salon_vocal: "Créer salon vocal" };
+
 function buildField(f, cmdName) {
   const ctx = state.ctx;
   let control, getValue, reset = () => {}, setValue = () => {};
@@ -162,10 +164,12 @@ function buildField(f, cmdName) {
       break;
     }
     case "boolean": {
+      const salon = SALON_LABELS[f.name]; // cochée par défaut, et « décochée » doit être envoyée
       const box = h("input", { type: "checkbox" });
-      control = h("label", { class: "check" }, box, f.label);
-      getValue = () => (box.checked ? true : "");
-      reset = () => { box.checked = false; };
+      box.checked = !!salon;
+      control = h("label", { class: "check" }, box, salon || f.label);
+      getValue = () => (salon ? box.checked : box.checked ? true : "");
+      reset = () => { box.checked = !!salon; };
       setValue = (v) => { box.checked = !!v; };
       return { el: h("div", { class: "field" }, control), getValue, reset, setValue, name: f.name, control };
     }
@@ -185,7 +189,9 @@ function buildField(f, cmdName) {
     }
     case "channel": {
       const groups = new Map();
-      for (const c of ctx.channels) {
+      // salons acceptés par la commande ; sans précision : salons textuels (les forums n'apparaissent que pour les commandes qui les demandent)
+      const accepted = ctx.channels.filter(c => f.channelTypes ? f.channelTypes.includes(c.type) : c.type !== 15);
+      for (const c of accepted) {
         const k = c.parent || "Sans catégorie";
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(c);
@@ -511,27 +517,61 @@ function groupsView() {
             onclick: () => { if (confirm(`Retirer ${m.name} du groupe « ${g.name} » ?`)) quickRun("jdr_groupe_joueur_del", { jdr: pj, groupe: g.id, joueur: m.id }, "Joueur retiré du groupe", reload); }
           }, "✕")))
         : [h("span", { class: "sub", text: "Aucun joueur" })]),
-      g.hasChannels ? "✅ Créés" : "—"
+      [g.hasText ? "💬 Texte" : null, g.hasVoice ? "🔊 Vocal" : null].filter(Boolean).join(" · ") || "—"
     ],
     actions: (g, reload) => [
       rowBtn("➕ Joueur", () => openCommand("jdr_groupe_joueur_add", { title: `Ajouter un joueur à « ${g.name} »`, preset: { ...jdrPreset(), groupe: { value: g.id, label: g.name } }, onDone: reload })),
-      g.hasChannels ? null : rowBtn("🏠 Salons", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id }, "Salons créés", reload)),
+      g.hasText ? null : rowBtn("💬 Créer texte", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: true, salon_vocal: false }, "Salon créé", reload)),
+      g.hasVoice ? null : rowBtn("🔊 Créer vocal", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: false, salon_vocal: true }, "Salon créé", reload)),
       rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer le groupe « ${g.name} » ?`)) quickRun("jdr_groupe_del", { jdr: pj, groupe: g.id }, "Groupe supprimé", reload); }, "danger")
     ]
   });
 }
 
+function comjView() {
+  let jdrs = [], pj = "";
+  return listCard({
+    title: "🎙️ MJ secondaires", cols: ["MJ secondaire"], empty: "Aucun MJ secondaire sur ce JDR",
+    load: async () => {
+      jdrs = (state.overview || await loadOverview()).jdrs.filter(j => j.canOwn);
+      if (!pj && jdrs.length === 1) pj = String(jdrs[0].id);
+      return pj ? tableOf("comj", `&jdr=${encodeURIComponent(pj)}`) : [];
+    },
+    blocked: () => pj ? null : "Choisis un JDR pour voir ses MJ secondaires.",
+    toolbar: (redraw, reload) => jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; reload(); }) : null,
+    add: { label: "➕ Ajouter un MJ secondaire", cmd: "jdr_mj2_add", disabled: () => !pj, preset: () => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name } }) },
+    cells: (p) => [h("div", { class: "who" }, p.avatar ? h("img", { src: p.avatar, alt: "" }) : null, h("div", {}, h("strong", { text: p.name }), p.username ? sub(`@${p.username}`) : null))],
+    actions: (p, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Retirer ${p.name} des MJ secondaires ?`)) quickRun("jdr_mj2_del", { jdr: pj, mj: p.id }, "MJ secondaire retiré", reload); }, "danger")]
+  });
+}
+
+function syncView() {
+  const btn = h("button", { class: "btn primary", type: "button" }, "🔄 Synchroniser");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    await quickRun("jdr_acces_sync", {}, "Accès synchronisés");
+    btn.disabled = false;
+  });
+  return h("div", { class: "card cmd" },
+    h("h3", { text: "🔄 Synchroniser les salons" }),
+    h("p", { class: "desc", text: "Réapplique les rôles gestionnaires, staff, modérateurs et spectateurs aux salons des JDR existants. À utiliser après avoir modifié les permissions d’un rôle." }),
+    h("div", { class: "actions" }, btn));
+}
+
 const ROLE_TABLES = {
-  gestion: { title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
-  cm: { title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
-  spec: { title: "👁️ Rôles spectateurs", add: "jdr_spec_add", del: "jdr_spec_del", empty: "Aucun rôle spectateur" }
+  mjrole: { addLabel: "🎲 Définir le rôle MJ", title: "🎲 Rôle MJ automatique", add: "jdr_mjrole_add", del: "jdr_mjrole_del", empty: "Aucun rôle MJ défini : les MJ ne reçoivent pas de rôle commun" },
+  staff: { addLabel: "➕ Ajouter un rôle staff", title: "🧰 Rôles staff", add: "jdr_staff_add", del: "jdr_staff_del", empty: "Aucun rôle staff" },
+  modo: { addLabel: "➕ Ajouter un rôle modérateur", title: "🔨 Rôles modérateurs", add: "jdr_modo_add", del: "jdr_modo_del", empty: "Aucun rôle modérateur" },
+  gestion: { addLabel: "➕ Ajouter un gestionnaire", title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
+  cm: { addLabel: "➕ Ajouter un rôle CM", title: "📣 Rôles CM", add: "jdr_cm_add", del: "jdr_cm_del", empty: "Aucun rôle CM" },
+  spec: { addLabel: "➕ Ajouter un rôle spectateur", title: "👁️ Rôles spectateurs", add: "jdr_spec_add", del: "jdr_spec_del", empty: "Aucun rôle spectateur" }
 };
 function rolesView(kind) {
   const c = ROLE_TABLES[kind];
   return listCard({
     title: c.title, cols: ["Rôle"], empty: c.empty,
     load: () => tableOf(kind),
-    add: { label: "➕ Ajouter un rôle", cmd: c.add },
+    add: { label: c.addLabel, cmd: c.add },
     cells: (r) => [h("span", { class: "role-chip", style: r.color ? `--rc:${r.color}` : null, text: r.name })],
     actions: (r, reload) => [rowBtn("🗑 Retirer", () => { if (confirm(`Retirer le rôle « ${r.name} » ?`)) quickRun(c.del, { role: r.id }, "Rôle retiré", reload); }, "danger")]
   });
@@ -547,9 +587,68 @@ function streamersView() {
   });
 }
 
+// tableau « Réglage / Actuel / Modifier » pour les salons, le rôle et le terme
+function settingsCard(title, defs) {
+  const root = h("div", { class: "card cmd tablecard" }, h("h3", { text: title }));
+  const body = h("div", {}, "Chargement…");
+  root.append(body);
+
+  async function load() {
+    let s;
+    try { s = await api(`/guilds/${state.gid}/settings`); }
+    catch (err) { if (err.code === 401) return render(); body.replaceChildren(err.message); return; }
+
+    body.replaceChildren(h("table", {},
+      h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
+      defs.map(d => {
+        const value = s[d.key];
+        let current = value, input;
+        if (d.type === "text") {
+          input = h("input", { type: "text", maxlength: 50, placeholder: "Nouveau terme (- pour désactiver)" });
+        } else {
+          const isRole = d.type === "role";
+          const all = isRole ? state.ctx.roles : state.ctx.channels.filter(c => d.types.includes(c.type));
+          const found = (isRole ? state.ctx.roles : state.ctx.channels).find(x => x.id === value);
+          const name = (x) => `${isRole ? "@" : "#"}${x.name}`;
+          current = value ? (found ? name(found) : "Introuvable (supprimé ?)") : null;
+          input = h("select", {},
+            h("option", { value: "" }, "Choisir…"),
+            all.map(x => h("option", { value: x.id }, name(x))),
+            isRole ? h("option", { value: "none" }, "Aucun rôle") : null);
+          if (all.some(x => x.id === value)) input.value = value;
+        }
+        const save = () => {
+          if (!input.value.trim()) return toast("Choisis d’abord une valeur", "err");
+          const values = input.value === "none" ? { retirer: true } : { [d.field]: input.value };
+          quickRun(d.cmd, values, "Réglage enregistré", load);
+        };
+        return h("tr", {},
+          h("td", {}, h("strong", { text: d.label })),
+          h("td", { text: current || "❌ Non défini" }),
+          h("td", {}, input, " ", h("button", { class: "btn small", onclick: save }, "Enregistrer")));
+      })));
+  }
+
+  load();
+  return root;
+}
+
+const twitchView = () => settingsCard("📢 Notifications Twitch", [
+  { key: "general", label: "Salon des notifications (aussi annonces de session)", cmd: "jdr_annonce", field: "salon", types: [0, 5] },
+  { key: "twitchRole", label: "Rôle notifié (live)", cmd: "jdr_notification_twitch", field: "role", type: "role" },
+  { key: "term", label: "Terme recherché", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
+]);
+
+const calendarView = () => settingsCard("📅 Salons du calendrier et de la liste", [
+  { key: "calendar", label: "Calendrier des sessions", cmd: "jdr_calendrier_set", field: "salon", types: [0] },
+  { key: "list", label: "Liste des JDR par style", cmd: "jdr_liste_send", field: "salon", types: [0] }
+]);
+
 const VIEWS = {
+  __twitch: twitchView,
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
-  __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
+  __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
+  __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
 
 // formulaires remplacés par les boutons des tableaux (les commandes restent autorisées côté serveur)
@@ -562,11 +661,15 @@ const COVERED = new Set([
   "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del",
   "jdr_cm_list", "jdr_cm_add", "jdr_cm_del",
   "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
-  "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete"
+  "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
+  "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
+  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync",
+  "jdr_calendrier_set", "jdr_liste_send", "jdr_annonce", "jdr_notification_twitch", "jdr_twitch_terme"
 ]);
 
 function specialViews(which) {
-  if (which === "__semaine") return state.ctx.access.staff ? [weekView(), embedCard()] : [weekView()];
+  if (which === "__calendrier") return [calendarView(), embedCard()];
+  if (which === "__semaine") return [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
 
@@ -755,7 +858,7 @@ function weekView() {
   return root;
 }
 
-// ---------- intégration du calendrier sur un site externe (gestionnaires) ----------
+// ---------- intégration du calendrier sur un site externe (administrateurs) ----------
 function embedCard() {
   const root = h("div", { class: "card cmd" });
   const url = `/guilds/${state.gid}/embed`;

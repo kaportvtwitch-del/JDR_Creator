@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { deleteGroup, countUpcomingSessions } = require("../../database/groupRepository");
-const { canManageJdr } = require("../../utils/sessionUtils");
+const { canRunJdr } = require("../../utils/sessionUtils");
 const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
 const { deleteGroupRole, deleteGroupChannels } = require("../../utils/groupRoles");
 
@@ -25,7 +25,7 @@ module.exports = {
       const jdr = await getJdr(interaction.guild.id, interaction.options.getString("jdr"));
       if (!jdr) return interaction.editReply("❌ JDR introuvable");
 
-      if (!(await canManageJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
+      if (!(await canRunJdr(interaction, jdr))) return interaction.editReply("⛔ Tu n’es pas MJ de ce JDR");
 
       const { group } = await resolveGroup(jdr.id, interaction.options.getString("groupe"));
       if (!group) return interaction.editReply("❌ Groupe introuvable dans ce JDR");

@@ -1,8 +1,12 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { syncJdrPost } = require("../../utils/forum");
+const { refreshMjRole } = require("../../utils/mjRole");
 const { getJdr } = require("../../database/jdrRepository");
 const { setJdrOwner } = require("../../database/jdrExtraRepository");
 const { isAllowed } = require("../../utils/permissions");
 const { updateJdrList } = require("../../utils/jdrList");
+const { delCoMj, isCoMj } = require("../../database/accessRepository");
+const { setCoMjAccess } = require("../../utils/coMj");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -54,6 +58,12 @@ module.exports = {
       const oldOwnerId = jdr.ownerId;
       await setJdrOwner(guild.id, jdr.id, newUser.id);
 
+      // il n'est plus « secondaire » : le rôle MJ couvre désormais tous ses droits
+      if (await isCoMj(jdr.id, newUser.id)) {
+        await delCoMj(jdr.id, newUser.id);
+        await setCoMjAccess(guild, jdr, newUser.id, false);
+      }
+
       // 3) l'ancien perd le rôle MJ
       const warnings = [];
       if (oldOwnerId) {
@@ -70,6 +80,11 @@ module.exports = {
         }
       }
 
+      // rôle MJ automatique : le nouveau propriétaire le reçoit, l'ancien le perd s'il n'est plus MJ ailleurs
+      await refreshMjRole(guild, newUser.id);
+      if (oldOwnerId) await refreshMjRole(guild, oldOwnerId);
+
+      await syncJdrPost(guild, { ...jdr, ownerId: newUser.id }); // le sujet du forum indique le MJ
       await updateJdrList(interaction.client, guild.id);
 
       return interaction.editReply(

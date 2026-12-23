@@ -97,3 +97,20 @@ Une ligne a été ajoutée dans index.js (après l'événement interactionCreate
     require("./src/utils/scheduler")(client);
 
 Elle lance les rappels (vérification chaque minute) et le rafraîchissement horaire du calendrier.
+
+
+## Accès staff / modérateurs / gestionnaires aux salons
+`/jdr_staff_add`, `/jdr_modo_add` (admins) définissent les rôles ; les gestionnaires restent gérés par `/jdr_gestion_add`.
+Ces trois types de rôles voient les catégories et salons de tous les JDR (nouveaux et existants, salons de groupe compris),
+avec les droits de leur rôle sur le serveur. Ils ne gagnent aucun droit supplémentaire dans le panel.
+Après la mise à jour, lancer une fois `/jdr_acces_sync` (à relancer aussi si les permissions d'un de ces rôles changent).
+
+## MJ secondaire
+`/jdr_mj2_add` / `_del` (MJ principal ou gestionnaire), `/jdr_mj2_list`.
+Il gère joueurs, groupes et sessions (pas le profil, les rappels ni le salon d'annonces).
+Il ne reçoit pas le rôle MJ : son accès est posé sur la catégorie du JDR.
+Les annonces d'une session qu'il a créée l'affichent comme MJ ; sinon c'est le MJ principal.
+
+## Salons de groupe
+`/jdr_groupe_add` et `/jdr_groupe_salon_add` : options `salon_texte` et `salon_vocal` (oui par défaut).
+(L'ancienne option `sans_salons` est remplacée : mettre les deux à non.)

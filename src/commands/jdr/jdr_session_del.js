@@ -1,7 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { getSession, deleteSession } = require("../../database/sessionRepository");
-const { canManageJdr, sendAnnouncement } = require("../../utils/sessionUtils");
+const { canRunJdr, sendAnnouncement } = require("../../utils/sessionUtils");
 const { updateCalendar } = require("../../utils/calendar");
 
 module.exports = {
@@ -29,7 +29,7 @@ module.exports = {
 
       // JDR supprimé entre-temps : seuls les gestionnaires/admins peuvent nettoyer
       if (jdr) {
-        if (!(await canManageJdr(interaction, jdr))) {
+        if (!(await canRunJdr(interaction, jdr))) {
           return interaction.editReply("⛔ Tu n’es pas MJ du JDR de cette session");
         }
       } else {

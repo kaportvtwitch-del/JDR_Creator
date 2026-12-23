@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { isAdmin } = require("../../utils/permissions");
+const { syncAccessRoles, syncNote } = require("../../utils/accessRoles");
 const { getGuild, updateGuild } = require("../../database/guildRepository");
 
 module.exports = {
@@ -19,6 +20,11 @@ module.exports = {
     }
 
     const role = interaction.options.getRole("role");
+    if (role.id === interaction.guild.id) {
+      return interaction.reply({ content: "❌ @everyone ne peut pas être gestionnaire", ephemeral: true });
+    }
+
+    await interaction.deferReply({ ephemeral: true });
 
     const guildData = await getGuild(interaction.guild.id);
 
@@ -27,6 +33,8 @@ module.exports = {
       await updateGuild(interaction.guild.id, guildData);
     }
 
-    return interaction.reply({ content: `✅ ${role.name} autorisé`, ephemeral: true });
+    const r = await syncAccessRoles(interaction.guild, [role.id]);
+
+    return interaction.editReply(`✅ ${role.name} autorisé${syncNote(r)}`);
   }
 };

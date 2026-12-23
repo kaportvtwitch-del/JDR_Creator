@@ -1,5 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { isAdmin } = require("../../utils/permissions");
+const { syncAccessRoles } = require("../../utils/accessRoles");
 const { addSpecRole } = require("../../database/specRepository");
 const { applySpecRole } = require("../../utils/specRoles");
 
@@ -36,6 +37,7 @@ module.exports = {
     try {
       await addSpecRole(guild.id, role.id);
       const r = await applySpecRole(guild, role.id);
+      await syncAccessRoles(guild, [role.id]); // si ce rôle est aussi staff / modo / gestionnaire
 
       let text = `✅ **${role.name}** ajouté aux rôles spectateurs\n` +
         `👁️ Lecture des salons et connexion aux vocaux pour les nouveaux JDR`;

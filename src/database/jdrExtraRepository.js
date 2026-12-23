@@ -1,9 +1,11 @@
 const db = require("./mysql");
 const { purgeJdrGroups } = require("./groupRepository");
+const { purgeCoMjs } = require("./accessRepository");
 
 // Supprime tout ce qui est lié à un JDR (sessions, rappels, réglages, profil)
 async function purgeJdrData(jdrId) {
   await purgeJdrGroups(jdrId);
+  await purgeCoMjs(jdrId);
   const [rows] = await db.execute(`SELECT COUNT(*) AS n FROM jdr_sessions WHERE jdrId = ?`, [jdrId]);
 
   await db.execute(

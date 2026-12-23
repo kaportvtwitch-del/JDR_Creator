@@ -1,6 +1,7 @@
 const { EmbedBuilder } = require("discord.js");
 const { getStyles } = require("./styles");
 const { getAllJdr } = require("../database/jdrRepository");
+const { getCoMjsByJdr } = require("../database/accessRepository");
 const {
   getProfilesByGuild,
   getListMessage,
@@ -9,6 +10,7 @@ const {
 } = require("../database/profileRepository");
 
 const { NO_STYLE } = require("../config/styleDefaults");
+const { badges } = require("./jdrStatus");
 const EMBED_MAX = 2400;     // caractères par embed (2 embeds tiennent dans un message de ~5000)
 const MESSAGE_MAX = 5000;   // caractères cumulés par message (limite Discord : 6000)
 const lastSignature = new Map();
@@ -16,7 +18,7 @@ const lastSignature = new Map();
 // ==================================================
 // PLAN D'AFFICHAGE (données pures, testables)
 // ==================================================
-function buildPlan(jdrs, profiles, styles) {
+function buildPlan(jdrs, profiles, styles, coMjs = new Map()) {
   const styleMeta = (key) => styles.find(s => s.key === key) || null;
   const groups = new Map();
 
@@ -27,8 +29,10 @@ function buildPlan(jdrs, profiles, styles) {
     if (!groups.has(meta.key)) groups.set(meta.key, { meta, chunks: [] });
 
     const desc = (p?.description || "").trim();
+    const state = badges(p); // statut du JDR et recrutement
+    const seconds = (coMjs.get(j.id) || []).map(id => `<@${id}>`).join(", ");
     groups.get(meta.key).chunks.push(
-      `**${j.name}**\n🎙️ MJ : <@${j.ownerId}>\n${desc || "*Pas encore de description*"}`
+      `**${j.name}**\n🎙️ MJ : <@${j.ownerId}>${seconds ? `\n🎙️ MJ secondaire(s) : ${seconds}` : ""}${state ? `\n${state}` : ""}\n${desc || "*Pas encore de description*"}`
     );
   }
 
@@ -87,8 +91,8 @@ function buildPlan(jdrs, profiles, styles) {
 }
 
 async function buildListPlan(guildId) {
-  const [jdrs, profiles, styles] = await Promise.all([getAllJdr(guildId), getProfilesByGuild(guildId), getStyles(guildId)]);
-  return buildPlan(jdrs, profiles, styles);
+  const [jdrs, profiles, styles, coMjs] = await Promise.all([getAllJdr(guildId), getProfilesByGuild(guildId), getStyles(guildId), getCoMjsByJdr(guildId)]);
+  return buildPlan(jdrs, profiles, styles, coMjs);
 }
 
 function toPayload(item, isLast) {
