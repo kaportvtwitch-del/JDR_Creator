@@ -614,12 +614,13 @@ function settingsCard(title, defs) {
           input = h("select", {},
             h("option", { value: "" }, "Choisir…"),
             all.map(x => h("option", { value: x.id }, name(x))),
-            isRole ? h("option", { value: "none" }, "Aucun rôle") : null);
+            isRole || d.noneLabel ? h("option", { value: "none" }, d.noneLabel || "Aucun rôle") : null);
           if (all.some(x => x.id === value)) input.value = value;
         }
         const save = () => {
           if (!input.value.trim()) return toast("Choisis d’abord une valeur", "err");
           const values = input.value === "none" ? { retirer: true } : { [d.field]: input.value };
+          if (d.confirm && value && input.value !== value && !confirm(d.confirm)) return;
           quickRun(d.cmd, values, "Réglage enregistré", load);
         };
         return h("tr", {},
@@ -644,7 +645,13 @@ const calendarView = () => settingsCard("📅 Salons du calendrier et de la list
   { key: "list", label: "Liste des JDR par style", cmd: "jdr_liste_send", field: "salon", types: [0] }
 ]);
 
+const forumView = () => settingsCard("📚 Forum des JDR", [
+  { key: "forum", label: "Salon forum des JDR", cmd: "jdr_forum_set", field: "salon", types: [15], noneLabel: "Aucun forum",
+    confirm: "Les sujets de l’ancien forum créés par le bot seront supprimés. Continuer ?" }
+]);
+
 const VIEWS = {
+  __forum: forumView,
   __twitch: twitchView,
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
@@ -664,7 +671,7 @@ const COVERED = new Set([
   "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
   "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
   "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync",
-  "jdr_calendrier_set", "jdr_liste_send", "jdr_annonce", "jdr_notification_twitch", "jdr_twitch_terme"
+  "jdr_calendrier_set", "jdr_liste_send", "jdr_forum_set", "jdr_annonce", "jdr_notification_twitch", "jdr_twitch_terme"
 ]);
 
 function specialViews(which) {

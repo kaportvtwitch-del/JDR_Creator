@@ -518,6 +518,7 @@ module.exports = function startWeb(client) {
       const { getListMessage } = require("../database/profileRepository");
       out.calendar = (await getCalendar(guild.id))?.channelId || null;
       out.list = (await getListMessage(guild.id))?.channelId || null;
+      out.forum = s.forumChannelId || null;
     }
     res.json(out);
   }));
