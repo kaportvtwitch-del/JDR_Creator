@@ -71,6 +71,13 @@ async function addCoMj(guildId, jdrId, userId) {
   await db.execute(`INSERT IGNORE INTO jdr_co_mj (guildId, jdrId, userId) VALUES (?, ?, ?)`, [guildId, jdrId, userId]);
 }
 
+// tous les MJ secondaires d'un serveur (une personne par ligne)
+async function getGuildCoMjs(guildId) {
+  await ensureTables();
+  const [rows] = await db.execute(`SELECT DISTINCT userId FROM jdr_co_mj WHERE guildId = ?`, [guildId]);
+  return rows.map(r => r.userId);
+}
+
 async function delCoMj(jdrId, userId) {
   await ensureTables();
   await db.execute(`DELETE FROM jdr_co_mj WHERE jdrId = ? AND userId = ?`, [jdrId, userId]);
@@ -83,5 +90,5 @@ async function purgeCoMjs(jdrId) {
 
 module.exports = {
   getKindRoles, addKindRole, delKindRole,
-  getCoMjs, isCoMj, getCoMjJdrIds, addCoMj, delCoMj, purgeCoMjs
+  getCoMjs, getGuildCoMjs, isCoMj, getCoMjJdrIds, addCoMj, delCoMj, purgeCoMjs
 };

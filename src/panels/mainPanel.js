@@ -33,7 +33,7 @@ async function buildMain(interaction) {
     sections.push(button(cid("ges"), "🛠 Gestion", ButtonStyle.Primary));
   }
   if (admin) {
-    lines.push("👑 **Admin** : rôles gestionnaires, staff, modos, CM, spectateurs");
+    lines.push("👑 **Admin** : rôles (gestionnaires, staff, modos, CM, spectateurs, MJ), messages du bot");
     sections.push(button(cid("adm"), "👑 Admin", ButtonStyle.Danger));
   }
 

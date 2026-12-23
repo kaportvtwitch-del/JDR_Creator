@@ -557,6 +557,7 @@ function syncView() {
 }
 
 const ROLE_TABLES = {
+  mjrole: { addLabel: "🎲 Définir le rôle MJ", title: "🎲 Rôle MJ automatique", add: "jdr_mjrole_add", del: "jdr_mjrole_del", empty: "Aucun rôle MJ défini : les MJ ne reçoivent pas de rôle commun" },
   staff: { addLabel: "➕ Ajouter un rôle staff", title: "🧰 Rôles staff", add: "jdr_staff_add", del: "jdr_staff_del", empty: "Aucun rôle staff" },
   modo: { addLabel: "➕ Ajouter un rôle modérateur", title: "🔨 Rôles modérateurs", add: "jdr_modo_add", del: "jdr_modo_del", empty: "Aucun rôle modérateur" },
   gestion: { addLabel: "➕ Ajouter un gestionnaire", title: "🛡️ Rôles gestionnaires", add: "jdr_gestion_add", del: "jdr_gestion_del", empty: "Aucun rôle gestionnaire" },
@@ -587,7 +588,7 @@ function streamersView() {
 const VIEWS = {
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
-  __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
+  __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
 
 // formulaires remplacés par les boutons des tableaux (les commandes restent autorisées côté serveur)
@@ -601,7 +602,7 @@ const COVERED = new Set([
   "jdr_cm_list", "jdr_cm_add", "jdr_cm_del",
   "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
   "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
-  "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
+  "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
   "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync"
 ]);
 

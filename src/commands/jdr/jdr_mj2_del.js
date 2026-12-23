@@ -1,4 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { refreshMjRole } = require("../../utils/mjRole");
 const { getJdr } = require("../../database/jdrRepository");
 const { delCoMj, isCoMj } = require("../../database/accessRepository");
 const { canOwnJdr } = require("../../utils/jdrRights");
@@ -26,6 +27,7 @@ module.exports = {
 
       await delCoMj(jdr.id, user.id);
       const failed = await setCoMjAccess(interaction.guild, jdr, user.id, false);
+      await refreshMjRole(interaction.guild, user.id); // retiré s'il n'est plus MJ nulle part
 
       return interaction.editReply({
         content: `✅ <@${user.id}> n’est plus MJ secondaire de **${jdr.name}**` +

@@ -1,4 +1,4 @@
-const { cid, button, row, embed, stringSelect, roleSelect, render, runCommand, ButtonStyle } = require("./panelCore");
+const { cid, button, row, embed, stringSelect, roleSelect, channelSelect, modal, render, runCommand, ButtonStyle } = require("./panelCore");
 const { getGuild } = require("../database/guildRepository");
 const { getKindRoles } = require("../database/accessRepository");
 const { getCmRoles } = require("../database/sessionRepository");
@@ -9,7 +9,8 @@ const TYPES = {
   staff: { title: "🧰 Staff", info: "accèdent aux salons des JDR", load: (g) => getKindRoles(g, "staff") },
   modo: { title: "🔨 Modérateurs", info: "accèdent aux salons des JDR", load: (g) => getKindRoles(g, "modo") },
   cm: { title: "📣 CM", info: "consultent la vue semaine", load: (g) => getCmRoles(g) },
-  spec: { title: "👁️ Spectateurs", info: "lisent les salons et se connectent aux vocaux", load: (g) => getSpecRoles(g) }
+  spec: { title: "👁️ Spectateurs", info: "lisent les salons et se connectent aux vocaux", load: (g) => getSpecRoles(g) },
+  mjrole: { title: "🎲 Rôle MJ", info: "donné automatiquement aux MJ principaux et secondaires (un seul rôle)", single: true, load: (g) => getKindRoles(g, "mjrole") }
 };
 
 const mentions = (ids) => ids.map(id => `<@&${id}>`).join(" ").slice(0, 1000) || "*aucun*";
@@ -26,6 +27,7 @@ async function overview(interaction) {
         Object.entries(TYPES).map(([value, t]) => ({ value, label: t.title, description: t.info }))),
       row(
         button(cid("adm_sync"), "🔄 Synchroniser", ButtonStyle.Primary),
+        button(cid("adm_msg"), "✉️ Message"),
         button(cid("home"), "⬅ Retour")
       )
     ]
@@ -37,22 +39,48 @@ async function typeScreen(interaction, kind) {
   return render(interaction, {
     embeds: [embed(t.title, mentions(await t.load(interaction.guild.id)), 0xe74c3c)],
     components: [
-      roleSelect(cid("adm_radd", kind), "➕ Ajouter un rôle"),
-      roleSelect(cid("adm_rdel", kind), "➖ Retirer un rôle"),
-      row(button(cid("adm"), "⬅ Retour"))
+      ...(t.single
+        ? [
+            roleSelect(cid("adm_radd", kind), "🎲 Définir le rôle MJ (remplace l’actuel)"),
+            row(button(cid("adm_rdel", kind), "🗑 Ne plus donner de rôle", ButtonStyle.Danger), button(cid("adm"), "⬅ Retour"))
+          ]
+        : [
+            roleSelect(cid("adm_radd", kind), "➕ Ajouter un rôle"),
+            roleSelect(cid("adm_rdel", kind), "➖ Retirer un rôle"),
+            row(button(cid("adm"), "⬅ Retour"))
+          ])
     ]
   });
 }
 
 const change = (verb) => (interaction, [kind]) =>
-  runCommand(interaction, `jdr_${kind}_${verb}`, { role: interaction.roles.first() });
+  runCommand(interaction, `jdr_${kind}_${verb}`, { role: interaction.roles?.first() });
+
+// ✉️ message envoyé par le bot : salon, puis texte dans une fenêtre
+async function messageScreen(interaction) {
+  return render(interaction, {
+    embeds: [embed("✉️ Envoyer un message avec le bot",
+      "Choisis le salon, puis écris le message : le bot l’enverra comme s’il l’avait écrit lui-même.\nLes mentions de personnes et de rôles fonctionnent ; @everyone et @here sont envoyés comme du simple texte.", 0xe74c3c)],
+    components: [channelSelect(cid("adm_msg_ch"), "Salon où envoyer le message"), row(button(cid("adm"), "⬅ Retour"))]
+  });
+}
 
 const actions = {
   adm: overview,
   adm_type: (interaction) => typeScreen(interaction, interaction.values[0]),
   adm_radd: change("add"),
   adm_rdel: change("del"),
-  adm_sync: (interaction) => runCommand(interaction, "jdr_acces_sync")
+  adm_sync: (interaction) => runCommand(interaction, "jdr_acces_sync"),
+  adm_msg: messageScreen,
+  adm_msg_ch: (interaction) => interaction.showModal(
+    modal(cid("adm_msg_m", interaction.channels.first().id), "Message du bot", [
+      { id: "texte", label: "Message à envoyer", paragraph: true, max: 2000, placeholder: "Le texte envoyé par le bot (Markdown Discord accepté)" }
+    ])
+  ),
+  adm_msg_m: (interaction, [channelId]) => runCommand(interaction, "jdr_message", {
+    salon: interaction.guild.channels.cache.get(channelId),
+    message: interaction.fields.getTextInputValue("texte")
+  })
 };
 
 module.exports = { actions };

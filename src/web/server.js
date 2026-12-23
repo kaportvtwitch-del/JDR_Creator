@@ -408,7 +408,7 @@ module.exports = function startWeb(client) {
   // Lecture seule : chaque liste exige le droit d'utiliser la commande « liste » correspondante.
   const TABLE_NEEDS = {
     players: "jdr_joueur_list", styles: "jdr_style_liste", gestion: "jdr_gestion_list",
-    cm: "jdr_cm_list", spec: "jdr_spec_list", staff: "jdr_staff_list", modo: "jdr_modo_list", comj: "jdr_mj2_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list"
+    cm: "jdr_cm_list", spec: "jdr_spec_list", staff: "jdr_staff_list", modo: "jdr_modo_list", mjrole: "jdr_mjrole_list", comj: "jdr_mj2_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list"
   };
 
   api.get("/guilds/:gid/table", guildCtx, wrap(async (req, res) => {
@@ -489,7 +489,7 @@ module.exports = function startWeb(client) {
       if (typeof ids === "string") { try { ids = JSON.parse(ids); } catch { ids = []; } }
       return res.json({ rows: roleRows(ids) });
     }
-    if (name === "staff" || name === "modo") return res.json({ rows: roleRows(await getKindRoles(guild.id, name)) });
+    if (name === "staff" || name === "modo" || name === "mjrole") return res.json({ rows: roleRows(await getKindRoles(guild.id, name)) });
     if (name === "cm") return res.json({ rows: roleRows(await getCmRoles(guild.id)) });
     if (name === "spec") return res.json({ rows: roleRows(await getSpecRoles(guild.id)) });
 

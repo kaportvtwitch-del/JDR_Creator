@@ -1,4 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { refreshMjRole } = require("../../utils/mjRole");
+const { getCoMjs } = require("../../database/accessRepository");
 const { getJdr, deleteJdr } = require("../../database/jdrRepository");
 const { isAllowed } = require("../../utils/permissions");
 const { deleteJdrGroupRoles } = require("../../utils/groupRoles");
@@ -58,10 +60,14 @@ module.exports = {
       // rôles des groupes du JDR (avant la purge des groupes en base)
       await deleteJdrGroupRoles(guild, jdr.id);
 
+      // MJ concernés (le rôle MJ automatique est mis à jour une fois le JDR supprimé)
+      const concerned = [jdr.ownerId, ...(await getCoMjs(jdr.id))].filter(Boolean);
+
       // ======================
       // 3. DELETE DATABASE
       // ======================
       await deleteJdr(guild.id, id);
+      for (const uid of new Set(concerned)) await refreshMjRole(guild, uid);
 
       return interaction.reply({
         content: `🗑️ JDR **${jdr.name}** supprimé (Discord + DB)`,

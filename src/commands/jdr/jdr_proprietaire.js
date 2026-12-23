@@ -1,4 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { refreshMjRole } = require("../../utils/mjRole");
 const { getJdr } = require("../../database/jdrRepository");
 const { setJdrOwner } = require("../../database/jdrExtraRepository");
 const { isAllowed } = require("../../utils/permissions");
@@ -77,6 +78,10 @@ module.exports = {
           warnings.push("ℹ️ L’ancien propriétaire n’est plus sur le serveur (rien à retirer)");
         }
       }
+
+      // rôle MJ automatique : le nouveau propriétaire le reçoit, l'ancien le perd s'il n'est plus MJ ailleurs
+      await refreshMjRole(guild, newUser.id);
+      if (oldOwnerId) await refreshMjRole(guild, oldOwnerId);
 
       await updateJdrList(interaction.client, guild.id);
 

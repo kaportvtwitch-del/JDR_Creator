@@ -10,8 +10,9 @@ const MENUS = [
   {
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
-      { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
-      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] }
+      { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_mjrole", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
+      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
+      { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
     ]
   },
   {
@@ -65,6 +66,11 @@ const META = {
   jdr_modo_list: { label: "Liste des rôles modérateurs", auto: true },
   jdr_modo_add: { label: "Ajouter un rôle modérateur" },
   jdr_modo_del: { label: "Retirer un rôle modérateur", danger: true },
+  jdr_mjrole_list: { label: "Rôle MJ automatique" },
+  jdr_mjrole_add: { label: "Définir le rôle MJ automatique" },
+  jdr_mjrole_del: { label: "Ne plus donner de rôle MJ", danger: true },
+  jdr_message: { label: "Envoyer un message avec le bot" },
+
   jdr_acces_sync: { label: "Appliquer les accès aux JDR existants", auto: false },
 
   jdr_mj2_list: { label: "MJ d’un JDR" },
@@ -129,7 +135,7 @@ const FIELDS = {
   jdr_session_del: { id: { kind: "session" } },
   jdr_session_edit: { id: { kind: "session" } },
   jdr_delete: { id: { kind: "autocomplete" } },
-  "*": { date: { kind: "datetime" }, description: { kind: "textarea" } }
+  "*": { date: { kind: "datetime" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
 };
 
 

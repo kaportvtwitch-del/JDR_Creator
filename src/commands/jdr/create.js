@@ -3,6 +3,7 @@ const {
   ChannelType,
   PermissionFlagsBits
 } = require("discord.js");
+const { refreshMjRole } = require("../../utils/mjRole");
 
 const { isAllowed } = require("../../utils/permissions");
 const { setJdr } = require("../../database/jdrRepository");
@@ -60,6 +61,7 @@ module.exports = {
       });
 
       await owner.roles.add(mjRole);
+      await refreshMjRole(guild, owner.id); // rôle MJ automatique (s'il est défini)
 
       // rôles spectateurs : lecture + connexion aux vocaux (hérités par les salons)
       // gestionnaires, staff et modos : accès aux salons (prioritaire sur « spectateur »)
