@@ -663,12 +663,8 @@ const COVERED = new Set([
   "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
   "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
   "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
-<<<<<<< HEAD
   "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync",
   "jdr_calendrier_set", "jdr_liste_send", "jdr_annonce", "jdr_notification_twitch", "jdr_twitch_terme"
-=======
-  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync"
->>>>>>> b8b9e2a357e2fadd23939b77f6da9de40b118a9b
 ]);
 
 function specialViews(which) {

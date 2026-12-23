@@ -1,9 +1,5 @@
 const { SlashCommandBuilder, ChannelType } = require("discord.js");
-<<<<<<< HEAD
 const { isAdmin } = require("../../utils/permissions");
-=======
-const { isAllowed } = require("../../utils/permissions");
->>>>>>> b8b9e2a357e2fadd23939b77f6da9de40b118a9b
 const { setCalendar, getCalendar } = require("../../database/sessionRepository");
 const { updateCalendar } = require("../../utils/calendar");
 

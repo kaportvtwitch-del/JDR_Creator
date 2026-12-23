@@ -3,14 +3,9 @@ const { cid, button, row, embed, stringSelect, roleSelect, channelSelect, modal,
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getGuild } = require("../database/guildRepository");
 const { getKindRoles } = require("../database/accessRepository");
-<<<<<<< HEAD
 const { getCmRoles, getCalendar } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { getListMessage } = require("../database/profileRepository");
-=======
-const { getCmRoles } = require("../database/sessionRepository");
-const { getSpecRoles } = require("../database/specRepository");
->>>>>>> b8b9e2a357e2fadd23939b77f6da9de40b118a9b
 
 const TYPES = {
   gestion: { title: "🛡️ Gestionnaires", info: "créent et gèrent tous les JDR", load: async (g) => (await getGuild(g)).allowedRoles },
@@ -37,10 +32,7 @@ async function overview(interaction) {
         button(cid("adm_sync"), "🔄 Synchroniser", ButtonStyle.Primary),
         button(cid("adm_msg"), "✉️ Message"),
         button(cid("adm_forum"), "📚 Forum"),
-<<<<<<< HEAD
         button(cid("adm_cal"), "📅 Calendrier & listes"),
-=======
->>>>>>> b8b9e2a357e2fadd23939b77f6da9de40b118a9b
         button(cid("home"), "⬅ Retour")
       )
     ]
@@ -97,7 +89,6 @@ async function messageScreen(interaction) {
   });
 }
 
-<<<<<<< HEAD
 // 📅 salons du calendrier et de la liste, avec le salon actuel présélectionné
 async function calendarScreen(interaction) {
   const gid = interaction.guild.id;
@@ -126,9 +117,6 @@ const actions = {
   adm_cal: calendarScreen,
   adm_cal_ch: (interaction) => runCommand(interaction, "jdr_calendrier_set", { salon: interaction.channels.first() }),
   adm_lst_ch: (interaction) => runCommand(interaction, "jdr_liste_send", { salon: interaction.channels.first() }),
-=======
-const actions = {
->>>>>>> b8b9e2a357e2fadd23939b77f6da9de40b118a9b
   adm: overview,
   adm_type: (interaction) => typeScreen(interaction, interaction.values[0]),
   adm_radd: change("add"),
