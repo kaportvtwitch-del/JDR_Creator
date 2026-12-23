@@ -1,5 +1,5 @@
 const { getAllJdr } = require("../database/jdrRepository");
-const { getKindRoles, getGuildCoMjs, getCoMjJdrIds } = require("../database/accessRepository");
+const { getKindRoles, getCoMjs, getGuildCoMjs, getCoMjJdrIds } = require("../database/accessRepository");
 
 // Rôle « MJ » unique du serveur, donné automatiquement aux MJ principaux et aux MJ secondaires.
 // Il est enregistré avec les autres rôles d'accès (jdr_access_roles, type « mjrole »), un seul par serveur.
@@ -27,13 +27,14 @@ async function expectedMjIds(guild) {
 }
 
 // met le rôle d'une personne à jour (ajout si elle est MJ, retrait sinon) : appelé après chaque changement de MJ
+// renvoie un avertissement à afficher si le rôle n'a pas pu être mis à jour (sinon "")
 async function refreshMjRole(guild, userId) {
   try {
     const roleId = await getMjRoleId(guild);
-    if (!roleId || !userId) return;
+    if (!roleId || !userId) return "";
 
     const member = await guild.members.fetch({ user: userId, force: true }).catch(() => null); // force : rôles à jour juste après un retrait
-    if (!member) return;
+    if (!member) return "";
 
     const jdrs = await getAllJdr(guild.id);
     const isMj =
@@ -43,9 +44,18 @@ async function refreshMjRole(guild, userId) {
     const has = member.roles.cache.has(roleId);
     if (isMj && !has) await member.roles.add(roleId, REASON);
     else if (!isMj && has) await member.roles.remove(roleId, REASON);
+    return "";
   } catch (err) {
     console.log("[MJ_ROLE]", err.message);
+    return "\n⚠️ Rôle MJ automatique non mis à jour : vérifie que le rôle du bot est au-dessus du rôle MJ";
   }
+}
+
+// toutes les personnes MJ d'un JDR : à lire AVANT de supprimer son rôle et ses données
+async function jdrMjIds(guild, jdr) {
+  await guild.members.fetch().catch(() => {});
+  const holders = guild.roles.cache.get(jdr.mjRoleId)?.members.map(x => x.id) || [];
+  return [...new Set([jdr.ownerId, ...(await getCoMjs(jdr.id)), ...holders].filter(Boolean))];
 }
 
 // donne le rôle à tous les MJ actuels (ne retire jamais rien : un rôle choisi par erreur ne vide personne)
@@ -94,4 +104,4 @@ const syncNote = (r) => r
     (r.failed ? `\n⚠️ ${r.failed} échec(s) : le rôle du bot doit être au-dessus du rôle MJ` : "")
   : "";
 
-module.exports = { KIND, getMjRoleId, refreshMjRole, syncMjRole, revokeMjRole, syncNote };
+module.exports = { KIND, getMjRoleId, refreshMjRole, jdrMjIds, syncMjRole, revokeMjRole, syncNote };

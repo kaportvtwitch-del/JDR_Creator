@@ -306,7 +306,10 @@ function commandCard(name, opts = {}) {
           fields.filter(f => f.name !== pre.trigger && !pre.fields.includes(f.name)).forEach(f => f.reset());
           loadPrefill(trigger.getValue());
         }
-      } else if (!cmd.auto) fields.forEach(f => f.reset());
+      } else if (!cmd.auto && !messages.some(m => /^(❌|⛔|⚠️|ℹ️)/.test(m.content || ""))) {
+        // le formulaire n'est vidé qu'en cas de réussite : après une erreur ou un conflit, la saisie reste
+        fields.filter(f => f.el.style.display !== "none").forEach(f => f.reset()); // les champs imposés (JDR…) restent
+      }
       refreshOverview();
     } catch (err) {
       if (err.code === 401) return render();

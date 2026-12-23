@@ -1,7 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { deleteJdrPost } = require("../../utils/forum");
-const { refreshMjRole } = require("../../utils/mjRole");
-const { getCoMjs } = require("../../database/accessRepository");
+const { refreshMjRole, jdrMjIds } = require("../../utils/mjRole");
 const { getJdr, deleteJdr } = require("../../database/jdrRepository");
 const { isAllowed } = require("../../utils/permissions");
 const { deleteJdrGroupRoles } = require("../../utils/groupRoles");
@@ -36,7 +35,13 @@ module.exports = {
       });
     }
 
+    // la suppression peut dépasser les 3 s accordées par Discord
+    await interaction.deferReply({ ephemeral: true });
+
     try {
+      // MJ concernés, relevés avant la suppression du rôle « mj_… »
+      const concerned = await jdrMjIds(guild, jdr);
+
       // ======================
       // 1. DELETE CHANNELS
       // ======================
@@ -64,27 +69,20 @@ module.exports = {
       // sujet du forum des JDR
       await deleteJdrPost(guild, jdr.id);
 
-      // MJ concernés (le rôle MJ automatique est mis à jour une fois le JDR supprimé)
-      const concerned = [jdr.ownerId, ...(await getCoMjs(jdr.id))].filter(Boolean);
-
       // ======================
       // 3. DELETE DATABASE
       // ======================
       await deleteJdr(guild.id, id);
-      for (const uid of new Set(concerned)) await refreshMjRole(guild, uid);
+      // rôle MJ automatique : retiré seulement à ceux qui ne sont plus MJ d'aucun autre JDR
+      let mjWarning = "";
+      for (const uid of concerned) mjWarning = (await refreshMjRole(guild, uid)) || mjWarning;
 
-      return interaction.reply({
-        content: `🗑️ JDR **${jdr.name}** supprimé (Discord + DB)`,
-        ephemeral: true
-      });
+      return interaction.editReply(`🗑️ JDR **${jdr.name}** supprimé (Discord + DB)${mjWarning}`);
 
     } catch (err) {
       console.log(err);
 
-      return interaction.reply({
-        content: "❌ Erreur lors de la suppression complète",
-        ephemeral: true
-      });
+      return interaction.editReply("❌ Erreur lors de la suppression complète");
     }
   }
 };

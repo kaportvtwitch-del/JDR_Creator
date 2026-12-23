@@ -62,7 +62,6 @@ module.exports = {
       });
 
       await owner.roles.add(mjRole);
-      await refreshMjRole(guild, owner.id); // rôle MJ automatique (s'il est défini)
 
       // rôles spectateurs : lecture + connexion aux vocaux (hérités par les salons)
       // gestionnaires, staff et modos : accès aux salons (prioritaire sur « spectateur »)
@@ -156,10 +155,13 @@ module.exports = {
         ownerId: owner.id
       });
 
+      // rôle MJ automatique : après l'enregistrement, sinon la personne n'est pas encore reconnue MJ
+      const mjWarning = await refreshMjRole(guild, owner.id);
+
       // sujet du JDR dans le forum des JDR (s'il est défini)
       const post = await syncJdrPost(guild, { id: category.id, name: nom, ownerId: owner.id });
 
-      return interaction.editReply(`✅ JDR **${nom}** créé avec succès${forumNote(post)}`);
+      return interaction.editReply(`✅ JDR **${nom}** créé avec succès${forumNote(post)}${mjWarning}`);
 
     } catch (err) {
       console.log(err);
