@@ -1,6 +1,6 @@
 const { SlashCommandBuilder, ChannelType } = require("discord.js");
 const { isAllowed } = require("../../utils/permissions");
-const { setCalendar } = require("../../database/sessionRepository");
+const { setCalendar, getCalendar } = require("../../database/sessionRepository");
 const { updateCalendar } = require("../../utils/calendar");
 
 module.exports = {
@@ -28,7 +28,8 @@ module.exports = {
     try {
       const channel = interaction.options.getChannel("salon");
 
-      // nouveau salon => nouveau message
+      // nouveau salon (ou republication) => nouveau message ; l'ancien est supprimé une fois le nouveau publié
+      const old = await getCalendar(interaction.guild.id);
       await setCalendar(interaction.guild.id, channel.id, null);
       const ok = await updateCalendar(interaction.client, interaction.guild.id);
 
@@ -39,8 +40,17 @@ module.exports = {
         );
       }
 
+      let cleanup = "";
+      if (old?.messageId) {
+        const oldChannel = await interaction.guild.channels.fetch(old.channelId).catch(() => null);
+        const oldMessage = oldChannel?.isTextBased() ? await oldChannel.messages.fetch(old.messageId).catch(() => null) : null;
+        if (oldMessage) cleanup = (await oldMessage.delete().then(() => true).catch(() => false))
+          ? "\n🗑️ Ancien message du calendrier supprimé"
+          : "\n⚠️ L’ancien message du calendrier n’a pas pu être supprimé (droit « Gérer les messages » ?)";
+      }
+
       return interaction.editReply(
-        `✅ Calendrier publié dans <#${channel.id}>. Il se met à jour à chaque ajout, modification ou suppression de session.`
+        `✅ Calendrier publié dans <#${channel.id}>. Il se met à jour à chaque ajout, modification ou suppression de session.${cleanup}`
       );
 
     } catch (err) {

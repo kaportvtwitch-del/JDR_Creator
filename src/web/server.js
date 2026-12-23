@@ -373,6 +373,8 @@ module.exports = function startWeb(client) {
       return res.json({
         values: {
           style: style ? { value: style.key, label: `${style.emoji} ${style.label}` } : null,
+          statut: profile?.status || "none",
+          recrutement: profile?.recruitment || "none",
           description: profile?.description || ""
         }
       });

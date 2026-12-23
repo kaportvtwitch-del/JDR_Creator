@@ -1,4 +1,6 @@
+const { ChannelType } = require("discord.js");
 const { cid, button, row, embed, stringSelect, roleSelect, channelSelect, modal, render, runCommand, ButtonStyle } = require("./panelCore");
+const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getGuild } = require("../database/guildRepository");
 const { getKindRoles } = require("../database/accessRepository");
 const { getCmRoles } = require("../database/sessionRepository");
@@ -28,6 +30,7 @@ async function overview(interaction) {
       row(
         button(cid("adm_sync"), "🔄 Synchroniser", ButtonStyle.Primary),
         button(cid("adm_msg"), "✉️ Message"),
+        button(cid("adm_forum"), "📚 Forum"),
         button(cid("home"), "⬅ Retour")
       )
     ]
@@ -56,6 +59,25 @@ async function typeScreen(interaction, kind) {
 const change = (verb) => (interaction, [kind]) =>
   runCommand(interaction, `jdr_${kind}_${verb}`, { role: interaction.roles?.first() });
 
+// 📚 forum des JDR : un sujet par JDR, avec des tags liés à ses statuts
+async function forumScreen(interaction) {
+  const { forumChannelId } = await getGuildSettings(interaction.guild.id);
+  return render(interaction, {
+    embeds: [embed("📚 Forum des JDR",
+      (forumChannelId ? `Forum actuel : <#${forumChannelId}>\n\n` : "Aucun forum défini.\n\n") +
+      "Chaque JDR y a un sujet à son nom, créé avec le JDR. Ses tags suivent les statuts choisis par le MJ : En cours / À venir, Recrutement ouvert / fermé (le bot crée les tags manquants).\n" +
+      "Changer de forum supprime les anciens sujets et les recrée dans le nouveau.", 0xe74c3c)],
+    components: [
+      channelSelect(cid("adm_forum_ch"), "Choisir le salon forum", [ChannelType.GuildForum]),
+      row(
+        button(cid("adm_forum_sync"), "🔄 Mettre à jour les sujets", ButtonStyle.Primary),
+        ...(forumChannelId ? [button(cid("adm_forum_off"), "🗑 Retirer le forum", ButtonStyle.Danger)] : []),
+        button(cid("adm"), "⬅ Retour")
+      )
+    ]
+  });
+}
+
 // ✉️ message envoyé par le bot : salon, puis texte dans une fenêtre
 async function messageScreen(interaction) {
   return render(interaction, {
@@ -71,6 +93,10 @@ const actions = {
   adm_radd: change("add"),
   adm_rdel: change("del"),
   adm_sync: (interaction) => runCommand(interaction, "jdr_acces_sync"),
+  adm_forum: forumScreen,
+  adm_forum_ch: (interaction) => runCommand(interaction, "jdr_forum_set", { salon: interaction.channels.first() }),
+  adm_forum_sync: (interaction) => runCommand(interaction, "jdr_forum_sync"),
+  adm_forum_off: (interaction) => runCommand(interaction, "jdr_forum_set", { retirer: true }),
   adm_msg: messageScreen,
   adm_msg_ch: (interaction) => interaction.showModal(
     modal(cid("adm_msg_m", interaction.channels.first().id), "Message du bot", [

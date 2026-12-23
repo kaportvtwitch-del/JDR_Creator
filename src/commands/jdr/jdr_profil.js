@@ -1,4 +1,6 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { STATUS, RECRUIT, STATUS_CHOICES, RECRUIT_CHOICES, parseChoice, statusText, recruitText } = require("../../utils/jdrStatus");
+const { syncJdrPost, syncNote: forumNote } = require("../../utils/forum");
 const { getJdr } = require("../../database/jdrRepository");
 const { getProfile, setProfile } = require("../../database/profileRepository");
 const { canManageJdr } = require("../../utils/sessionUtils");
@@ -10,7 +12,7 @@ const { respondJdr, respondStyles } = require("../../utils/autocomplete");
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("jdr_profil")
-    .setDescription("Définir le style et la description de ton JDR (sans option : affiche l'actuel)")
+    .setDescription("Définir le style, la description et les statuts de ton JDR (sans option : affiche l'actuel)")
     .addStringOption(o =>
       o.setName("jdr").setDescription("JDR concerné").setRequired(true).setAutocomplete(true)
     )
@@ -21,6 +23,12 @@ module.exports = {
       o.setName("description")
         .setDescription("Descriptif du JDR (400 caractères max, « - » pour effacer)")
         .setMaxLength(400)
+    )
+    .addStringOption(o =>
+      o.setName("statut").setDescription("Statut du JDR : en cours ou à venir").addChoices(...STATUS_CHOICES)
+    )
+    .addStringOption(o =>
+      o.setName("recrutement").setDescription("Recrutement : ouvert ou fermé").addChoices(...RECRUIT_CHOICES)
     ),
 
   async autocomplete(interaction) {
@@ -70,16 +78,20 @@ module.exports = {
         }
       }
 
-      if (style === null && description === null) {
-        const p = await getProfile(jdr.id);
-        return interaction.editReply(
-          `📖 **${jdr.name}**\n` +
-          `Style : ${label(p?.style)}\n` +
-          `Description : ${p?.description ? p.description : "*aucune*"}`
-        );
+      const status = parseChoice(STATUS, interaction.options.getString("statut"));
+      const recruitment = parseChoice(RECRUIT, interaction.options.getString("recrutement"));
+
+      const summary = (p) =>
+        `Style : ${label(p?.style)}\n` +
+        `Statut : ${statusText(p) || "*non défini*"}\n` +
+        `Recrutement : ${recruitText(p) || "*non défini*"}\n` +
+        `Description : ${p?.description ? p.description : "*aucune*"}`;
+
+      if (style === null && description === null && status === null && recruitment === null) {
+        return interaction.editReply(`📖 **${jdr.name}**\n${summary(await getProfile(jdr.id))}`);
       }
 
-      await setProfile(guild.id, jdr.id, { style, description });
+      await setProfile(guild.id, jdr.id, { style, description, status, recruitment });
 
       // nouveau style => nouvelle émote dans le nom de la catégorie
       let renameNote = "";
@@ -93,13 +105,12 @@ module.exports = {
 
       await updateJdrList(interaction.client, guild.id);
 
-      const p = await getProfile(jdr.id);
+      // sujet du forum des JDR (tags liés aux statuts)
+      const post = await syncJdrPost(guild, jdr);
 
       return interaction.editReply(
-        `✅ Profil de **${jdr.name}** mis à jour\n` +
-        `Style : ${label(p?.style)}\n` +
-        `Description : ${p?.description ? p.description : "*aucune*"}` +
-        renameNote
+        `✅ Profil de **${jdr.name}** mis à jour\n${summary(await getProfile(jdr.id))}` +
+        renameNote + forumNote(post)
       );
 
     } catch (err) {

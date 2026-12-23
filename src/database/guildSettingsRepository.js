@@ -16,7 +16,7 @@ function ensureSchema() {
       );
       const have = new Set(cols.map((c) => c.COLUMN_NAME || c.column_name));
 
-      for (const col of ["twitchRoleId", "sessionRoleId"]) {
+      for (const col of ["twitchRoleId", "sessionRoleId", "forumChannelId"]) {
         if (!have.has(col)) {
           await db.execute(`ALTER TABLE jdr_guild_settings ADD COLUMN ${col} VARCHAR(32) NULL`);
         }
@@ -38,7 +38,8 @@ async function getGuildSettings(guildId) {
     twitchTerm: null,
     stylesSeeded: 0,
     twitchRoleId: null,
-    sessionRoleId: null
+    sessionRoleId: null,
+    forumChannelId: null
   };
 }
 
@@ -86,8 +87,19 @@ async function markStylesSeeded(guildId) {
   );
 }
 
+// salon forum où chaque JDR a son sujet (null = aucun)
+async function setForumChannel(guildId, channelId) {
+  await ensureSchema();
+  await db.execute(
+    `INSERT INTO jdr_guild_settings (guildId, forumChannelId) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE forumChannelId = VALUES(forumChannelId)`,
+    [guildId, channelId]
+  );
+}
+
 module.exports = {
   getGuildSettings,
+  setForumChannel,
   setGeneralChannel,
   setTwitchTerm,
   setTwitchRole,

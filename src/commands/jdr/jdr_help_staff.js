@@ -61,6 +61,7 @@ module.exports = {
           "`/jdr_acces_sync` → Appliquer ces accès (+ gestionnaires) aux JDR existants, et donner le rôle MJ aux MJ existants\n" +
           "`/jdr_mjrole_add` · `_del` · `_list` → Rôle MJ donné automatiquement aux MJ principaux et secondaires\n" +
           "`/jdr_message` → Envoyer un message avec le bot dans un salon\n" +
+          "`/jdr_forum_set` · `/jdr_forum_sync` → Forum des JDR : un sujet par JDR, tags liés aux statuts\n" +
           "`/jdr_cm_add` · `/jdr_cm_del` · `/jdr_cm_list` → Rôles CM (accès en lecture seule à `/jdr_session_semaine`)\n" +
           "`/jdr_spec_add` · `/jdr_spec_del` · `/jdr_spec_list` → Rôles spectateurs : lecture des salons des JDR + connexion aux vocaux (nouveaux JDR et JDR existants)\n\n" +
           "✔ Seuls les admins gèrent les gestionnaires, le staff, les modos, les CM et les spectateurs"

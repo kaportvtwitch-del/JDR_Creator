@@ -9,6 +9,7 @@ const {
 } = require("../database/profileRepository");
 
 const { NO_STYLE } = require("../config/styleDefaults");
+const { badges } = require("./jdrStatus");
 const EMBED_MAX = 2400;     // caractères par embed (2 embeds tiennent dans un message de ~5000)
 const MESSAGE_MAX = 5000;   // caractères cumulés par message (limite Discord : 6000)
 const lastSignature = new Map();
@@ -27,8 +28,9 @@ function buildPlan(jdrs, profiles, styles) {
     if (!groups.has(meta.key)) groups.set(meta.key, { meta, chunks: [] });
 
     const desc = (p?.description || "").trim();
+    const state = badges(p); // statut du JDR et recrutement
     groups.get(meta.key).chunks.push(
-      `**${j.name}**\n🎙️ MJ : <@${j.ownerId}>\n${desc || "*Pas encore de description*"}`
+      `**${j.name}**\n🎙️ MJ : <@${j.ownerId}>${state ? `\n${state}` : ""}\n${desc || "*Pas encore de description*"}`
     );
   }
 

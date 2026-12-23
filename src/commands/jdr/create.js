@@ -3,6 +3,7 @@ const {
   ChannelType,
   PermissionFlagsBits
 } = require("discord.js");
+const { syncJdrPost, syncNote: forumNote } = require("../../utils/forum");
 const { refreshMjRole } = require("../../utils/mjRole");
 
 const { isAllowed } = require("../../utils/permissions");
@@ -155,7 +156,10 @@ module.exports = {
         ownerId: owner.id
       });
 
-      return interaction.editReply(`✅ JDR **${nom}** créé avec succès`);
+      // sujet du JDR dans le forum des JDR (s'il est défini)
+      const post = await syncJdrPost(guild, { id: category.id, name: nom, ownerId: owner.id });
+
+      return interaction.editReply(`✅ JDR **${nom}** créé avec succès${forumNote(post)}`);
 
     } catch (err) {
       console.log(err);

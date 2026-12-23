@@ -32,7 +32,8 @@ function describeCommand(cmd) {
       maxLength: o.max_length || null,
       min: o.min_value ?? null,
       max: o.max_value ?? null,
-      choices: o.choices?.map(c => ({ name: c.name, value: c.value })) || null
+      choices: o.choices?.map(c => ({ name: c.name, value: c.value })) || null,
+      channelTypes: o.channel_types?.length ? o.channel_types : null // salons acceptés (ex : forum)
     };
   });
 
@@ -293,7 +294,7 @@ function listRoles(guild) {
 function listChannels(guild) {
   const me = guild.members.me;
   return [...guild.channels.cache.values()]
-    .filter(c => c.isTextBased?.() && !c.isThread?.() && !c.isVoiceBased?.() && [0, 5].includes(c.type))
+    .filter(c => (c.isTextBased?.() && !c.isThread?.() && !c.isVoiceBased?.() && [0, 5].includes(c.type)) || c.type === 15)
     .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
     .map(c => ({
       id: c.id,

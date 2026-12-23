@@ -1,4 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { syncJdrPost } = require("../../utils/forum");
 const { refreshMjRole } = require("../../utils/mjRole");
 const { getJdr } = require("../../database/jdrRepository");
 const { setJdrOwner } = require("../../database/jdrExtraRepository");
@@ -83,6 +84,7 @@ module.exports = {
       await refreshMjRole(guild, newUser.id);
       if (oldOwnerId) await refreshMjRole(guild, oldOwnerId);
 
+      await syncJdrPost(guild, { ...jdr, ownerId: newUser.id }); // le sujet du forum indique le MJ
       await updateJdrList(interaction.client, guild.id);
 
       return interaction.editReply(

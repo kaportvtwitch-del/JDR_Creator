@@ -12,6 +12,7 @@ const MENUS = [
     sections: [
       { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_mjrole", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
       { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
+      { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["jdr_forum_set", "jdr_forum_sync"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
     ]
   },
@@ -122,7 +123,9 @@ const META = {
   jdr_groupe_joueur_del: { label: "Retirer un joueur d’un groupe", danger: true },
   jdr_groupe_salon_add: { label: "Créer les salons d’un groupe" },
 
-  jdr_profil: { label: "Style et description" },
+  jdr_profil: { label: "Style, statuts et description" },
+  jdr_forum_set: { label: "Définir le forum des JDR" },
+  jdr_forum_sync: { label: "Mettre à jour les sujets du forum", auto: false },
   jdr_rappel: { label: "Rappels ON / OFF" },
   jdr_annonce_salon: { label: "Salon d’annonces du JDR" },
 

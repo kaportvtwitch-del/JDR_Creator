@@ -14,6 +14,7 @@ const {
   cid, button, row, embed, stringSelect, userSelect, channelSelect, modal,
   render, say, runCommand, toInputDate, ButtonStyle
 } = require("./panelCore");
+const { STATUS, RECRUIT, statusText, recruitText } = require("../utils/jdrStatus");
 const { pickerScreen } = require("./jdrPicker");
 
 // ==================================================
@@ -435,7 +436,9 @@ const actions = {
     return render(interaction, {
       embeds: [embed(
         "🎨 Profil du JDR",
-        `**${jdr.name}**\nChoisis le style, ou modifie la description 👇\n\n**Description actuelle** : ${profile?.description || "*aucune*"}`,
+        `**${jdr.name}**\nChoisis le style et les statuts, ou modifie la description 👇\n\n` +
+        `**Statut** : ${statusText(profile) || "*non défini*"}\n**Recrutement** : ${recruitText(profile) || "*non défini*"}\n` +
+        `**Description actuelle** : ${profile?.description || "*aucune*"}`,
         0x57f287
       )],
       components: [
@@ -443,6 +446,16 @@ const actions = {
           [
             { label: "❌ Aucun style", value: "none", default: !profile?.style },
             ...styles.map(s => ({ label: `${s.emoji} ${s.label}`, value: s.key, default: s.key === profile?.style }))
+          ]),
+        stringSelect(cid("j_prof_status", jdr.id), "Statut du JDR",
+          [
+            { label: "❌ Aucun statut", value: "none", default: !profile?.status },
+            ...Object.entries(STATUS).map(([key, d]) => ({ label: `${d.emoji} ${d.label}`, value: key, default: key === profile?.status }))
+          ]),
+        stringSelect(cid("j_prof_recr", jdr.id), "Recrutement",
+          [
+            { label: "❌ Aucun", value: "none", default: !profile?.recruitment },
+            ...Object.entries(RECRUIT).map(([key, d]) => ({ label: `${d.emoji} ${d.label}`, value: key, default: key === profile?.recruitment }))
           ]),
         row(
           button(cid("j_prof_desc", jdr.id), "📝 Description", ButtonStyle.Primary),
@@ -454,6 +467,12 @@ const actions = {
 
   j_prof_style: withFullJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_profil", { jdr: jdr.id, style: interaction.values[0] })),
+
+  j_prof_status: withFullJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_profil", { jdr: jdr.id, statut: interaction.values[0] })),
+
+  j_prof_recr: withFullJdr((interaction, jdr) =>
+    runCommand(interaction, "jdr_profil", { jdr: jdr.id, recrutement: interaction.values[0] })),
 
   j_prof_desc: withFullJdr(async (interaction, jdr) => {
     const profile = await getProfile(jdr.id);

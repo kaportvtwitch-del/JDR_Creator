@@ -189,7 +189,9 @@ function buildField(f, cmdName) {
     }
     case "channel": {
       const groups = new Map();
-      for (const c of ctx.channels) {
+      // salons acceptés par la commande ; sans précision : salons textuels (les forums n'apparaissent que pour les commandes qui les demandent)
+      const accepted = ctx.channels.filter(c => f.channelTypes ? f.channelTypes.includes(c.type) : c.type !== 15);
+      for (const c of accepted) {
         const k = c.parent || "Sans catégorie";
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(c);
