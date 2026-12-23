@@ -4,6 +4,8 @@ const { getJdr } = require("../../database/jdrRepository");
 const { delCoMj, isCoMj } = require("../../database/accessRepository");
 const { canOwnJdr } = require("../../utils/jdrRights");
 const { setCoMjAccess } = require("../../utils/coMj");
+const { syncJdrPost } = require("../../utils/forum");
+const { updateJdrList } = require("../../utils/jdrList");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -28,6 +30,8 @@ module.exports = {
       await delCoMj(jdr.id, user.id);
       const failed = await setCoMjAccess(interaction.guild, jdr, user.id, false);
       await refreshMjRole(interaction.guild, user.id); // retiré s'il n'est plus MJ nulle part
+      await syncJdrPost(interaction.guild, jdr);
+      await updateJdrList(interaction.client, interaction.guild.id);
 
       return interaction.editReply({
         content: `✅ <@${user.id}> n’est plus MJ secondaire de **${jdr.name}**` +

@@ -4,6 +4,8 @@ const { getJdr } = require("../../database/jdrRepository");
 const { addCoMj, isCoMj } = require("../../database/accessRepository");
 const { canOwnJdr } = require("../../utils/jdrRights");
 const { setCoMjAccess } = require("../../utils/coMj");
+const { syncJdrPost } = require("../../utils/forum");
+const { updateJdrList } = require("../../utils/jdrList");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -32,6 +34,8 @@ module.exports = {
       await addCoMj(guild.id, jdr.id, user.id);
       const failed = await setCoMjAccess(guild, jdr, user.id, true);
       await refreshMjRole(guild, user.id); // rôle MJ automatique
+      await syncJdrPost(guild, jdr);
+      await updateJdrList(interaction.client, guild.id);
 
       return interaction.editReply({
         content: `✅ <@${user.id}> est maintenant MJ secondaire de **${jdr.name}** (joueurs, groupes, sessions)` +

@@ -3,6 +3,7 @@ const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getProfile, getProfilesByGuild, setForumThread } = require("../database/profileRepository");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getStyles } = require("./styles");
+const { getCoMjs } = require("../database/accessRepository");
 const { STATUS, RECRUIT, statusText, recruitText } = require("./jdrStatus");
 
 // Un sujet par JDR dans le forum des JDR. Les tags du forum reprennent les statuts définis par le MJ
@@ -77,7 +78,7 @@ const tagNote = (res) => !res ? "" : !res.ok
     ? `\n⚠️ Forum limité à ${MAX_FORUM_TAGS} tags, sans tag : ${res.skipped.join(", ")}`
     : "\n🏷️ Tags du forum mis à jour";
 
-function buildEmbed(jdr, profile, styles) {
+function buildEmbed(jdr, profile, styles, coMjs = []) {
   const style = styles.find(s => s.key === profile?.style);
   return new EmbedBuilder()
     .setTitle(jdr.name)
@@ -85,6 +86,7 @@ function buildEmbed(jdr, profile, styles) {
     .setDescription((profile?.description || "").trim() || "*Pas encore de description*")
     .addFields(
       { name: "🎙️ MJ", value: jdr.ownerId ? `<@${jdr.ownerId}>` : "*non défini*", inline: true },
+      ...(coMjs.length ? [{ name: "🎙️ MJ secondaire(s)", value: coMjs.map(id => `<@${id}>`).join(", ").slice(0, 1024), inline: true }] : []),
       { name: "🎨 Style", value: style ? `${style.emoji} ${style.label}` : "*non défini*", inline: true },
       { name: "📌 Statut", value: statusText(profile) || "*non défini*", inline: true },
       { name: "🧑‍🤝‍🧑 Recrutement", value: recruitText(profile) || "*non défini*", inline: true }
@@ -97,7 +99,7 @@ async function syncJdrPost(guild, jdr) {
     let forum = await getForum(guild);
     if (!forum) return null;
 
-    const [profile, styles] = await Promise.all([getProfile(jdr.id), getStyles(guild.id)]);
+    const [profile, styles, coMjs] = await Promise.all([getProfile(jdr.id), getStyles(guild.id), getCoMjs(jdr.id)]);
     const ensured = await ensureTags(forum, styles).catch(err => {
       console.log("[FORUM] tags impossibles :", err.message);
       return { forum, tags: {}, styleTags: {} };
@@ -109,7 +111,7 @@ async function syncJdrPost(guild, jdr) {
     const requireTag = typeof forum.flags?.has === "function" && forum.flags.has(ChannelFlags.RequireTag);
     if (!applied.length && requireTag) applied = [tags.a_venir || forum.availableTags[0]?.id].filter(Boolean);
 
-    const embed = buildEmbed(jdr, profile, styles);
+    const embed = buildEmbed(jdr, profile, styles, coMjs);
     const message = { embeds: [embed], allowedMentions: { parse: [] } };
 
     let thread = profile?.forumThreadId ? await guild.client.channels.fetch(profile.forumThreadId).catch(() => null) : null;

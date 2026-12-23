@@ -78,6 +78,15 @@ async function getGuildCoMjs(guildId) {
   return rows.map(r => r.userId);
 }
 
+// MJ secondaires de chaque JDR d'un serveur : Map jdrId -> [userId]
+async function getCoMjsByJdr(guildId) {
+  await ensureTables();
+  const [rows] = await db.execute(`SELECT jdrId, userId FROM jdr_co_mj WHERE guildId = ?`, [guildId]);
+  const map = new Map();
+  for (const r of rows) map.set(r.jdrId, [...(map.get(r.jdrId) || []), r.userId]);
+  return map;
+}
+
 async function delCoMj(jdrId, userId) {
   await ensureTables();
   await db.execute(`DELETE FROM jdr_co_mj WHERE jdrId = ? AND userId = ?`, [jdrId, userId]);
@@ -90,5 +99,5 @@ async function purgeCoMjs(jdrId) {
 
 module.exports = {
   getKindRoles, addKindRole, delKindRole,
-  getCoMjs, getGuildCoMjs, isCoMj, getCoMjJdrIds, addCoMj, delCoMj, purgeCoMjs
+  getCoMjs, getGuildCoMjs, getCoMjsByJdr, isCoMj, getCoMjJdrIds, addCoMj, delCoMj, purgeCoMjs
 };
