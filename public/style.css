@@ -201,3 +201,25 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .chip:not(:has(button)) { padding-right: .6rem; }
 .chip button { cursor: pointer; border: 0; background: transparent; color: var(--muted); border-radius: 50%; width: 1.4rem; height: 1.4rem; line-height: 1; }
 .chip button:hover { background: #4a2430; color: var(--text); }
+
+/* ---------- choix du serveur dans l'en-tête ---------- */
+.guild-select { flex: 0 1 260px; text-overflow: ellipsis; }
+
+/* ---------- page d'aide ---------- */
+[hidden] { display: none !important; }
+nav input { margin-bottom: .2rem; }
+.help-menus { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); max-width: 900px; }
+.help-menus h3 { margin: 0; }
+.cmd li { margin-bottom: .3rem; }
+.cmd code { background: var(--panel2); padding: 0 .3rem; border-radius: 4px; }
+.help-cmds { margin: 0; }
+.help-cmds dd { margin: 0 0 .6rem; color: var(--muted); }
+main > a.btn { display: inline-block; }
+@media (max-width: 760px) {
+  header { gap: .4rem; padding: .6rem .5rem; }
+  .shell header .title, .shell header img, .shell header img + span { display: none; }
+  .guild-select { flex: 1 1 0; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  header .grow { display: none; }
+  header .btn { flex: none; white-space: nowrap; }
+}

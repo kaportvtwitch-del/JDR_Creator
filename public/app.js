@@ -1035,6 +1035,7 @@ function botIntro() {
       h("span", { text: "Une question, envie de jouer avec nous ou de découvrir la communauté ?" }),
       h("div", { class: "invite-btns" },
         discordLink(),
+        h("a", { class: "btn invite-bot", href: helpLink("") }, "❓ Comment ça marche ?"),
         h("a", { class: "btn invite-bot", href: BOT_INVITE, target: "_blank", rel: "noopener noreferrer" }, "➕ Inviter le bot sur mon serveur"))));
 }
 
@@ -1047,24 +1048,36 @@ function setRoute() {
 async function loadGuild() {
   state.ctx = null; state.overview = null;
   state.ctx = await api(`/guilds/${state.gid}/context`);
-  refreshOverview();
+  await refreshOverview(); // sinon l’accueil du serveur reste sur « Chargement… »
+}
+
+// menu déroulant de l'en-tête : on reste sur la même section (accueil du serveur si elle n'y est pas accessible)
+function guildSelect() {
+  return h("select", {
+    class: "tb-select guild-select", "aria-label": "Changer de serveur",
+    onchange: (e) => {
+      state.mjJdr = "";
+      location.hash = `#/${e.target.value}${state.menu && state.section ? `/${state.menu}/${state.section}` : ""}`;
+    }
+  }, state.me.guilds.map(g => h("option", { value: g.id, selected: g.id === state.gid }, g.name)));
 }
 
 function shell() {
   const { ctx } = state;
-  const nav = h("nav", { id: "nav" }, h("a", { href: `#/${state.gid}`, class: !state.menu ? "on" : "" }, "🏠 Accueil"),
+  const menu = ctx.menus.find(m => m.id === state.menu);
+  const section = menu?.sections.find(s => s.id === state.section);
+
+  const nav = h("nav", { id: "nav" }, h("a", { href: `#/${state.gid}`, class: !section ? "on" : "" }, "🏠 Accueil"),
     ctx.menus.flatMap(m => [
       h("h4", { text: `${m.icon} ${m.label}` }),
       m.sections.map(s => h("a", { href: `#/${state.gid}/${m.id}/${s.id}`, class: state.menu === m.id && state.section === s.id ? "on" : "" }, `${s.icon} ${s.label}`))
     ]));
 
-  const menu = ctx.menus.find(m => m.id === state.menu);
-  const section = menu?.sections.find(s => s.id === state.section);
-
   const main = h("main");
   if (!section) main.append(...homeView());
   else {
-    main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menu.icon} ${menu.label}`));
+    main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menu.icon} ${menu.label} · `,
+      h("a", { href: helpLink(`${menu.id}/${section.id}`) }, "Comment ça marche ?")));
     for (const c of section.commands) {
       if (c.startsWith("__")) main.append(...specialViews(c));
       else if (!COVERED.has(c)) { const card = commandCard(c); if (card) main.append(card); }
@@ -1074,9 +1087,9 @@ function shell() {
   const header = h("header", {},
     h("button", { class: "btn small", id: "burger", onclick: () => nav.classList.toggle("open") }, "☰"),
     h("span", { class: "title" }, "🎲 Panel JDR"),
-    h("span", { class: "badge", text: ctx.guild.name }),
+    guildSelect(),
     h("span", { class: "grow" }),
-    h("a", { class: "btn small", href: "#/" }, "Changer de serveur"),
+    h("a", { class: "btn small", href: helpLink("") }, "❓ Aide"),
     h("img", { src: state.me.user.avatar, alt: "" }), h("span", { text: state.me.user.name }),
     h("button", { class: "btn small", onclick: async () => { await api("/logout", { method: "POST" }).catch(() => {}); state.me = null; render(); } }, "Déconnexion"));
 
@@ -1108,7 +1121,26 @@ function guildsView() {
     h("p", { style: "text-align:center" }, h("button", { class: "btn small", onclick: async () => { await api("/logout", { method: "POST" }).catch(() => {}); state.me = null; render(); } }, "Déconnexion"))));
 }
 
+async function renderHelp() {
+  const hash = location.hash;
+  try {
+    if (!helpData) {
+      const res = await fetch("/help.json");
+      if (!res.ok) throw new Error();
+      helpData = await res.json();
+    }
+  } catch {
+    toast("Aide indisponible, réessaie dans un instant", "err");
+    location.hash = "#/";
+    return;
+  }
+  if (location.hash !== hash) return; // on a changé de page entre-temps
+  window.scrollTo(0, 0);
+  $app.replaceChildren(helpView(hash.split("/").slice(2).join("/"), state.me ? state.ctx : null));
+}
+
 async function render() {
+  if (location.hash === "#/aide" || location.hash.startsWith("#/aide/")) return renderHelp();
   setRoute();
 
   try {

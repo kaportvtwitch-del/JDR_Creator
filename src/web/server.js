@@ -4,7 +4,7 @@ const express = require("express");
 
 const CFG = require("./config");
 const S = require("./session");
-const { FIELDS } = require("./menus");
+const { MENUS, META, FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
 const embed = require("./embed");
@@ -93,6 +93,22 @@ module.exports = function startWeb(client) {
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
+
+  // ---------- structure du panel pour la page d'aide (publique : aucune donnée de serveur) ----------
+  app.get("/help.json", (req, res) => {
+    const command = (name) => ({
+      name,
+      label: META[name]?.label || name,
+      description: client.commands.get(name)?.data.description || ""
+    });
+    res.json({
+      menus: MENUS.map(m => ({
+        ...m,
+        sections: m.sections.map(s => ({ ...s, commands: s.commands.filter(c => !c.startsWith("__") && client.commands.has(c)).map(command) }))
+      }))
+    });
+  });
+
   app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: 0 }));
 
   // ==================================================

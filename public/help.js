@@ -1,0 +1,250 @@
+"use strict";
+// ==================================================
+// Aide du panel (#/aide) : même organisation que le panel, avec les explications.
+// Les menus, sous-menus et commandes viennent de /help.json (donc de src/web/menus.js) :
+// un nouveau sous-menu apparaît tout seul ; ajoute son texte dans HELP_SECTIONS (clé « menu/sousmenu »).
+// Chargé avant app.js, dont il utilise h() et md().
+// ==================================================
+const HELP_LEVELS = {
+  admin: "Administrateurs Discord",
+  staff: "Admins et rôles gestionnaires",
+  mj: "Gestionnaires et MJ (un MJ ne voit que ses JDR)",
+  mjfull: "Gestionnaires et MJ (hors MJ secondaires)",
+  mjowner: "Gestionnaires et MJ propriétaire du JDR",
+  cm: "Gestionnaires et rôles CM",
+  week: "Gestionnaires, CM et MJ",
+  all: "Tout le monde"
+};
+
+const HELP_MENUS = {
+  admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps.",
+  staff: "La vie du serveur au quotidien : les JDR, toutes les sessions, les streamers et les styles.",
+  mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
+  semaine: "Le planning des sessions, pratique pour préparer les annonces.",
+  aide: "L’aide courte du bot, la même que sur Discord."
+};
+
+const HELP_SECTIONS = {
+  "admin/roles": {
+    but: "Dire au bot qui a le droit de faire quoi, et quels rôles voient les salons des JDR.",
+    actions: [
+      "**Rôles gestionnaires** : ils gèrent tous les JDR (menu Gestion) et voient leurs salons.",
+      "**Rôle MJ automatique** : un rôle commun donné aux MJ principaux et secondaires.",
+      "**Rôles staff et modérateurs** : ils voient les salons de tous les JDR, sans droit en plus dans le panel.",
+      "**Rôles CM** : ils consultent le planning de la semaine, en lecture seule.",
+      "**Rôles spectateurs** : ils lisent les salons des JDR et rejoignent les vocaux.",
+      "**Synchroniser les salons** : réapplique ces accès aux JDR déjà créés."
+    ],
+    bon: ["Après avoir modifié les permissions d’un de ces rôles sur Discord, relance la synchronisation."]
+  },
+  "admin/permmj": {
+    but: "Permettre aux MJ de régler eux-mêmes les permissions dans la catégorie de leur JDR.",
+    actions: ["Valide le formulaire : le bot ajoute ce droit à tous les JDR existants."],
+    bon: ["Le bot doit avoir le droit « Gérer les rôles ».", "Les nouveaux JDR donnent déjà ce droit à leur MJ."]
+  },
+  "admin/forum": {
+    but: "Présenter chaque JDR dans un sujet d’un salon forum, avec des tags de statut et de style.",
+    actions: ["Choisis le salon forum.", "Utilise la mise à jour des sujets pour créer ou rafraîchir ceux des JDR existants."],
+    bon: ["Changer de forum supprime les sujets créés par le bot dans l’ancien.", "Les tags ajoutés à la main sont conservés."]
+  },
+  "admin/calendrier": {
+    but: "Publier sur Discord le calendrier des sessions et la liste des JDR, et afficher le calendrier sur un site.",
+    actions: [
+      "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
+      "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
+      "**Intégrer sur un site** : un code à coller sur ton site, avec ou sans les descriptions."
+    ],
+    bon: ["Les messages se mettent à jour tout seuls.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
+  },
+  "admin/notifs": {
+    but: "Choisir où et qui le bot prévient au début d’une session ou d’un live Twitch.",
+    actions: [
+      "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
+      "**Rôles notifiés** : un pour les lives, un pour les débuts de session.",
+      "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
+    ],
+    bon: ["Sans salon défini, aucune de ces annonces n’est envoyée.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
+  },
+  "admin/message": {
+    but: "Faire écrire un message par le bot dans un salon.",
+    actions: ["Choisis le salon, écris le message (2000 caractères maximum), puis valide."],
+    bon: ["Le message est signé par le bot, pas par toi."]
+  },
+  "staff/jdr": {
+    but: "Voir, créer et supprimer les JDR du serveur.",
+    actions: [
+      "**Créer un JDR** : crée les rôles MJ et joueurs, une catégorie privée et les salons annonces, général et vocal.",
+      "**Propriétaire** : transfère le JDR à un autre MJ.",
+      "**Historique** : les sessions d’une année, avec le total.",
+      "**Supprimer** : efface les salons, les rôles et les données du JDR."
+    ],
+    bon: ["La suppression est définitive, sessions passées comprises."]
+  },
+  "staff/sessions": {
+    but: "Planifier et corriger les sessions de tous les JDR.",
+    actions: ["Filtre par JDR.", "Ajoute, modifie ou supprime une session."],
+    bon: ["Chaque changement est annoncé aux joueurs.", "Si un joueur est déjà pris, le conflit est signalé et tu peux valider quand même."]
+  },
+  "staff/annonces": {
+    but: "Choisir les chaînes Twitch surveillées.",
+    actions: ["Ajoute un streamer avec son pseudo ou le lien de sa chaîne.", "Retire ceux que tu ne veux plus suivre."],
+    bon: ["Un live est annoncé une fois s’il est dans la catégorie « Tabletop RPGs » et contient le terme recherché.", "Le salon, le terme et le rôle mentionné se règlent dans Admin, Notifications."]
+  },
+  "staff/styles": {
+    but: "Gérer les genres proposés aux JDR (fantasy, horreur…).",
+    actions: ["Ajoute un style avec une émote et un nom.", "Supprime un style inutile."],
+    bon: ["16 styles maximum.", "Les JDR d’un style supprimé repassent « sans style »."]
+  },
+  "mj/sessions": {
+    but: "Planifier les parties de tes JDR.",
+    actions: [
+      "**Ajouter** : titre, date (heure de Paris), durée de 15 min à 24 h et description.",
+      "**Modifier ou supprimer** avec les boutons de la ligne.",
+      "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs »."
+    ],
+    bon: ["L’annonce part dans le salon d’annonces du JDR.", "Si un joueur est déjà pris, le conflit est signalé et tu peux valider quand même."]
+  },
+  "mj/joueurs": {
+    but: "Gérer qui participe à un JDR.",
+    actions: ["Choisis le JDR.", "Ajoute ou retire un joueur : son rôle Discord suit, et donc son accès aux salons."]
+  },
+  "mj/groupes": {
+    but: "Séparer les joueurs d’un même JDR, par exemple pour deux campagnes en parallèle.",
+    actions: ["Crée un groupe, avec un salon texte et un vocal privés si tu veux.", "Ajoute-y des joueurs qui sont déjà dans le JDR."],
+    bon: ["Chaque groupe a son rôle, mentionné pour ses sessions.", "20 groupes maximum par JDR."]
+  },
+  "mj/mj2": {
+    but: "Te faire aider par un autre MJ.",
+    actions: ["Ajoute ou retire un MJ secondaire."],
+    bon: ["Il gère les joueurs, les groupes et les sessions, mais pas le profil, les rappels ni le salon d’annonces."]
+  },
+  "mj/profil": {
+    but: "La fiche de présentation de ton JDR, reprise dans la liste des JDR et le forum.",
+    actions: ["**Style** et **description**.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
+    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes)."]
+  },
+  "mj/rappels": {
+    but: "Prévenir tes joueurs avant les sessions.",
+    actions: ["Active ou coupe les rappels envoyés 24 h et 1 h avant.", "Choisis le salon d’annonces du JDR."],
+    bon: ["Les rappels sont activés par défaut.", "Sans salon choisi, le bot en cherche un dont le nom contient « annonces » dans la catégorie du JDR.", "Un MJ choisit un salon de sa catégorie ; un gestionnaire, n’importe lequel."]
+  },
+  "semaine/semaine": {
+    but: "Voir d’un coup d’œil les sessions du serveur.",
+    actions: ["Change de mois avec les flèches.", "Clique sur une semaine ou un jour.", "**Copier pour Discord** prépare le texte de l’annonce."],
+    bon: ["Un MJ voit tout le planning, mais seulement les descriptions de ses JDR."]
+  },
+  "aide/aide": { but: "Le rappel des commandes pour les MJ et les joueurs." },
+  "aide/aide_staff": { but: "Le rappel des commandes pour les admins, les gestionnaires et les CM." }
+};
+
+// pages générales, hors menus du panel
+const HELP_PAGES = {
+  "": {
+    title: "Comment marche JDR Creator",
+    blocks: [
+      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et le bot font la même chose, avec les mêmes droits."]],
+      ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin, Gestion des rôles).", "Il choisit les salons : notifications, calendrier, liste et forum si besoin.", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
+    ]
+  },
+  "bot/droits": {
+    title: "Rôles et droits",
+    blocks: [["Qui peut faire quoi", [
+      "**Admin Discord** : tout.",
+      "**Gestionnaire** : tous les JDR, sessions, styles et streamers.",
+      "**MJ** : les JDR dont il est propriétaire ou dont il a le rôle MJ.",
+      "**MJ secondaire** : joueurs, groupes et sessions du JDR.",
+      "**CM** : le planning, en lecture seule.",
+      "**Joueur** : ses prochaines sessions, les salons de son JDR et l’aide."
+    ]], ["Si un menu manque", ["Le panel n’affiche que ce que tes rôles permettent. Demande le bon rôle à un administrateur, puis recharge la page."]]]
+  },
+  "bot/automatique": {
+    title: "Ce que le bot fait tout seul",
+    blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
+      ["Affichages", ["Met à jour le calendrier et la liste des JDR.", "Décore les catégories avec l’émote du style.", "Annonce les lives Twitch de jeu de rôle des streamers suivis."]]]
+  },
+  "bot/discord": {
+    title: "Depuis Discord",
+    blocks: [["Commandes utiles", ["`/jdr_panel` : le panel en boutons, directement dans Discord.", "`/jdr_help` : l’aide des MJ et des joueurs.", "`/jdr_help_staff` : l’aide du staff."]],
+      ["Bon à savoir", ["Les réponses du bot aux commandes ne sont visibles que par toi. Les annonces, rappels, calendrier et listes sont publics."]]]
+  }
+};
+
+let helpData = null;
+
+const helpLink = (key) => (key ? `#/aide/${key}` : "#/aide");
+const helpNorm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const helpList = (items) => h("ul", {}, items.map(t => h("li", {}, md(t))));
+const helpCard = (title, ...content) => h("section", { class: "card cmd" }, h("h3", { text: title }), content);
+
+// ctx = contexte du serveur d’où l’on vient (null si on arrive de l’accueil)
+function helpView(key, ctx) {
+  const menus = helpData.menus.map(m => ({ ...m, sections: m.sections.map(s => ({ ...s, key: `${m.id}/${s.id}` })) }));
+  const menu = menus.find(m => m.sections.some(s => s.key === key));
+  const section = menu?.sections.find(s => s.key === key);
+  const page = section ? null : HELP_PAGES[key] || HELP_PAGES[""];
+  const current = section ? key : HELP_PAGES[key] ? key : "";
+  const canOpen = (k) => !!ctx?.menus.some(m => m.sections.some(s => `${m.id}/${s.id}` === k));
+
+  const navLink = (k, label, words) => h("a", { href: helpLink(k), class: k === current ? "on" : "", "data-words": helpNorm(`${label} ${words}`) }, label);
+  const textOf = (s) => { const t = HELP_SECTIONS[s.key]; return t ? [t.but, ...(t.actions || []), ...(t.bon || [])].join(" ") : ""; };
+
+  const search = h("input", { type: "text", placeholder: "Chercher dans l’aide…", "aria-label": "Chercher dans l’aide" });
+  const none = h("div", { class: "empty-state", hidden: true }, "Aucune rubrique ne correspond.");
+  const groups = [
+    h("div", {}, h("h4", { text: "🤖 Le bot" }),
+      Object.entries(HELP_PAGES).map(([k, p]) => navLink(k, p.title, p.blocks.flat(2).join(" ")))),
+    ...menus.map(m => h("div", {}, h("h4", { text: `${m.icon} ${m.label}` }),
+      m.sections.map(s => navLink(s.key, `${s.icon} ${s.label}`, `${m.label} ${textOf(s)} ${s.commands.map(c => `${c.name} ${c.label} ${c.description}`).join(" ")}`))))
+  ];
+  const nav = h("nav", { id: "nav" }, search, groups, none);
+
+  search.addEventListener("input", () => {
+    const q = helpNorm(search.value.trim());
+    let total = 0;
+    for (const g of groups) {
+      let shown = 0;
+      for (const a of g.querySelectorAll("a")) { a.hidden = !a.dataset.words.includes(q); if (!a.hidden) shown++; }
+      g.hidden = !shown;
+      total += shown;
+    }
+    none.hidden = !!total;
+  });
+  nav.addEventListener("click", (e) => { if (e.target.tagName === "A") nav.classList.remove("open"); });
+
+  const main = h("main");
+  if (section) {
+    const t = HELP_SECTIONS[key] || {};
+    const level = section.level || menu.level;
+    main.append(
+      h("h1", { text: `${section.icon} ${section.label}` }),
+      h("p", { class: "sub", text: `${menu.icon} ${menu.label} : ${HELP_MENUS[menu.id] || ""}` }),
+      helpCard("À quoi ça sert", h("p", { text: t.but || "Explication à venir. Les actions disponibles sont listées plus bas." }),
+        h("p", {}, h("strong", { text: "Accès : " }), HELP_LEVELS[level] || level)));
+    if (t.actions) main.append(helpCard("Ce que tu peux faire", helpList(t.actions)));
+    if (t.bon) main.append(helpCard("Bon à savoir", helpList(t.bon)));
+    if (section.commands.length) {
+      main.append(helpCard("Commandes Discord correspondantes",
+        h("dl", { class: "help-cmds" }, section.commands.map(c => [h("dt", {}, h("code", { text: `/${c.name}` })), h("dd", { text: c.description })]))));
+    }
+    if (ctx) {
+      main.append(canOpen(key)
+        ? h("a", { class: "btn primary", href: `#/${ctx.guild.id}/${key}` }, `Ouvrir ce menu sur ${ctx.guild.name}`)
+        : h("p", { class: "sub", text: `Tes rôles sur ${ctx.guild.name} ne donnent pas accès à ce menu.` }));
+    }
+  } else {
+    main.append(h("h1", { text: page.title }), ...page.blocks.map(([title, items]) => helpCard(title, helpList(items))));
+    if (current === "") {
+      main.append(h("h2", { text: "Les menus du panel" }), h("div", { class: "help-menus" }, menus.map(m =>
+        h("div", { class: "card" }, h("h3", { text: `${m.icon} ${m.label}` }), h("p", { class: "sub", text: HELP_MENUS[m.id] || "" }),
+          h("ul", {}, m.sections.map(s => h("li", {}, h("a", { href: helpLink(s.key) }, `${s.icon} ${s.label}`))))))));
+    }
+  }
+
+  const header = h("header", {},
+    h("button", { class: "btn small", id: "burger", "aria-label": "Rubriques", onclick: () => nav.classList.toggle("open") }, "☰"),
+    h("span", { class: "title" }, "❓ Aide"),
+    h("span", { class: "grow" }),
+    h("a", { class: "btn small", href: ctx ? `#/${ctx.guild.id}` : "#/" }, ctx ? "Retour au panel" : "Retour à l’accueil"));
+
+  return h("div", { class: "shell" }, header, nav, main);
+}
