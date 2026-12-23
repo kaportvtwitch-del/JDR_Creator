@@ -98,3 +98,13 @@ CREATE TABLE IF NOT EXISTS jdr_spec_roles (
   roleId VARCHAR(32) NOT NULL,
   PRIMARY KEY (guildId, roleId)
 ) DEFAULT CHARSET=utf8mb4;
+
+-- Envoi automatique du planning de la semaine (/jdr_planning) — se crée aussi tout seul au premier usage
+CREATE TABLE IF NOT EXISTS jdr_planning (
+  guildId VARCHAR(32) NOT NULL PRIMARY KEY,
+  channelId VARCHAR(32) NOT NULL,
+  dayOfWeek TINYINT NOT NULL,
+  sendTime CHAR(5) NOT NULL,
+  weekOffset TINYINT NOT NULL DEFAULT 0,
+  lastSent CHAR(10) NULL
+) DEFAULT CHARSET=utf8mb4;

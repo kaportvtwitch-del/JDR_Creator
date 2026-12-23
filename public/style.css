@@ -178,6 +178,7 @@ th { color: var(--muted); font-weight: 600; font-size: .8rem; text-transform: up
 .tb-select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .5rem; max-width: 100%; }
 .tbl-wrap { overflow-x: auto; }
 .tablecard td, .tablecard th { vertical-align: middle; }
+input[type=time] { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .5rem; }
 .tablecard td.row-actions { text-align: right; white-space: nowrap; }
 .tablecard td.row-actions .btn { margin-left: .3rem; }
 .who { display: flex; align-items: center; gap: .6rem; }

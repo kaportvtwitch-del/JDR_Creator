@@ -4,6 +4,7 @@ const { checkTwitch } = require("./twitch");
 const TWITCH = require("../config/twitch");
 const { refreshAllJdrLists } = require("./jdrList");
 const { syncCategoryNames } = require("./categoryName");
+const { checkPlanning } = require("./weekPlanning");
 
 // Branché dans index.js : require("./src/utils/scheduler")(client);
 module.exports = (client) => {
@@ -23,6 +24,7 @@ module.exports = (client) => {
         await refreshAllJdrLists(client);
         await refreshAllCalendars(client, { onlyIfChanged: true });
         await syncCategoryNames(client);
+        await checkPlanning(client);
       } catch (err) {
         console.log("[REMINDER] erreur :", err.message);
       } finally {

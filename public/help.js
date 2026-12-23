@@ -56,6 +56,15 @@ const HELP_SECTIONS = {
     ],
     bon: ["Les messages se mettent à jour tout seuls.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
   },
+  "admin/planning": {
+    but: "Publier automatiquement le planning des sessions dans un salon, une fois par semaine.",
+    actions: [
+      "Choisis le jour, l’heure (heure de Paris) et le salon.",
+      "Choisis la semaine publiée : en cours (S) ou suivante (S+1).",
+      "**Publier maintenant** : envoie tout de suite le planning avec le réglage enregistré."
+    ],
+    bon: ["Les descriptifs de toutes les sessions sont publiés : choisis le salon en conséquence.", "Si le bot est arrêté plus d’une heure au moment prévu, l’envoi de la semaine est sauté."]
+  },
   "admin/notifs": {
     but: "Choisir où et qui le bot prévient au début d’une session ou d’un live Twitch.",
     actions: [

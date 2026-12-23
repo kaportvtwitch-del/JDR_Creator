@@ -14,6 +14,7 @@ const MENUS = [
       { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
       { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["__forum", "jdr_forum_set", "jdr_forum_sync"] },
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
+      { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
       { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
     ]
@@ -84,6 +85,7 @@ const META = {
   jdr_historique: { label: "Historique des sessions" },
 
   jdr_session_semaine: { label: "Sessions d’une semaine" },
+  jdr_planning: { label: "Envoi automatique du planning" },
   jdr_annonce: { label: "Salon d’annonces général" },
   jdr_notification_session: { label: "Rôle notifié : début de session" },
   jdr_notification_twitch: { label: "Rôle notifié : live Twitch" },

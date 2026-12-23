@@ -84,6 +84,7 @@ module.exports = {
         value:
           "`/jdr_calendrier_set` → Salon du calendrier (mois en cours + suivant, admin)\n" +
           "`/jdr_liste_send` → Publier la liste des JDR par style (mise à jour automatique, admin)\n" +
+          "`/jdr_planning` → Envoi automatique du planning de la semaine (admin)\n" +
           "`/jdr_session_semaine` → Sessions d’une semaine avec descriptifs (pour les annonces)"
       })
 

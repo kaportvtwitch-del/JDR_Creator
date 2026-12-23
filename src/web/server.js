@@ -535,6 +535,8 @@ module.exports = function startWeb(client) {
       out.calendar = (await getCalendar(guild.id))?.channelId || null;
       out.list = (await getListMessage(guild.id))?.channelId || null;
       out.forum = s.forumChannelId || null;
+      const { getPlanning } = require("../database/planningRepository");
+      out.planning = await getPlanning(guild.id);
     }
     res.json(out);
   }));

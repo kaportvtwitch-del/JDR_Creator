@@ -188,16 +188,9 @@ function buildField(f, cmdName) {
       break;
     }
     case "channel": {
-      const groups = new Map();
       // salons acceptés par la commande ; sans précision : salons textuels (les forums n'apparaissent que pour les commandes qui les demandent)
       const accepted = ctx.channels.filter(c => f.channelTypes ? f.channelTypes.includes(c.type) : c.type !== 15);
-      for (const c of accepted) {
-        const k = c.parent || "Sans catégorie";
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(c);
-      }
-      control = h("select", {}, h("option", { value: "" }, "— choisir un salon —"),
-        [...groups].map(([parent, chans]) => h("optgroup", { label: parent }, chans.map(c => h("option", { value: c.id }, `# ${c.name}`)))));
+      control = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channelOptions(accepted));
       getValue = () => control.value;
       reset = () => { control.value = ""; };
       setValue = (v) => { control.value = v || ""; };
@@ -587,6 +580,17 @@ function streamersView() {
   });
 }
 
+// options d'un sélecteur de salons, rangées sous le nom de leur catégorie
+function channelOptions(channels) {
+  const groups = new Map();
+  for (const c of channels) {
+    const k = c.parent || "Sans catégorie";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  return [...groups].map(([parent, chans]) => h("optgroup", { label: parent }, chans.map(c => h("option", { value: c.id }, `# ${c.name}`))));
+}
+
 // tableau « Réglage / Actuel / Modifier » pour les salons, le rôle et le terme
 function settingsCard(title, defs) {
   const root = h("div", { class: "card cmd tablecard" }, h("h3", { text: title }));
@@ -610,10 +614,10 @@ function settingsCard(title, defs) {
           const all = isRole ? state.ctx.roles : state.ctx.channels.filter(c => d.types.includes(c.type));
           const found = (isRole ? state.ctx.roles : state.ctx.channels).find(x => x.id === value);
           const name = (x) => `${isRole ? "@" : "#"}${x.name}`;
-          current = value ? (found ? name(found) : "Introuvable (supprimé ?)") : null;
+          current = value ? (found ? `${name(found)}${found.parent ? ` (${found.parent})` : ""}` : "Introuvable (supprimé ?)") : null;
           input = h("select", {},
             h("option", { value: "" }, "Choisir…"),
-            all.map(x => h("option", { value: x.id }, name(x))),
+            isRole ? all.map(x => h("option", { value: x.id }, name(x))) : channelOptions(all),
             isRole || d.noneLabel ? h("option", { value: "none" }, d.noneLabel || "Aucun rôle") : null);
           if (all.some(x => x.id === value)) input.value = value;
         }
@@ -739,7 +743,67 @@ const forumView = () => settingsCard("📚 Forum des JDR", [
     confirm: "Les sujets de l’ancien forum créés par le bot seront supprimés. Continuer ?" }
 ]);
 
+// envoi automatique du planning : jour, heure, salon et semaine publiée
+const PLANNING_DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+const PLANNING_WEEKS = ["Semaine en cours (S)", "Semaine suivante (S+1)"];
+
+function planningView() {
+  const root = h("div", { class: "card cmd tablecard" }, h("h3", { text: "🗓️ Envoi automatique du planning" }));
+  const body = h("div", {}, "Chargement…");
+  root.append(body);
+
+  async function load() {
+    let p;
+    try { p = (await api(`/guilds/${state.gid}/settings`)).planning; }
+    catch (err) { if (err.code === 401) return render(); body.replaceChildren(err.message); return; }
+
+    const channels = state.ctx.channels.filter(c => [0, 5].includes(c.type));
+    const option = (value, label) => h("option", { value }, label);
+    const day = h("select", {}, option("", "Choisir…"), PLANNING_DAYS.map((n, i) => option(i + 1, n)));
+    const time = h("input", { type: "time" });
+    const channel = h("select", {}, option("", "Choisir…"), channelOptions(channels));
+    const week = h("select", {}, PLANNING_WEEKS.map((n, i) => option(i, n)));
+
+    const found = p && state.ctx.channels.find(c => c.id === p.channelId);
+    if (p) {
+      day.value = p.dayOfWeek;
+      time.value = p.sendTime;
+      if (channels.some(c => c.id === p.channelId)) channel.value = p.channelId;
+      week.value = p.weekOffset;
+    }
+
+    const row = (label, current, input) => h("tr", {},
+      h("td", {}, h("strong", { text: label })),
+      h("td", { text: current || "❌ Non défini" }),
+      h("td", {}, input));
+
+    const save = () => {
+      if (!day.value || !time.value || !channel.value) return toast("Choisis le jour, l’heure et le salon", "err");
+      quickRun("jdr_planning", { jour: day.value, heure: time.value, salon: channel.value, semaine: week.value }, "Planning enregistré", load);
+    };
+
+    const actions = h("div", { class: "actions" },
+      h("button", { class: "btn primary", type: "button", onclick: save }, "Enregistrer"),
+      p ? [" ", h("button", { class: "btn", type: "button", onclick: () => confirm("Publier le planning maintenant dans le salon enregistré ?") && quickRun("jdr_planning", { publier: true }, "Planning publié", load) }, "Publier maintenant"),
+        " ", h("button", { class: "btn danger", type: "button", onclick: () => confirm("Arrêter l’envoi automatique ?") && quickRun("jdr_planning", { desactiver: true }, "Envoi désactivé", load) }, "Désactiver")] : null);
+
+    body.replaceChildren(
+      h("p", { class: "desc", text: "Le planning est publié chaque semaine au jour et à l’heure choisis (heure de Paris), avec les descriptifs des sessions." }),
+      h("div", { class: "tbl-wrap" }, h("table", {},
+        h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
+        row("Jour", p && PLANNING_DAYS[p.dayOfWeek - 1], day),
+        row("Heure", p && p.sendTime.replace(":", "h"), time),
+        row("Salon", p && (found ? `#${found.name}${found.parent ? ` (${found.parent})` : ""}` : "Introuvable (supprimé ?)"), channel),
+        row("Semaine publiée", p && PLANNING_WEEKS[p.weekOffset], week))),
+      actions);
+  }
+
+  load();
+  return root;
+}
+
 const VIEWS = {
+  __planning: planningView,
   __forum: forumView,
   __profil: profilView,
   __rappels: rappelsView,
@@ -763,7 +827,7 @@ const COVERED = new Set([
   "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
   "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync",
   "jdr_calendrier_set", "jdr_liste_send", "jdr_forum_set", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme",
-  "jdr_profil", "jdr_rappel", "jdr_annonce_salon"
+  "jdr_profil", "jdr_rappel", "jdr_annonce_salon", "jdr_planning"
 ]);
 
 function specialViews(which) {
