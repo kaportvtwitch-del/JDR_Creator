@@ -551,7 +551,7 @@ module.exports = function startWeb(client) {
       salons: [...guild.channels.cache.values()]
         .filter(c => c.type === 0 && (access.staff || c.parentId === jdr.categoryId))
         .sort((a, b) => a.rawPosition - b.rawPosition)
-        .map(c => ({ value: c.id, label: `#${c.name}` }))
+        .map(c => ({ value: c.id, label: `#${c.name}`, group: c.parent?.name || "Sans catégorie" }))
     });
   }));
 

@@ -642,7 +642,8 @@ const notifsView = () => settingsCard("🔔 Réglages des notifications", [
 ]);
 
 // même tableau « Réglage / Actuel / Modifier », pour un JDR choisi dans la liste
-function jdrSettingsCard(title, defs) {
+// single : un seul bouton « Enregistrer » pour tout le tableau (seuls les champs modifiés sont envoyés)
+function jdrSettingsCard(title, defs, { single = false } = {}) {
   const root = h("div", { class: "card cmd tablecard" });
   let seq = 0;
 
@@ -662,20 +663,35 @@ function jdrSettingsCard(title, defs) {
       s.jdrs.length > 1 ? jdrSelect(s.jdrs, s.jdr, (v) => { state.mjJdr = v; load(); }) : null);
     if (!s.jdr) return root.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR." }));
 
-    root.replaceChildren(head, h("div", { class: "tbl-wrap" }, h("table", {},
+    const changes = []; // en mode single : un lecteur de changement par ligne
+    const toOption = (o) => h("option", { value: o.value }, o.label);
+    // options avec « group » (salons) : rangées sous le nom de leur catégorie
+    const grouped = (options) => {
+      const groups = new Map();
+      for (const o of options) {
+        if (!groups.has(o.group)) groups.set(o.group, []);
+        groups.get(o.group).push(o);
+      }
+      return [...groups].map(([name, list]) => name ? h("optgroup", { label: name }, list.map(toOption)) : list.map(toOption));
+    };
+
+    const table = h("div", { class: "tbl-wrap" }, h("table", {},
       h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
       defs.map(d => {
         const value = s[d.key];
         const options = d.options ? d.options(s) : null;
         let input;
         if (options) {
-          input = h("select", {}, h("option", { value: "" }, "Choisir…"), options.map(o => h("option", { value: o.value }, o.label)));
+          input = h("select", {}, h("option", { value: "" }, "Choisir…"), grouped(options));
           if (options.some(o => o.value === value)) input.value = value;
         } else {
           input = h("textarea", { maxlength: 400, rows: 4, placeholder: "Descriptif du JDR (vide pour effacer)" });
           input.value = value;
         }
-        const current = options ? options.find(o => o.value === value)?.label : value;
+        const found = options?.find(o => o.value === value);
+        const current = options ? found && (found.group ? `${found.label} (${found.group})` : found.label) : value;
+        const initial = input.value;
+        changes.push(() => (input.value === initial || (options && !input.value) ? null : [d.key, input.value.trim() || "-"]));
         const save = () => {
           if (options && !input.value) return toast("Choisis d’abord une valeur", "err");
           quickRun(d.cmd, { jdr: s.jdr, [d.key]: input.value.trim() || "-" }, "Réglage enregistré", load);
@@ -683,8 +699,15 @@ function jdrSettingsCard(title, defs) {
         return h("tr", {},
           h("td", {}, h("strong", { text: d.label })),
           h("td", { text: current || d.empty || "❌ Non défini" }),
-          h("td", {}, input, " ", h("button", { class: "btn small", type: "button", onclick: save }, "Enregistrer")));
-      }))));
+          h("td", {}, input, single ? null : [" ", h("button", { class: "btn small", type: "button", onclick: save }, "Enregistrer")]));
+      })));
+
+    const saveAll = () => {
+      const values = Object.fromEntries(changes.map(read => read()).filter(Boolean));
+      if (!Object.keys(values).length) return toast("Aucune modification à enregistrer", "err");
+      quickRun(defs[0].cmd, { jdr: s.jdr, ...values }, "Profil enregistré", load);
+    };
+    root.replaceChildren(head, table, ...(single ? [h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: saveAll }, "Enregistrer"))] : []));
   }
 
   root.append(h("h3", { text: title }), "Chargement…");
@@ -699,7 +722,7 @@ const profilView = () => jdrSettingsCard("📖 Profil du JDR", [
   { key: "statut", label: "Statut", cmd: "jdr_profil", options: fixed(["en_cours", "🟢 En cours"], ["a_venir", "🔜 À venir"], ["none", "Aucun statut"]) },
   { key: "recrutement", label: "Recrutement", cmd: "jdr_profil", options: fixed(["ouvert", "📣 Recrutement ouvert"], ["ferme", "🚫 Recrutement fermé"], ["none", "Aucun statut de recrutement"]) },
   { key: "description", label: "Description", cmd: "jdr_profil" }
-]);
+], { single: true });
 
 const rappelsView = () => jdrSettingsCard("⏰ Rappels & annonces", [
   { key: "etat", label: "Rappels (24 h et 1 h avant)", cmd: "jdr_rappel", options: fixed(["on", "🔔 Activés"], ["off", "🔕 Désactivés"]) },
