@@ -127,7 +127,7 @@ const actions = {
     return interaction.showModal(
       modal(cid("ges_style_add_m"), "Ajouter un style", [
         { id: "emote", label: "Émote (un seul émoji)", placeholder: "🏴‍☠️", max: 16 },
-        { id: "nom", label: "Nom du style", placeholder: "Pirates", max: 30 }
+        { id: "nom", label: "Nom du style", placeholder: "Pirates", max: 20 }
       ])
     );
   },

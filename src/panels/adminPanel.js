@@ -65,7 +65,7 @@ async function forumScreen(interaction) {
   return render(interaction, {
     embeds: [embed("📚 Forum des JDR",
       (forumChannelId ? `Forum actuel : <#${forumChannelId}>\n\n` : "Aucun forum défini.\n\n") +
-      "Chaque JDR y a un sujet à son nom, créé avec le JDR. Ses tags suivent les statuts choisis par le MJ : En cours / À venir, Recrutement ouvert / fermé (le bot crée les tags manquants).\n" +
+      "Chaque JDR y a un sujet à son nom, créé avec le JDR. Ses tags suivent les statuts choisis par le MJ : En cours / À venir, Recrutement ouvert / fermé, ainsi que son style (la liste des tags suit celle des styles).\n" +
       "Changer de forum supprime les anciens sujets et les recrée dans le nouveau.", 0xe74c3c)],
     components: [
       channelSelect(cid("adm_forum_ch"), "Choisir le salon forum", [ChannelType.GuildForum]),

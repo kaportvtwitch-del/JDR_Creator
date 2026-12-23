@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { isAllowed } = require("../../utils/permissions");
 const { addStyle } = require("../../utils/styles");
+const { syncForumTags, tagNote } = require("../../utils/forum");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -10,7 +11,7 @@ module.exports = {
       o.setName("emote").setDescription("Un émoji standard, ex : 🏴‍☠️").setRequired(true).setMaxLength(16)
     )
     .addStringOption(o =>
-      o.setName("nom").setDescription("Nom du style (2 à 30 caractères)").setRequired(true).setMaxLength(30)
+      o.setName("nom").setDescription("Nom du style (2 à 20 caractères)").setRequired(true).setMaxLength(20)
     ),
 
   async execute(interaction) {
@@ -21,6 +22,8 @@ module.exports = {
       return interaction.reply({ content: "⛔ Tu n’as pas la permission", ephemeral: true });
     }
 
+    await interaction.deferReply({ ephemeral: true });
+
     try {
       const r = await addStyle(
         interaction.guild.id,
@@ -28,15 +31,16 @@ module.exports = {
         interaction.options.getString("nom")
       );
 
-      if (!r.ok) return interaction.reply({ content: r.error, ephemeral: true });
+      if (!r.ok) return interaction.editReply(r.error);
 
-      return interaction.reply({
-        content: `✅ Style ajouté : ${r.style.emoji} **${r.style.label}**\nIl est disponible dans \`/jdr_profil\` et dans le panel.`,
-        ephemeral: true
-      });
+      const tags = await syncForumTags(interaction.guild);
+
+      return interaction.editReply(
+        `✅ Style ajouté : ${r.style.emoji} **${r.style.label}**\nIl est disponible dans \`/jdr_profil\` et dans le panel.` + tagNote(tags)
+      );
     } catch (err) {
       console.log(err);
-      return interaction.reply({ content: "❌ Erreur lors de l’ajout du style", ephemeral: true });
+      return interaction.editReply("❌ Erreur lors de l’ajout du style");
     }
   }
 };

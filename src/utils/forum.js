@@ -6,13 +6,20 @@ const { getStyles } = require("./styles");
 const { STATUS, RECRUIT, statusText, recruitText } = require("./jdrStatus");
 
 // Un sujet par JDR dans le forum des JDR. Les tags du forum reprennent les statuts définis par le MJ
-// (En cours / À venir, Recrutement ouvert / fermé) : le bot crée les tags manquants.
+// (En cours / À venir, Recrutement ouvert / fermé) et la liste des styles du serveur : le bot crée
+// les tags manquants et retire celui d'un style supprimé. Les tags ajoutés à la main sont conservés.
 // Toutes les fonctions sont « au mieux » : elles ne lèvent jamais d'erreur vers l'appelant.
-const TAGS = [
+const STATUS_TAGS = [
   ["en_cours", STATUS.en_cours], ["a_venir", STATUS.a_venir],
   ["ouvert", RECRUIT.ouvert], ["ferme", RECRUIT.ferme]
 ];
+const MAX_FORUM_TAGS = 20; // limite Discord par forum
+const tagName = (label) => { // limite Discord : 20 caractères ("A / B" trop long => "A")
+  const s = String(label);
+  return (s.length > 20 ? s.split(" / ")[0] : s).slice(0, 20).trim();
+};
 const norm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const findTag = (list, label) => list.find(t => norm(t.name) === norm(tagName(label)));
 
 async function getForum(guild) {
   const { forumChannelId } = await getGuildSettings(guild.id);
@@ -21,22 +28,54 @@ async function getForum(guild) {
   return ch && ch.type === ChannelType.GuildForum ? ch : null;
 }
 
-// crée les tags manquants ; renvoie { forum, tags: { en_cours: id, a_venir: id, ouvert: id, ferme: id } }
-async function ensureTags(forum) {
-  const have = [...forum.availableTags];
-  const missing = TAGS.filter(([, d]) => !have.some(t => norm(t.name) === norm(d.label)));
+// aligne les tags du forum : statuts + styles (statuts prioritaires s'il manque de la place)
+// renvoie { forum, tags: { en_cours, a_venir, ouvert, ferme }, styleTags: { cléDuStyle: id }, skipped: [noms] }
+async function ensureTags(forum, styles = [], removedLabels = []) {
+  const wanted = [...STATUS_TAGS.map(([, d]) => d), ...styles];
+  const obsolete = removedLabels
+    .filter(l => !findTag(wanted.map(d => ({ name: tagName(d.label) })), l))
+    .map(l => norm(tagName(l)));
 
-  if (missing.length && have.length + missing.length <= 20) {
-    forum = (await forum.setAvailableTags([
-      ...have,
-      ...missing.map(([, d]) => ({ name: d.label, emoji: { id: null, name: d.emoji } }))
-    ])) || forum;
+  const next = forum.availableTags.filter(t => !obsolete.includes(norm(t.name)));
+  let changed = next.length !== forum.availableTags.length;
+  const skipped = [];
+
+  for (const d of wanted) {
+    if (findTag(next, d.label)) continue;
+    if (next.length >= MAX_FORUM_TAGS) { skipped.push(d.label); continue; }
+    next.push({ name: tagName(d.label), emoji: { id: null, name: d.emoji } });
+    changed = true;
   }
 
-  const tags = {};
-  for (const [key, d] of TAGS) tags[key] = forum.availableTags.find(t => norm(t.name) === norm(d.label))?.id || null;
-  return { forum, tags };
+  if (changed) forum = (await forum.setAvailableTags(next)) || forum;
+
+  const idOf = (d) => findTag(forum.availableTags, d.label)?.id || null;
+  return {
+    forum,
+    tags: Object.fromEntries(STATUS_TAGS.map(([key, d]) => [key, idOf(d)])),
+    styleTags: Object.fromEntries(styles.map(s => [s.key, idOf(s)])),
+    skipped
+  };
 }
+
+// met à jour la liste des tags du forum ; null = pas de forum défini
+async function syncForumTags(guild, removedLabels = []) {
+  try {
+    const forum = await getForum(guild);
+    if (!forum) return null;
+    const { skipped } = await ensureTags(forum, await getStyles(guild.id), removedLabels);
+    return { ok: true, skipped };
+  } catch (err) {
+    console.log("[FORUM] tags impossibles :", err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
+const tagNote = (res) => !res ? "" : !res.ok
+  ? "\n⚠️ Tags du forum non mis à jour : vérifie la permission « Gérer les salons » du bot sur le forum"
+  : res.skipped.length
+    ? `\n⚠️ Forum limité à ${MAX_FORUM_TAGS} tags, sans tag : ${res.skipped.join(", ")}`
+    : "\n🏷️ Tags du forum mis à jour";
 
 function buildEmbed(jdr, profile, styles) {
   const style = styles.find(s => s.key === profile?.style);
@@ -59,14 +98,14 @@ async function syncJdrPost(guild, jdr) {
     if (!forum) return null;
 
     const [profile, styles] = await Promise.all([getProfile(jdr.id), getStyles(guild.id)]);
-    const ensured = await ensureTags(forum).catch(err => {
+    const ensured = await ensureTags(forum, styles).catch(err => {
       console.log("[FORUM] tags impossibles :", err.message);
-      return { forum, tags: {} };
+      return { forum, tags: {}, styleTags: {} };
     });
     forum = ensured.forum;
-    const { tags } = ensured;
+    const { tags, styleTags } = ensured;
 
-    let applied = [tags[profile?.status], tags[profile?.recruitment]].filter(Boolean);
+    let applied = [tags[profile?.status], tags[profile?.recruitment], styleTags[profile?.style]].filter(Boolean);
     const requireTag = typeof forum.flags?.has === "function" && forum.flags.has(ChannelFlags.RequireTag);
     if (!applied.length && requireTag) applied = [tags.a_venir || forum.availableTags[0]?.id].filter(Boolean);
 
@@ -117,6 +156,7 @@ async function deleteJdrPost(guild, jdrId) {
 async function syncAllPosts(guild) {
   const r = { created: 0, updated: 0, failed: 0 };
   try {
+    await syncForumTags(guild); // même sans aucun JDR
     for (const jdr of await getAllJdr(guild.id)) {
       const res = await syncJdrPost(guild, jdr);
       if (!res) return null;
@@ -148,4 +188,4 @@ const syncNote = (res) => !res ? "" : res.ok
   ? `\n📚 Sujet du forum ${res.created ? "créé" : "mis à jour"}`
   : "\n⚠️ Sujet du forum non mis à jour : vérifie les permissions du bot sur le forum (voir, créer des sujets, gérer les salons)";
 
-module.exports = { getForum, ensureTags, syncJdrPost, deleteJdrPost, syncAllPosts, removeAllPosts, syncNote };
+module.exports = { getForum, ensureTags, syncJdrPost, deleteJdrPost, syncAllPosts, removeAllPosts, syncNote, syncForumTags, tagNote };

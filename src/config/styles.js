@@ -1,4 +1,4 @@
-// Styles proposés aux MJ (/jdr_profil). Modifiable librement (25 maximum).
+// Styles proposés aux MJ (/jdr_profil). Modifiable librement (16 maximum).
 // key : identifiant stocké en base (ne plus le changer une fois utilisé)
 // label / emoji / color : affichage dans la liste des JDR
 module.exports = [
