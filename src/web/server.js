@@ -523,6 +523,38 @@ module.exports = function startWeb(client) {
     res.json(out);
   }));
 
+  // ---------- réglages d'un JDR (profil, rappels, salon d'annonces) : MJ complets et gestionnaires ----------
+  api.get("/guilds/:gid/jdr-settings", guildCtx, wrap(async (req, res) => {
+    const { access, guild } = req;
+    const jdrs = access.full.map(j => ({ id: String(j.id), name: j.name }));
+    const id = String(req.query.jdr || "") || (jdrs.length === 1 ? jdrs[0].id : "");
+    if (!id) return res.json({ jdrs, jdr: "" });
+
+    const jdr = access.full.find(j => String(j.id) === id);
+    if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+
+    const { getSettings } = require("../database/sessionRepository");
+    const { getStyles } = require("../utils/styles");
+    const profile = await getProfile(jdr.id);
+    const settings = await getSettings(jdr.id);
+
+    res.json({
+      jdrs, jdr: id,
+      style: profile?.style || "",
+      statut: profile?.status || "",
+      recrutement: profile?.recruitment || "",
+      description: profile?.description || "",
+      etat: !settings || Number(settings.reminderEnabled) !== 0 ? "on" : "off",
+      salon: settings?.announceChannelId || "",
+      styles: (await getStyles(guild.id)).map(s => ({ value: s.key, label: `${s.emoji} ${s.label}` })),
+      // un MJ ne peut choisir qu'un salon de la catégorie de son JDR
+      salons: [...guild.channels.cache.values()]
+        .filter(c => c.type === 0 && (access.staff || c.parentId === jdr.categoryId))
+        .sort((a, b) => a.rawPosition - b.rawPosition)
+        .map(c => ({ value: c.id, label: `#${c.name}` }))
+    });
+  }));
+
   embed.apiRoutes(api, guildCtx, wrap);
 
   app.use("/api", api);

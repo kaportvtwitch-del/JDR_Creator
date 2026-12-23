@@ -641,6 +641,71 @@ const notifsView = () => settingsCard("🔔 Réglages des notifications", [
   { key: "term", label: "Terme recherché dans les lives", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
 ]);
 
+// même tableau « Réglage / Actuel / Modifier », pour un JDR choisi dans la liste
+function jdrSettingsCard(title, defs) {
+  const root = h("div", { class: "card cmd tablecard" });
+  let seq = 0;
+
+  async function load() {
+    const mine = ++seq;
+    let s;
+    try { s = await api(`/guilds/${state.gid}/jdr-settings?jdr=${encodeURIComponent(state.mjJdr || "")}`); }
+    catch (err) {
+      if (mine !== seq) return;
+      if (err.code === 401) return render();
+      if (state.mjJdr) { state.mjJdr = ""; return load(); } // JDR d’un autre serveur ou supprimé
+      return root.replaceChildren(h("h3", { text: title }), err.message);
+    }
+    if (mine !== seq) return;
+
+    const head = h("div", { class: "tbl-head" }, h("h3", { text: title }), h("span", { class: "grow" }),
+      s.jdrs.length > 1 ? jdrSelect(s.jdrs, s.jdr, (v) => { state.mjJdr = v; load(); }) : null);
+    if (!s.jdr) return root.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR." }));
+
+    root.replaceChildren(head, h("div", { class: "tbl-wrap" }, h("table", {},
+      h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
+      defs.map(d => {
+        const value = s[d.key];
+        const options = d.options ? d.options(s) : null;
+        let input;
+        if (options) {
+          input = h("select", {}, h("option", { value: "" }, "Choisir…"), options.map(o => h("option", { value: o.value }, o.label)));
+          if (options.some(o => o.value === value)) input.value = value;
+        } else {
+          input = h("textarea", { maxlength: 400, rows: 4, placeholder: "Descriptif du JDR (vide pour effacer)" });
+          input.value = value;
+        }
+        const current = options ? options.find(o => o.value === value)?.label : value;
+        const save = () => {
+          if (options && !input.value) return toast("Choisis d’abord une valeur", "err");
+          quickRun(d.cmd, { jdr: s.jdr, [d.key]: input.value.trim() || "-" }, "Réglage enregistré", load);
+        };
+        return h("tr", {},
+          h("td", {}, h("strong", { text: d.label })),
+          h("td", { text: current || d.empty || "❌ Non défini" }),
+          h("td", {}, input, " ", h("button", { class: "btn small", type: "button", onclick: save }, "Enregistrer")));
+      }))));
+  }
+
+  root.append(h("h3", { text: title }), "Chargement…");
+  load();
+  return root;
+}
+
+const fixed = (...pairs) => () => pairs.map(([value, label]) => ({ value, label }));
+
+const profilView = () => jdrSettingsCard("📖 Profil du JDR", [
+  { key: "style", label: "Style", cmd: "jdr_profil", options: (s) => [...s.styles, { value: "none", label: "Aucun style" }] },
+  { key: "statut", label: "Statut", cmd: "jdr_profil", options: fixed(["en_cours", "🟢 En cours"], ["a_venir", "🔜 À venir"], ["none", "Aucun statut"]) },
+  { key: "recrutement", label: "Recrutement", cmd: "jdr_profil", options: fixed(["ouvert", "📣 Recrutement ouvert"], ["ferme", "🚫 Recrutement fermé"], ["none", "Aucun statut de recrutement"]) },
+  { key: "description", label: "Description", cmd: "jdr_profil" }
+]);
+
+const rappelsView = () => jdrSettingsCard("⏰ Rappels & annonces", [
+  { key: "etat", label: "Rappels (24 h et 1 h avant)", cmd: "jdr_rappel", options: fixed(["on", "🔔 Activés"], ["off", "🔕 Désactivés"]) },
+  { key: "salon", label: "Salon d’annonces du JDR", cmd: "jdr_annonce_salon", options: (s) => s.salons, empty: "Non défini (recherche automatique)" }
+]);
+
 const calendarView = () => settingsCard("📅 Salons du calendrier et de la liste", [
   { key: "calendar", label: "Calendrier des sessions", cmd: "jdr_calendrier_set", field: "salon", types: [0] },
   { key: "list", label: "Liste des JDR par style", cmd: "jdr_liste_send", field: "salon", types: [0] }
@@ -653,6 +718,8 @@ const forumView = () => settingsCard("📚 Forum des JDR", [
 
 const VIEWS = {
   __forum: forumView,
+  __profil: profilView,
+  __rappels: rappelsView,
   __notifs: notifsView,
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
@@ -672,7 +739,8 @@ const COVERED = new Set([
   "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
   "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
   "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync",
-  "jdr_calendrier_set", "jdr_liste_send", "jdr_forum_set", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"
+  "jdr_calendrier_set", "jdr_liste_send", "jdr_forum_set", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme",
+  "jdr_profil", "jdr_rappel", "jdr_annonce_salon"
 ]);
 
 function specialViews(which) {
