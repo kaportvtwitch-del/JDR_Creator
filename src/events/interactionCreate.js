@@ -1,4 +1,5 @@
 const { deleteJdrGroupRoles } = require("../utils/groupRoles");
+const { refreshMjRole, jdrMjIds } = require("../utils/mjRole");
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -175,6 +176,8 @@ module.exports = (client) => {
 
         await interaction.deferUpdate();
 
+        const concerned = await jdrMjIds(guild, jdr);
+
         const category = guild.channels.cache.get(jdr.categoryId);
 
         if (category) {
@@ -191,6 +194,7 @@ module.exports = (client) => {
         await deleteJdrGroupRoles(guild, jdr.id);
 
         await deleteJdr(guild.id, jdrId);
+        for (const uid of concerned) await refreshMjRole(guild, uid);
 
         return interaction.editReply({
           content: "🗑️ JDR supprimé",

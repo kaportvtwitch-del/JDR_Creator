@@ -1,5 +1,5 @@
 const { SlashCommandBuilder, ChannelType } = require("discord.js");
-const { isAllowed } = require("../../utils/permissions");
+const { isAdmin } = require("../../utils/permissions");
 const { setCalendar, getCalendar } = require("../../database/sessionRepository");
 const { updateCalendar } = require("../../utils/calendar");
 
@@ -19,8 +19,8 @@ module.exports = {
       return interaction.reply({ content: "❌ Commande utilisable sur un serveur uniquement", ephemeral: true });
     }
 
-    if (!(await isAllowed(interaction))) {
-      return interaction.reply({ content: "⛔ Tu n’as pas la permission", ephemeral: true });
+    if (!isAdmin(interaction)) {
+      return interaction.reply({ content: "⛔ Réservé aux administrateurs", ephemeral: true });
     }
 
     await interaction.deferReply({ ephemeral: true });

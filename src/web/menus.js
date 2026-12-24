@@ -12,7 +12,10 @@ const MENUS = [
     sections: [
       { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_mjrole", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
       { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
-      { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["jdr_forum_set", "jdr_forum_sync"] },
+      { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["__forum", "jdr_forum_set", "jdr_forum_sync"] },
+      { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
+      { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
+      { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
     ]
   },
@@ -22,10 +25,9 @@ const MENUS = [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions"] },
       { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
-        "__streamers", "jdr_annonce", "jdr_notification_session", "jdr_notification_twitch",
-        "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete", "jdr_twitch_terme"
+        "__streamers",
+        "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete"
       ] },
-      { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["jdr_calendrier_set", "jdr_liste_send"] },
       { id: "styles", label: "Styles", icon: "🎨", commands: ["__styles", "jdr_style_liste", "jdr_style_add", "jdr_style_delete"] }
     ]
   },
@@ -36,8 +38,8 @@ const MENUS = [
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
       { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
-      { id: "profil", label: "Profil du JDR", icon: "📖", level: "mjfull", commands: ["jdr_profil"] },
-      { id: "rappels", label: "Rappels & annonces", icon: "⏰", level: "mjfull", commands: ["jdr_rappel", "jdr_annonce_salon"] }
+      { id: "profil", label: "Profil du JDR", icon: "📖", level: "mjfull", commands: ["__profil", "jdr_profil"] },
+      { id: "rappels", label: "Rappels & annonces", icon: "⏰", level: "mjfull", commands: ["__rappels", "jdr_rappel", "jdr_annonce_salon"] }
     ]
   },
   {
@@ -83,6 +85,7 @@ const META = {
   jdr_historique: { label: "Historique des sessions" },
 
   jdr_session_semaine: { label: "Sessions d’une semaine" },
+  jdr_planning: { label: "Envoi automatique du planning" },
   jdr_annonce: { label: "Salon d’annonces général" },
   jdr_notification_session: { label: "Rôle notifié : début de session" },
   jdr_notification_twitch: { label: "Rôle notifié : live Twitch" },

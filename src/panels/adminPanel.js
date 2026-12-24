@@ -3,8 +3,9 @@ const { cid, button, row, embed, stringSelect, roleSelect, channelSelect, modal,
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getGuild } = require("../database/guildRepository");
 const { getKindRoles } = require("../database/accessRepository");
-const { getCmRoles } = require("../database/sessionRepository");
+const { getCmRoles, getCalendar } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
+const { getListMessage } = require("../database/profileRepository");
 
 const TYPES = {
   gestion: { title: "🛡️ Gestionnaires", info: "créent et gèrent tous les JDR", load: async (g) => (await getGuild(g)).allowedRoles },
@@ -31,6 +32,7 @@ async function overview(interaction) {
         button(cid("adm_sync"), "🔄 Synchroniser", ButtonStyle.Primary),
         button(cid("adm_msg"), "✉️ Message"),
         button(cid("adm_forum"), "📚 Forum"),
+        button(cid("adm_cal"), "📅 Calendrier & listes"),
         button(cid("home"), "⬅ Retour")
       )
     ]
@@ -87,7 +89,34 @@ async function messageScreen(interaction) {
   });
 }
 
+// 📅 salons du calendrier et de la liste, avec le salon actuel présélectionné
+async function calendarScreen(interaction) {
+  const gid = interaction.guild.id;
+  const calendar = (await getCalendar(gid))?.channelId;
+  const list = (await getListMessage(gid))?.channelId;
+  const line = (id) => (id ? `<#${id}>` : "❌ non défini");
+  const select = (id, placeholder, current) => {
+    const r = channelSelect(cid(id), placeholder, [ChannelType.GuildText]);
+    if (current && interaction.guild.channels.cache.has(current)) r.components[0].setDefaultChannels(current);
+    return r;
+  };
+  return render(interaction, {
+    embeds: [embed("📅 Calendrier & listes", "Choisis un salon dans un menu pour publier ou déplacer.", 0xe74c3c).addFields(
+      { name: "📅 Calendrier des sessions", value: line(calendar), inline: true },
+      { name: "📚 Liste des JDR par style", value: line(list), inline: true }
+    )],
+    components: [
+      select("adm_cal_ch", "📅 Salon du calendrier", calendar),
+      select("adm_lst_ch", "📚 Salon de la liste", list),
+      row(button(cid("adm"), "⬅ Retour"))
+    ]
+  });
+}
+
 const actions = {
+  adm_cal: calendarScreen,
+  adm_cal_ch: (interaction) => runCommand(interaction, "jdr_calendrier_set", { salon: interaction.channels.first() }),
+  adm_lst_ch: (interaction) => runCommand(interaction, "jdr_liste_send", { salon: interaction.channels.first() }),
   adm: overview,
   adm_type: (interaction) => typeScreen(interaction, interaction.values[0]),
   adm_radd: change("add"),

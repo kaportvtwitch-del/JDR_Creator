@@ -188,16 +188,9 @@ function buildField(f, cmdName) {
       break;
     }
     case "channel": {
-      const groups = new Map();
       // salons acceptés par la commande ; sans précision : salons textuels (les forums n'apparaissent que pour les commandes qui les demandent)
       const accepted = ctx.channels.filter(c => f.channelTypes ? f.channelTypes.includes(c.type) : c.type !== 15);
-      for (const c of accepted) {
-        const k = c.parent || "Sans catégorie";
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(c);
-      }
-      control = h("select", {}, h("option", { value: "" }, "— choisir un salon —"),
-        [...groups].map(([parent, chans]) => h("optgroup", { label: parent }, chans.map(c => h("option", { value: c.id }, `# ${c.name}`)))));
+      control = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channelOptions(accepted));
       getValue = () => control.value;
       reset = () => { control.value = ""; };
       setValue = (v) => { control.value = v || ""; };
@@ -313,7 +306,10 @@ function commandCard(name, opts = {}) {
           fields.filter(f => f.name !== pre.trigger && !pre.fields.includes(f.name)).forEach(f => f.reset());
           loadPrefill(trigger.getValue());
         }
-      } else if (!cmd.auto) fields.forEach(f => f.reset());
+      } else if (!cmd.auto && !messages.some(m => /^(❌|⛔|⚠️|ℹ️)/.test(m.content || ""))) {
+        // le formulaire n'est vidé qu'en cas de réussite : après une erreur ou un conflit, la saisie reste
+        fields.filter(f => f.el.style.display !== "none").forEach(f => f.reset()); // les champs imposés (JDR…) restent
+      }
       refreshOverview();
     } catch (err) {
       if (err.code === 401) return render();
@@ -587,7 +583,234 @@ function streamersView() {
   });
 }
 
+// options d'un sélecteur de salons, rangées sous le nom de leur catégorie
+function channelOptions(channels) {
+  const groups = new Map();
+  for (const c of channels) {
+    const k = c.parent || "Sans catégorie";
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(c);
+  }
+  return [...groups].map(([parent, chans]) => h("optgroup", { label: parent }, chans.map(c => h("option", { value: c.id }, `# ${c.name}`))));
+}
+
+// tableau « Réglage / Actuel / Modifier » pour les salons, le rôle et le terme
+function settingsCard(title, defs) {
+  const root = h("div", { class: "card cmd tablecard" }, h("h3", { text: title }));
+  const body = h("div", {}, "Chargement…");
+  root.append(body);
+
+  async function load() {
+    let s;
+    try { s = await api(`/guilds/${state.gid}/settings`); }
+    catch (err) { if (err.code === 401) return render(); body.replaceChildren(err.message); return; }
+
+    body.replaceChildren(h("table", {},
+      h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
+      defs.map(d => {
+        const value = s[d.key];
+        let current = value, input;
+        if (d.type === "text") {
+          input = h("input", { type: "text", maxlength: 50, placeholder: "Nouveau terme (- pour désactiver)" });
+        } else {
+          const isRole = d.type === "role";
+          const all = isRole ? state.ctx.roles : state.ctx.channels.filter(c => d.types.includes(c.type));
+          const found = (isRole ? state.ctx.roles : state.ctx.channels).find(x => x.id === value);
+          const name = (x) => `${isRole ? "@" : "#"}${x.name}`;
+          current = value ? (found ? `${name(found)}${found.parent ? ` (${found.parent})` : ""}` : "Introuvable (supprimé ?)") : null;
+          input = h("select", {},
+            h("option", { value: "" }, "Choisir…"),
+            isRole ? all.map(x => h("option", { value: x.id }, name(x))) : channelOptions(all),
+            isRole || d.noneLabel ? h("option", { value: "none" }, d.noneLabel || "Aucun rôle") : null);
+          if (all.some(x => x.id === value)) input.value = value;
+        }
+        const save = () => {
+          if (!input.value.trim()) return toast("Choisis d’abord une valeur", "err");
+          const values = input.value === "none" ? { retirer: true } : { [d.field]: input.value };
+          if (d.confirm && value && input.value !== value && !confirm(d.confirm)) return;
+          quickRun(d.cmd, values, "Réglage enregistré", load);
+        };
+        return h("tr", {},
+          h("td", {}, h("strong", { text: d.label })),
+          h("td", { text: current || "❌ Non défini" }),
+          h("td", {}, input, " ", h("button", { class: "btn small", onclick: save }, "Enregistrer")));
+      })));
+  }
+
+  load();
+  return root;
+}
+
+const notifsView = () => settingsCard("🔔 Réglages des notifications", [
+  { key: "general", label: "Salon des notifications (lives Twitch et annonces de session)", cmd: "jdr_annonce", field: "salon", types: [0, 5] },
+  { key: "twitchRole", label: "Rôle notifié : live Twitch", cmd: "jdr_notification_twitch", field: "role", type: "role" },
+  { key: "sessionRole", label: "Rôle notifié : début de session", cmd: "jdr_notification_session", field: "role", type: "role" },
+  { key: "term", label: "Terme recherché dans les lives", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
+]);
+
+// même tableau « Réglage / Actuel / Modifier », pour un JDR choisi dans la liste
+// single : un seul bouton « Enregistrer » pour tout le tableau (seuls les champs modifiés sont envoyés)
+function jdrSettingsCard(title, defs, { single = false } = {}) {
+  const root = h("div", { class: "card cmd tablecard" });
+  let seq = 0;
+
+  async function load() {
+    const mine = ++seq;
+    let s;
+    try { s = await api(`/guilds/${state.gid}/jdr-settings?jdr=${encodeURIComponent(state.mjJdr || "")}`); }
+    catch (err) {
+      if (mine !== seq) return;
+      if (err.code === 401) return render();
+      if (state.mjJdr) { state.mjJdr = ""; return load(); } // JDR d’un autre serveur ou supprimé
+      return root.replaceChildren(h("h3", { text: title }), err.message);
+    }
+    if (mine !== seq) return;
+
+    const head = h("div", { class: "tbl-head" }, h("h3", { text: title }), h("span", { class: "grow" }),
+      s.jdrs.length > 1 ? jdrSelect(s.jdrs, s.jdr, (v) => { state.mjJdr = v; load(); }) : null);
+    if (!s.jdr) return root.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR." }));
+
+    const changes = []; // en mode single : un lecteur de changement par ligne
+    const toOption = (o) => h("option", { value: o.value }, o.label);
+    // options avec « group » (salons) : rangées sous le nom de leur catégorie
+    const grouped = (options) => {
+      const groups = new Map();
+      for (const o of options) {
+        if (!groups.has(o.group)) groups.set(o.group, []);
+        groups.get(o.group).push(o);
+      }
+      return [...groups].map(([name, list]) => name ? h("optgroup", { label: name }, list.map(toOption)) : list.map(toOption));
+    };
+
+    const table = h("div", { class: "tbl-wrap" }, h("table", {},
+      h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
+      defs.map(d => {
+        const value = s[d.key];
+        const options = d.options ? d.options(s) : null;
+        let input;
+        if (options) {
+          input = h("select", {}, h("option", { value: "" }, "Choisir…"), grouped(options));
+          if (options.some(o => o.value === value)) input.value = value;
+        } else {
+          input = h("textarea", { maxlength: 400, rows: 4, placeholder: "Descriptif du JDR (vide pour effacer)" });
+          input.value = value;
+        }
+        const found = options?.find(o => o.value === value);
+        const current = options ? found && (found.group ? `${found.label} (${found.group})` : found.label) : value;
+        const initial = input.value;
+        changes.push(() => (input.value === initial || (options && !input.value) ? null : [d.key, input.value.trim() || "-"]));
+        const save = () => {
+          if (options && !input.value) return toast("Choisis d’abord une valeur", "err");
+          quickRun(d.cmd, { jdr: s.jdr, [d.key]: input.value.trim() || "-" }, "Réglage enregistré", load);
+        };
+        return h("tr", {},
+          h("td", {}, h("strong", { text: d.label })),
+          h("td", { text: current || d.empty || "❌ Non défini" }),
+          h("td", {}, input, single ? null : [" ", h("button", { class: "btn small", type: "button", onclick: save }, "Enregistrer")]));
+      })));
+
+    const saveAll = () => {
+      const values = Object.fromEntries(changes.map(read => read()).filter(Boolean));
+      if (!Object.keys(values).length) return toast("Aucune modification à enregistrer", "err");
+      quickRun(defs[0].cmd, { jdr: s.jdr, ...values }, "Profil enregistré", load);
+    };
+    root.replaceChildren(head, table, ...(single ? [h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: saveAll }, "Enregistrer"))] : []));
+  }
+
+  root.append(h("h3", { text: title }), "Chargement…");
+  load();
+  return root;
+}
+
+const fixed = (...pairs) => () => pairs.map(([value, label]) => ({ value, label }));
+
+const profilView = () => jdrSettingsCard("📖 Profil du JDR", [
+  { key: "style", label: "Style", cmd: "jdr_profil", options: (s) => [...s.styles, { value: "none", label: "Aucun style" }] },
+  { key: "statut", label: "Statut", cmd: "jdr_profil", options: fixed(["en_cours", "🟢 En cours"], ["a_venir", "🔜 À venir"], ["none", "Aucun statut"]) },
+  { key: "recrutement", label: "Recrutement", cmd: "jdr_profil", options: fixed(["ouvert", "📣 Recrutement ouvert"], ["ferme", "🚫 Recrutement fermé"], ["none", "Aucun statut de recrutement"]) },
+  { key: "description", label: "Description", cmd: "jdr_profil" }
+], { single: true });
+
+const rappelsView = () => jdrSettingsCard("⏰ Rappels & annonces", [
+  { key: "etat", label: "Rappels (24 h et 1 h avant)", cmd: "jdr_rappel", options: fixed(["on", "🔔 Activés"], ["off", "🔕 Désactivés"]) },
+  { key: "salon", label: "Salon d’annonces du JDR", cmd: "jdr_annonce_salon", options: (s) => s.salons, empty: "Non défini (recherche automatique)" }
+]);
+
+const calendarView = () => settingsCard("📅 Salons du calendrier et de la liste", [
+  { key: "calendar", label: "Calendrier des sessions", cmd: "jdr_calendrier_set", field: "salon", types: [0] },
+  { key: "list", label: "Liste des JDR par style", cmd: "jdr_liste_send", field: "salon", types: [0] }
+]);
+
+const forumView = () => settingsCard("📚 Forum des JDR", [
+  { key: "forum", label: "Salon forum des JDR", cmd: "jdr_forum_set", field: "salon", types: [15], noneLabel: "Aucun forum",
+    confirm: "Les sujets de l’ancien forum créés par le bot seront supprimés. Continuer ?" }
+]);
+
+// envoi automatique du planning : jour, heure, salon et semaine publiée
+const PLANNING_DAYS = ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
+const PLANNING_WEEKS = ["Semaine en cours (S)", "Semaine suivante (S+1)"];
+
+function planningView() {
+  const root = h("div", { class: "card cmd tablecard" }, h("h3", { text: "🗓️ Envoi automatique du planning" }));
+  const body = h("div", {}, "Chargement…");
+  root.append(body);
+
+  async function load() {
+    let p;
+    try { p = (await api(`/guilds/${state.gid}/settings`)).planning; }
+    catch (err) { if (err.code === 401) return render(); body.replaceChildren(err.message); return; }
+
+    const channels = state.ctx.channels.filter(c => [0, 5].includes(c.type));
+    const option = (value, label) => h("option", { value }, label);
+    const day = h("select", {}, option("", "Choisir…"), PLANNING_DAYS.map((n, i) => option(i + 1, n)));
+    const time = h("input", { type: "time" });
+    const channel = h("select", {}, option("", "Choisir…"), channelOptions(channels));
+    const week = h("select", {}, PLANNING_WEEKS.map((n, i) => option(i, n)));
+
+    const found = p && state.ctx.channels.find(c => c.id === p.channelId);
+    if (p) {
+      day.value = p.dayOfWeek;
+      time.value = p.sendTime;
+      if (channels.some(c => c.id === p.channelId)) channel.value = p.channelId;
+      week.value = p.weekOffset;
+    }
+
+    const row = (label, current, input) => h("tr", {},
+      h("td", {}, h("strong", { text: label })),
+      h("td", { text: current || "❌ Non défini" }),
+      h("td", {}, input));
+
+    const save = () => {
+      if (!day.value || !time.value || !channel.value) return toast("Choisis le jour, l’heure et le salon", "err");
+      quickRun("jdr_planning", { jour: day.value, heure: time.value, salon: channel.value, semaine: week.value }, "Planning enregistré", load);
+    };
+
+    const actions = h("div", { class: "actions" },
+      h("button", { class: "btn primary", type: "button", onclick: save }, "Enregistrer"),
+      p ? [" ", h("button", { class: "btn", type: "button", onclick: () => confirm("Publier le planning maintenant dans le salon enregistré ?") && quickRun("jdr_planning", { publier: true }, "Planning publié", load) }, "Publier maintenant"),
+        " ", h("button", { class: "btn danger", type: "button", onclick: () => confirm("Arrêter l’envoi automatique ?") && quickRun("jdr_planning", { desactiver: true }, "Envoi désactivé", load) }, "Désactiver")] : null);
+
+    body.replaceChildren(
+      h("p", { class: "desc", text: "Le planning est publié chaque semaine au jour et à l’heure choisis (heure de Paris), avec les descriptifs des sessions." }),
+      h("div", { class: "tbl-wrap" }, h("table", {},
+        h("tr", {}, h("th", { text: "Réglage" }), h("th", { text: "Actuel" }), h("th", { text: "Modifier" })),
+        row("Jour", p && PLANNING_DAYS[p.dayOfWeek - 1], day),
+        row("Heure", p && p.sendTime.replace(":", "h"), time),
+        row("Salon", p && (found ? `#${found.name}${found.parent ? ` (${found.parent})` : ""}` : "Introuvable (supprimé ?)"), channel),
+        row("Semaine publiée", p && PLANNING_WEEKS[p.weekOffset], week))),
+      actions);
+  }
+
+  load();
+  return root;
+}
+
 const VIEWS = {
+  __planning: planningView,
+  __forum: forumView,
+  __profil: profilView,
+  __rappels: rappelsView,
+  __notifs: notifsView,
   __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
@@ -605,11 +828,14 @@ const COVERED = new Set([
   "jdr_spec_list", "jdr_spec_add", "jdr_spec_del",
   "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete",
   "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del",
-  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync"
+  "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del", "jdr_acces_sync",
+  "jdr_calendrier_set", "jdr_liste_send", "jdr_forum_set", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme",
+  "jdr_profil", "jdr_rappel", "jdr_annonce_salon", "jdr_planning"
 ]);
 
 function specialViews(which) {
-  if (which === "__semaine") return state.ctx.access.staff ? [weekView(), embedCard()] : [weekView()];
+  if (which === "__calendrier") return [calendarView(), embedCard()];
+  if (which === "__semaine") return [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
 
@@ -798,7 +1024,7 @@ function weekView() {
   return root;
 }
 
-// ---------- intégration du calendrier sur un site externe (gestionnaires) ----------
+// ---------- intégration du calendrier sur un site externe (administrateurs) ----------
 function embedCard() {
   const root = h("div", { class: "card cmd" });
   const url = `/guilds/${state.gid}/embed`;
@@ -876,6 +1102,7 @@ function botIntro() {
       h("span", { text: "Une question, envie de jouer avec nous ou de découvrir la communauté ?" }),
       h("div", { class: "invite-btns" },
         discordLink(),
+        h("a", { class: "btn invite-bot", href: helpLink("") }, "❓ Comment ça marche ?"),
         h("a", { class: "btn invite-bot", href: BOT_INVITE, target: "_blank", rel: "noopener noreferrer" }, "➕ Inviter le bot sur mon serveur"))));
 }
 
@@ -888,24 +1115,36 @@ function setRoute() {
 async function loadGuild() {
   state.ctx = null; state.overview = null;
   state.ctx = await api(`/guilds/${state.gid}/context`);
-  refreshOverview();
+  await refreshOverview(); // sinon l’accueil du serveur reste sur « Chargement… »
+}
+
+// menu déroulant de l'en-tête : on reste sur la même section (accueil du serveur si elle n'y est pas accessible)
+function guildSelect() {
+  return h("select", {
+    class: "tb-select guild-select", "aria-label": "Changer de serveur",
+    onchange: (e) => {
+      state.mjJdr = "";
+      location.hash = `#/${e.target.value}${state.menu && state.section ? `/${state.menu}/${state.section}` : ""}`;
+    }
+  }, state.me.guilds.map(g => h("option", { value: g.id, selected: g.id === state.gid }, g.name)));
 }
 
 function shell() {
   const { ctx } = state;
-  const nav = h("nav", { id: "nav" }, h("a", { href: `#/${state.gid}`, class: !state.menu ? "on" : "" }, "🏠 Accueil"),
+  const menu = ctx.menus.find(m => m.id === state.menu);
+  const section = menu?.sections.find(s => s.id === state.section);
+
+  const nav = h("nav", { id: "nav" }, h("a", { href: `#/${state.gid}`, class: !section ? "on" : "" }, "🏠 Accueil"),
     ctx.menus.flatMap(m => [
       h("h4", { text: `${m.icon} ${m.label}` }),
       m.sections.map(s => h("a", { href: `#/${state.gid}/${m.id}/${s.id}`, class: state.menu === m.id && state.section === s.id ? "on" : "" }, `${s.icon} ${s.label}`))
     ]));
 
-  const menu = ctx.menus.find(m => m.id === state.menu);
-  const section = menu?.sections.find(s => s.id === state.section);
-
   const main = h("main");
   if (!section) main.append(...homeView());
   else {
-    main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menu.icon} ${menu.label}`));
+    main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menu.icon} ${menu.label} · `,
+      h("a", { href: helpLink(`${menu.id}/${section.id}`) }, "Comment ça marche ?")));
     for (const c of section.commands) {
       if (c.startsWith("__")) main.append(...specialViews(c));
       else if (!COVERED.has(c)) { const card = commandCard(c); if (card) main.append(card); }
@@ -915,9 +1154,9 @@ function shell() {
   const header = h("header", {},
     h("button", { class: "btn small", id: "burger", onclick: () => nav.classList.toggle("open") }, "☰"),
     h("span", { class: "title" }, "🎲 Panel JDR"),
-    h("span", { class: "badge", text: ctx.guild.name }),
+    guildSelect(),
     h("span", { class: "grow" }),
-    h("a", { class: "btn small", href: "#/" }, "Changer de serveur"),
+    h("a", { class: "btn small", href: helpLink("") }, "❓ Aide"),
     h("img", { src: state.me.user.avatar, alt: "" }), h("span", { text: state.me.user.name }),
     h("button", { class: "btn small", onclick: async () => { await api("/logout", { method: "POST" }).catch(() => {}); state.me = null; render(); } }, "Déconnexion"));
 
@@ -949,7 +1188,26 @@ function guildsView() {
     h("p", { style: "text-align:center" }, h("button", { class: "btn small", onclick: async () => { await api("/logout", { method: "POST" }).catch(() => {}); state.me = null; render(); } }, "Déconnexion"))));
 }
 
+async function renderHelp() {
+  const hash = location.hash;
+  try {
+    if (!helpData) {
+      const res = await fetch("/help.json");
+      if (!res.ok) throw new Error();
+      helpData = await res.json();
+    }
+  } catch {
+    toast("Aide indisponible, réessaie dans un instant", "err");
+    location.hash = "#/";
+    return;
+  }
+  if (location.hash !== hash) return; // on a changé de page entre-temps
+  window.scrollTo(0, 0);
+  $app.replaceChildren(helpView(hash.split("/").slice(2).join("/"), state.me ? state.ctx : null));
+}
+
 async function render() {
+  if (location.hash === "#/aide" || location.hash.startsWith("#/aide/")) return renderHelp();
   setRoute();
 
   try {
@@ -975,3 +1233,13 @@ async function render() {
 
 window.addEventListener("hashchange", render);
 render();
+
+// Petits écrans : les tableaux s'affichent en fiches (voir style.css), chaque case reprend le titre de sa colonne
+new MutationObserver(() => {
+  for (const table of document.querySelectorAll(".tablecard table")) {
+    const titles = [...table.querySelectorAll("th")].map(th => th.textContent);
+    for (const td of table.querySelectorAll("td:not([data-label])")) {
+      if (titles[td.cellIndex]) td.dataset.label = titles[td.cellIndex];
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true });

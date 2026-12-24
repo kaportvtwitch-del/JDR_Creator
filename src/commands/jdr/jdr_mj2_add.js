@@ -33,13 +33,13 @@ module.exports = {
 
       await addCoMj(guild.id, jdr.id, user.id);
       const failed = await setCoMjAccess(guild, jdr, user.id, true);
-      await refreshMjRole(guild, user.id); // rôle MJ automatique
+      const mjWarning = await refreshMjRole(guild, user.id); // rôle MJ automatique
       await syncJdrPost(guild, jdr);
       await updateJdrList(interaction.client, guild.id);
 
       return interaction.editReply({
         content: `✅ <@${user.id}> est maintenant MJ secondaire de **${jdr.name}** (joueurs, groupes, sessions)` +
-          (failed ? `\n⚠️ Accès non donné sur ${failed} salon(s) : vérifie les permissions du bot` : ""),
+          (failed ? `\n⚠️ Accès non donné sur ${failed} salon(s) : vérifie les permissions du bot` : "") + mjWarning,
         allowedMentions: { parse: [] }
       });
     } catch (err) {

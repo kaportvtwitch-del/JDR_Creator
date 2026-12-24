@@ -1,9 +1,6 @@
-const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
-const { getAllJdr } = require("../../database/jdrRepository");
-const { findOverlapping } = require("../../database/sessionRepository");
+const { SlashCommandBuilder } = require("discord.js");
 const { parisParts, isoWeekOf, weekRange, canViewWeek } = require("../../utils/sessionUtils");
-const { buildWeekChunks, packWeek } = require("../../utils/calendar");
-const { attachGroups } = require("../../utils/groups");
+const { buildWeekPlanning } = require("../../utils/weekPlanning");
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -32,8 +29,7 @@ module.exports = {
       const week = interaction.options.getInteger("semaine") ?? current.week;
       const year = interaction.options.getInteger("annee") ?? current.year;
 
-      const range = weekRange(year, week);
-      if (!range) {
+      if (!weekRange(year, week)) {
         return interaction.editReply(`❌ La semaine ${week} n’existe pas en ${year}`);
       }
 
@@ -41,35 +37,15 @@ module.exports = {
         return interaction.editReply("⛔ Commande réservée aux gestionnaires et aux CM");
       }
 
-      const jdrs = await getAllJdr(guild.id);
-      const visible = new Map(jdrs.map(j => [j.id, j]));
-
-      const sessions = (await findOverlapping(guild.id, range.startTs, range.endTs, null))
-        .filter(s => s.startTs >= range.startTs && s.startTs < range.endTs)
-        .filter(s => visible.has(s.jdrId));
-
-      if (!sessions.length) {
+      const { range, count, messages } = await buildWeekPlanning(guild.id, year, week);
+      if (!count) {
         return interaction.editReply(`❌ Aucune session prévue la semaine ${week} (${range.label})`);
       }
 
-      await attachGroups(sessions);
-      const messages = packWeek(buildWeekChunks(sessions, visible));
-      const lastMsg = messages.length - 1;
-
-      const makeEmbeds = (descs, msgIndex) =>
-        descs.map((d, i) => {
-          const e = new EmbedBuilder().setColor(0x00aeff).setDescription(d);
-          if (msgIndex === 0 && i === 0) e.setTitle(`📅 Semaine ${week} — ${range.label}`);
-          if (msgIndex === lastMsg && i === descs.length - 1) {
-            e.setFooter({ text: `${sessions.length} session(s) • heure de Paris` });
-          }
-          return e;
-        });
-
-      await interaction.editReply({ embeds: makeEmbeds(messages[0], 0) });
+      await interaction.editReply({ embeds: messages[0] });
 
       for (let i = 1; i < messages.length; i++) {
-        await interaction.followUp({ embeds: makeEmbeds(messages[i], i), ephemeral: true });
+        await interaction.followUp({ embeds: messages[i], ephemeral: true });
       }
 
       return;

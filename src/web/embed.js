@@ -66,18 +66,18 @@ function publicRoutes(app, client) {
   });
 }
 
-// réglages depuis le panel : réservés aux gestionnaires
+// réglages depuis le panel : réservés aux administrateurs
 function apiRoutes(api, guildCtx, wrap) {
   const shape = (c) => c
     ? { enabled: true, showDescriptions: !!c.showDescriptions, url: `${CFG.BASE_URL}/embed/${c.token}` }
     : { enabled: false, showDescriptions: false };
-  const staffOnly = (req, res, next) => (req.access.staff ? next() : res.status(403).json({ error: "Réservé aux gestionnaires" }));
+  const adminOnly = (req, res, next) => (req.access.admin ? next() : res.status(403).json({ error: "Réservé aux administrateurs" }));
 
-  api.get("/guilds/:gid/embed", guildCtx, staffOnly, wrap(async (req, res) => {
+  api.get("/guilds/:gid/embed", guildCtx, adminOnly, wrap(async (req, res) => {
     res.json(shape(await repo.getEmbed(req.guild.id)));
   }));
 
-  api.post("/guilds/:gid/embed", guildCtx, staffOnly, wrap(async (req, res) => {
+  api.post("/guilds/:gid/embed", guildCtx, adminOnly, wrap(async (req, res) => {
     const { disable, regenerate, showDescriptions } = req.body || {};
     if (disable) {
       await repo.deleteEmbed(req.guild.id);

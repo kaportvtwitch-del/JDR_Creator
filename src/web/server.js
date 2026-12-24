@@ -4,7 +4,7 @@ const express = require("express");
 
 const CFG = require("./config");
 const S = require("./session");
-const { FIELDS } = require("./menus");
+const { MENUS, META, FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
 const embed = require("./embed");
@@ -93,6 +93,22 @@ module.exports = function startWeb(client) {
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
+
+  // ---------- structure du panel pour la page d'aide (publique : aucune donnée de serveur) ----------
+  app.get("/help.json", (req, res) => {
+    const command = (name) => ({
+      name,
+      label: META[name]?.label || name,
+      description: client.commands.get(name)?.data.description || ""
+    });
+    res.json({
+      menus: MENUS.map(m => ({
+        ...m,
+        sections: m.sections.map(s => ({ ...s, commands: s.commands.filter(c => !c.startsWith("__") && client.commands.has(c)).map(command) }))
+      }))
+    });
+  });
+
   app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: 0 }));
 
   // ==================================================
@@ -504,6 +520,57 @@ module.exports = function startWeb(client) {
   api.get("/guilds/:gid/members", guildCtx, wrap(async (req, res) => {
     if (!req.access.mj) return res.status(403).json({ error: "Accès refusé" });
     res.json({ members: await G.searchMembers(req.guild, req.query.q) });
+  }));
+
+  // ---------- réglages actuels (salons, rôle, terme) affichés par le panel ----------
+  api.get("/guilds/:gid/settings", guildCtx, wrap(async (req, res) => {
+    const { access, guild } = req;
+    if (!access.staff) return res.status(403).json({ error: "Réservé aux gestionnaires" });
+    const { getGuildSettings } = require("../database/guildSettingsRepository");
+    const s = await getGuildSettings(guild.id);
+    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, term: s.twitchTerm };
+    if (access.admin) {
+      const { getCalendar } = require("../database/sessionRepository");
+      const { getListMessage } = require("../database/profileRepository");
+      out.calendar = (await getCalendar(guild.id))?.channelId || null;
+      out.list = (await getListMessage(guild.id))?.channelId || null;
+      out.forum = s.forumChannelId || null;
+      const { getPlanning } = require("../database/planningRepository");
+      out.planning = await getPlanning(guild.id);
+    }
+    res.json(out);
+  }));
+
+  // ---------- réglages d'un JDR (profil, rappels, salon d'annonces) : MJ complets et gestionnaires ----------
+  api.get("/guilds/:gid/jdr-settings", guildCtx, wrap(async (req, res) => {
+    const { access, guild } = req;
+    const jdrs = access.full.map(j => ({ id: String(j.id), name: j.name }));
+    const id = String(req.query.jdr || "") || (jdrs.length === 1 ? jdrs[0].id : "");
+    if (!id) return res.json({ jdrs, jdr: "" });
+
+    const jdr = access.full.find(j => String(j.id) === id);
+    if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+
+    const { getSettings } = require("../database/sessionRepository");
+    const { getStyles } = require("../utils/styles");
+    const profile = await getProfile(jdr.id);
+    const settings = await getSettings(jdr.id);
+
+    res.json({
+      jdrs, jdr: id,
+      style: profile?.style || "",
+      statut: profile?.status || "",
+      recrutement: profile?.recruitment || "",
+      description: profile?.description || "",
+      etat: !settings || Number(settings.reminderEnabled) !== 0 ? "on" : "off",
+      salon: settings?.announceChannelId || "",
+      styles: (await getStyles(guild.id)).map(s => ({ value: s.key, label: `${s.emoji} ${s.label}` })),
+      // un MJ ne peut choisir qu'un salon de la catégorie de son JDR
+      salons: [...guild.channels.cache.values()]
+        .filter(c => c.type === 0 && (access.staff || c.parentId === jdr.categoryId))
+        .sort((a, b) => a.rawPosition - b.rawPosition)
+        .map(c => ({ value: c.id, label: `#${c.name}`, group: c.parent?.name || "Sans catégorie" }))
+    });
   }));
 
   embed.apiRoutes(api, guildCtx, wrap);
