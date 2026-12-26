@@ -487,6 +487,31 @@ function sessionsView() {
   });
 }
 
+// confirmation simple d'une date du sondage (bouton « forcer » si conflit)
+function confirmDate(jdr, poll, choix, ts, reload) {
+  let close = () => {};
+  const out = h("div");
+  const run = async (forcer) => {
+    ok.disabled = true;
+    try {
+      const { messages } = await api(`/guilds/${state.gid}/run`, { method: "POST", body: { command: "jdr_sondage_valider", values: { jdr, sondage: poll.id, choix, ...(forcer ? { forcer: true } : {}) } } });
+      if (messages.some(m => /^✅/.test(m.content || ""))) {
+        close(); toast("Session créée"); reload(); return;
+      }
+      out.replaceChildren(renderMessages(messages, () => run(true)));
+    } catch (err) {
+      toast(err.message, "err");
+    }
+    ok.disabled = false;
+  };
+  const ok = h("button", { class: "btn primary", type: "button", onclick: () => run(false) }, "Confirmer");
+  close = openModal("Valider cette date ?", h("div", { class: "card cmd" },
+    h("p", {}, h("strong", { text: poll.title })),
+    h("p", { text: `📅 ${fmtDate(ts)} · ⏱ ${fmtDur(poll.durationMin)}` }),
+    ok, " ", h("button", { class: "btn", type: "button", onclick: () => close() }, "Annuler"),
+    out));
+}
+
 function sondagesView() {
   let jdrs = [], pj = "";
   const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
@@ -505,7 +530,7 @@ function sondagesView() {
       h("table", {}, p.dates.map((d, i) => h("tr", {},
         h("td", {}, fmtDate(d.ts)),
         h("td", {}, `${d.names.length} dispo`, sub(d.names.join(", ") || "—")),
-        h("td", {}, rowBtn("✅ Valider", () => openCommand("jdr_sondage_valider", { title: `Valider « ${p.title} »`, preset: { ...preset(p), choix: i + 1 }, onDone: reload }))))))
+        h("td", {}, rowBtn("✅ Valider", () => confirmDate(pj, p, i + 1, d.ts, reload))))))
     ],
     actions: (p, reload) => [
       rowBtn("📅 Autre date", () => openCommand("jdr_sondage_valider", { title: `Autre date pour « ${p.title} »`, preset: preset(p), onDone: reload })),
