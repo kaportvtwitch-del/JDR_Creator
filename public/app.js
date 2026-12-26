@@ -603,6 +603,46 @@ function recrutementView() {
   return card;
 }
 
+function rolemsgView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  const load = () => api(`/guilds/${state.gid}/rolemsg`).then(({ saved, notifs, roles, channels }) => {
+    const nameOf = (id) => roles.find(r => r.id === id)?.name;
+    const extra = new Set((saved?.extra || []).filter(nameOf));
+    const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
+    channel.value = saved?.channelId || "";
+    const text = h("textarea", { rows: 5, maxlength: 2000, placeholder: "Ton message…" });
+    text.value = saved?.content || "";
+    const boxes = [["live", "Live"], ["session", "Session"], ["recrut", "Recrutement"]].map(([key, label]) => {
+      const input = h("input", { type: "checkbox" });
+      const usable = !!nameOf(notifs[key]);
+      input.checked = usable && !!saved?.[key]; input.disabled = !usable;
+      return { key, input, row: h("div", {}, h("label", { class: "check" }, input, ` ${label} : ${usable ? nameOf(notifs[key]) : "aucun rôle utilisable défini"}`)) };
+    });
+    const chosen = h("div", { class: "recrut-actions" });
+    const paint = () => chosen.replaceChildren(...[...extra].map(id => h("button", { class: "btn small", type: "button", onclick: () => { extra.delete(id); paint(); } }, `${nameOf(id)} ✕`)));
+    const pick = h("select", {}, h("option", { value: "" }, "— rôle supplémentaire —"), roles.map(r => h("option", { value: r.id }, r.name)));
+    const addRole = h("button", { class: "btn small", type: "button", onclick: () => { if (pick.value) { extra.add(pick.value); pick.value = ""; paint(); } } }, "Valider");
+    const send = async (action) => {
+      if (action === "delete" && !confirm("Supprimer le message des rôles ?")) return;
+      if (action === "send" && saved && !confirm("Un message existe déjà : il sera remplacé. Continuer ?")) return;
+      const body = { action, channelId: channel.value, content: text.value, extra: [...extra], ...Object.fromEntries(boxes.map(b => [b.key, b.input.checked])) };
+      try {
+        const { message } = await api(`/guilds/${state.gid}/rolemsg`, { method: "POST", body });
+        const ok = message.startsWith("✅");
+        toast(message, ok ? undefined : "err");
+        if (ok) load(); // en cas d’erreur, la saisie reste en place
+      } catch (err) { toast(err.message, "err"); }
+    };
+    const btn = (label, action, cls, off) => h("button", { class: `btn small ${cls}`, type: "button", disabled: off, onclick: () => send(action) }, label);
+    paint();
+    card.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "🎭 Message des rôles" })),
+      channel, text, ...boxes.map(b => b.row), h("div", { class: "recrut-line" }, pick, addRole), chosen,
+      h("div", { class: "recrut-actions" }, btn("Envoyer", "send", "primary"), btn("Modifier", "edit", "", !saved), btn("Supprimer", "delete", "danger", !saved)));
+  }).catch(err => card.replaceChildren(sub(err.message)));
+  load();
+  return card;
+}
+
 function sondagesView() {
   let jdrs = [], pj = "";
   const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
@@ -977,7 +1017,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

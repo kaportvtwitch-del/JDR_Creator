@@ -1,4 +1,5 @@
 const sondage = require("../utils/sondage");
+const roleMessage = require("../utils/roleMessage");
 const recrut = require("../utils/recrutement");
 const mjPerms = require("../utils/mjPerms");
 const path = require("path");
@@ -353,6 +354,19 @@ module.exports = function startWeb(client) {
     }
     if (!(await recrut.pending(jdr.id)).some(c => c.id === id)) return res.status(404).json({ error: "Candidature déjà traitée" });
     res.json({ messages: [{ content: await recrut.decide(req.guild, req.member, id, action === "ok", groupId) }] });
+  }));
+
+  // message des rôles à boutons (admin)
+  api.get("/guilds/:gid/rolemsg", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    res.json(await roleMessage.state(req.guild));
+  }));
+  api.post("/guilds/:gid/rolemsg", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const action = req.body?.action;
+    if (!["send", "edit", "delete"].includes(action)) return res.status(400).json({ error: "Action inconnue" });
+    res.json({ message: action === "delete" ? await roleMessage.remove(req.guild) : await roleMessage.publish(req.guild, action, req.body) });
   }));
 
   // ---------- lancer une commande ----------

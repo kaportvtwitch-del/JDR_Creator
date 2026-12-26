@@ -62,6 +62,10 @@ module.exports = (client) => {
       return require("../utils/recrutement").handle(interaction);
     }
 
+    if (interaction.isButton() && interaction.customId.startsWith("rolebtn:")) {
+      return require("../utils/roleMessage").handle(interaction);
+    }
+
     if (interaction.isButton() && interaction.customId.startsWith("sondage:")) {
       return require("../utils/sondage").handle(interaction);
     }
