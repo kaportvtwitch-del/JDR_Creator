@@ -58,6 +58,10 @@ module.exports = (client) => {
       return require("../utils/presence").handle(interaction);
     }
 
+    if (interaction.isButton() && interaction.customId.startsWith("sondage:")) {
+      return require("../utils/sondage").handle(interaction);
+    }
+
     if (isPanelId(interaction)) return handlePanelInteraction(interaction);
 
     // ==================================================

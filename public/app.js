@@ -172,7 +172,9 @@ function buildField(f, cmdName) {
       getValue = () => (on ? box.checked : box.checked ? true : "");
       reset = () => { box.checked = on; };
       setValue = (v) => { box.checked = !!v; };
-      return { el: h("div", { class: "field" }, control), getValue, reset, setValue, name: f.name, control };
+      const el = h("div", { class: "field" }, control);
+      if (f.name === "forcer") el.style.display = "none"; // proposé par un bouton en cas de conflit
+      return { el, getValue, reset, setValue, name: f.name, control };
     }
     case "select": {
       control = h("select", {}, h("option", { value: "" }, "— choisir —"), f.choices.map(c => h("option", { value: c.value }, c.name)));
