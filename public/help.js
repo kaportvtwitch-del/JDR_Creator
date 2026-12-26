@@ -39,8 +39,8 @@ const HELP_SECTIONS = {
   },
   "admin/permmj": {
     but: "Permettre aux MJ de régler eux-mêmes les permissions dans la catégorie de leur JDR.",
-    actions: ["Valide le formulaire : le bot ajoute ce droit à tous les JDR existants."],
-    bon: ["Le bot doit avoir le droit « Gérer les rôles ».", "Les nouveaux JDR donnent déjà ce droit à leur MJ."]
+    actions: ["Coche les permissions à donner aux MJ.", "**Enregistrer et synchroniser** les applique à tous les JDR ; les nouveaux les reçoivent aussi."],
+    bon: ["Le bot doit avoir le droit « Gérer les rôles » et ne peut donner que les droits qu’il possède.", "Décocher retire l’autorisation dans la catégorie et ses salons.", "« Administrateur » n’est jamais proposé et « Voir le salon » reste actif."]
   },
   "admin/forum": {
     but: "Présenter chaque JDR dans un sujet d’un salon forum, avec des tags de statut et de style.",
@@ -52,7 +52,7 @@ const HELP_SECTIONS = {
     actions: [
       "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
-      "**Intégrer sur un site** : un code à coller sur ton site, avec ou sans les descriptions."
+      "**Intégrer sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics)."
     ],
     bon: ["Les messages se mettent à jour tout seuls.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
   },
@@ -91,8 +91,11 @@ const HELP_SECTIONS = {
   },
   "staff/sessions": {
     but: "Planifier et corriger les sessions de tous les JDR.",
-    actions: ["Filtre par JDR.", "Ajoute, modifie ou supprime une session."],
-    bon: ["Chaque changement est annoncé aux joueurs.", "Si un joueur est déjà pris, le conflit est signalé et tu peux valider quand même."]
+    actions: ["Filtre par JDR.", "Ajoute, modifie ou supprime une session.",
+      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
+      "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
+    ],
+    bon: ["Chaque changement est annoncé aux joueurs.", "Si un joueur est déjà pris, le conflit est signalé et un bouton permet de forcer.", "Les annonces ont des boutons Présent, Absent, Peut-être, avec la liste des réponses ; décoche la case à la création pour les retirer.", "Changer la date d’une session remet les réponses à zéro.", "Les votes d’un sondage ne comptent pas comme présences."]
   },
   "staff/annonces": {
     but: "Choisir les chaînes Twitch surveillées.",
@@ -109,9 +112,11 @@ const HELP_SECTIONS = {
     actions: [
       "**Ajouter** : titre, date (heure de Paris), durée de 15 min à 24 h et description.",
       "**Modifier ou supprimer** avec les boutons de la ligne.",
-      "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs »."
+      "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs ».",
+      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
+      "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
     ],
-    bon: ["L’annonce part dans le salon d’annonces du JDR.", "Si un joueur est déjà pris, le conflit est signalé et tu peux valider quand même."]
+    bon: ["L’annonce part dans le salon d’annonces du JDR.", "Si un joueur est déjà pris, le conflit est signalé et un bouton permet de forcer.", "Les annonces ont des boutons Présent, Absent, Peut-être, avec la liste des réponses ; décoche la case à la création pour les retirer.", "Changer la date d’une session remet les réponses à zéro.", "Les votes d’un sondage ne comptent pas comme présences."]
   },
   "mj/joueurs": {
     but: "Gérer qui participe à un JDR.",
@@ -139,8 +144,8 @@ const HELP_SECTIONS = {
   },
   "semaine/semaine": {
     but: "Voir d’un coup d’œil les sessions du serveur.",
-    actions: ["Change de mois avec les flèches.", "Clique sur une semaine ou un jour.", "**Copier pour Discord** prépare le texte de l’annonce."],
-    bon: ["Un MJ voit tout le planning, mais seulement les descriptions de ses JDR."]
+    actions: ["Change de mois avec les flèches.", "Clique sur une semaine ou un jour.", "**Copier pour Discord** prépare le texte de l’annonce.", "**Ajouter à mon agenda (.ics)** : coche des JDR ou des groupes (rien = tous), puis télécharge le fichier ou copie le lien d’abonnement."],
+    bon: ["Les joueurs d’un JDR ont aussi accès à la Semaine et à l’export.", "Joueurs et MJ voient tout le planning, mais seulement les descriptions de leurs JDR.", "**S’abonner** ou **Copier le lien** suit les changements de planning.", "Le lien d’abonnement demande que le calendrier public soit activé.", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
   },
   "aide/aide": { but: "Le rappel des commandes pour les MJ et les joueurs." },
   "aide/aide_staff": { but: "Le rappel des commandes pour les admins, les gestionnaires et les CM." }
@@ -168,12 +173,12 @@ const HELP_PAGES = {
   },
   "bot/automatique": {
     title: "Ce que le bot fait tout seul",
-    blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
+    blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Tient à jour les réponses Présent, Absent, Peut-être et les votes des sondages.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
       ["Affichages", ["Met à jour le calendrier et la liste des JDR.", "Décore les catégories avec l’émote du style.", "Annonce les lives Twitch de jeu de rôle des streamers suivis."]]]
   },
   "bot/discord": {
     title: "Depuis Discord",
-    blocks: [["Commandes utiles", ["`/jdr_panel` : le panel en boutons, directement dans Discord.", "`/jdr_help` : l’aide des MJ et des joueurs.", "`/jdr_help_staff` : l’aide du staff."]],
+    blocks: [["Commandes utiles", ["`/jdr_panel` : le panel en boutons, directement dans Discord.", "`/jdr_sondage_add` et `/jdr_sondage_valider` : sondages de date (dates à saisir en texte).", "`/jdr_help` : l’aide des MJ et des joueurs.", "`/jdr_help_staff` : l’aide du staff."]],
       ["Bon à savoir", ["Les réponses du bot aux commandes ne sont visibles que par toi. Les annonces, rappels, calendrier et listes sont publics."]]]
   }
 };

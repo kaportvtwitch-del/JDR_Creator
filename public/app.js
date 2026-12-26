@@ -146,6 +146,25 @@ function buildField(f, cmdName) {
       setValue = (v) => { control.value = v || ""; };
       break;
     }
+    case "datelist": { // plusieurs dates, retirables avant l'envoi
+      const list = [];
+      const input = h("input", { type: "datetime-local" });
+      const items = h("div");
+      const fr = (v) => { const [d, t] = v.split("T"); return `${d.split("-").reverse().join("/")} ${t.slice(0, 5)}`; };
+      const paint = () => items.replaceChildren(...list.map((v, i) => h("div", { class: "tbl-head" },
+        h("span", { text: fr(v) }), h("span", { class: "grow" }),
+        h("button", { class: "btn small danger", type: "button", onclick: () => { list.splice(i, 1); paint(); } }, "✕"))));
+      const addDate = () => {
+        if (!input.value) return toast("Choisis d'abord une date et une heure", "err");
+        if (list.length >= 10) return toast("10 dates maximum", "err");
+        if (!list.includes(input.value)) list.push(input.value);
+        list.sort(); input.value = ""; paint();
+      };
+      control = h("div", {}, input, " ", h("button", { class: "btn small", type: "button", onclick: addDate }, "➕ Ajouter une date"), items);
+      getValue = () => list.map(fr).join(";");
+      reset = () => { list.length = 0; input.value = ""; paint(); };
+      break;
+    }
     case "datetime": {
       control = h("input", { type: "datetime-local" });
       getValue = () => {
@@ -166,12 +185,15 @@ function buildField(f, cmdName) {
     case "boolean": {
       const salon = SALON_LABELS[f.name]; // cochée par défaut, et « décochée » doit être envoyée
       const box = h("input", { type: "checkbox" });
-      box.checked = !!salon;
+      const on = !!salon || f.name === "presence"; // cochées par défaut
+      box.checked = on;
       control = h("label", { class: "check" }, box, salon || f.label);
-      getValue = () => (salon ? box.checked : box.checked ? true : "");
-      reset = () => { box.checked = !!salon; };
+      getValue = () => (on ? box.checked : box.checked ? true : "");
+      reset = () => { box.checked = on; };
       setValue = (v) => { box.checked = !!v; };
-      return { el: h("div", { class: "field" }, control), getValue, reset, setValue, name: f.name, control };
+      const el = h("div", { class: "field" }, control);
+      if (f.name === "forcer" || f.name === "annuler") el.style.display = "none"; // proposé par un bouton en cas de conflit
+      return { el, getValue, reset, setValue, name: f.name, control };
     }
     case "select": {
       control = h("select", {}, h("option", { value: "" }, "— choisir —"), f.choices.map(c => h("option", { value: c.value }, c.name)));
@@ -215,7 +237,7 @@ function buildField(f, cmdName) {
     }
   }
 
-  const label = f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.label;
+  const label = f.kind === "datelist" ? "Dates proposées (heure de Paris)" : f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.label;
   const el = h("div", { class: "field" }, h("label", {}, label, f.required ? h("span", { class: "req" }, " *") : null), control);
   return { el, getValue, reset, setValue, name: f.name, control };
 }
@@ -367,7 +389,7 @@ function openModal(title, content) {
   back.append(h("div", { class: "modal", role: "dialog", "aria-label": title },
     h("div", { class: "modal-head" }, h("h3", { text: title }), h("button", { class: "btn small", type: "button", onclick: close }, "✕")),
     content));
-  back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+  // pas de fermeture au clic à côté : on perdrait la saisie en cours
   document.addEventListener("keydown", onKey);
   document.body.append(back);
   return close;
@@ -461,6 +483,79 @@ function sessionsView() {
     actions: (s, reload) => [
       rowBtn("✏️ Modifier", () => openCommand("jdr_session_edit", { title: `Modifier « ${s.title} »`, preset: { id: { value: String(s.id), label: `#${s.id} · ${s.title}` } }, onDone: reload })),
       rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer la session « ${s.title} » ?`)) quickRun("jdr_session_del", { id: s.id }, "Session supprimée", reload); }, "danger")
+    ]
+  });
+}
+
+// confirmation simple d'une date du sondage (bouton « forcer » si conflit)
+function confirmDate(jdr, poll, choix, ts, reload) {
+  let close = () => {};
+  const out = h("div");
+  const run = async (forcer) => {
+    ok.disabled = true;
+    try {
+      const { messages } = await api(`/guilds/${state.gid}/run`, { method: "POST", body: { command: "jdr_sondage_valider", values: { jdr, sondage: poll.id, choix, ...(forcer ? { forcer: true } : {}) } } });
+      if (messages.some(m => /^✅/.test(m.content || ""))) {
+        close(); toast("Session créée"); reload(); return;
+      }
+      out.replaceChildren(renderMessages(messages, () => run(true)));
+    } catch (err) {
+      toast(err.message, "err");
+    }
+    ok.disabled = false;
+  };
+  const ok = h("button", { class: "btn primary", type: "button", onclick: () => run(false) }, "Confirmer");
+  close = openModal("Valider cette date ?", h("div", { class: "card cmd" },
+    h("p", {}, h("strong", { text: poll.title })),
+    h("p", { text: `📅 ${fmtDate(ts)} · ⏱ ${fmtDur(poll.durationMin)}` }),
+    ok, " ", h("button", { class: "btn", type: "button", onclick: () => close() }, "Annuler"),
+    out));
+}
+
+function permmjView() {
+  const card = h("div", { class: "card cmd" }, h("h3", { text: "🔑 Permissions des MJ dans leurs catégories" }));
+  const out = h("div");
+  api(`/guilds/${state.gid}/mjperms`).then(({ perms }) => {
+    const boxes = perms.map(p => ({ key: p.key, label: p.label, input: h("input", { type: "checkbox" }) }));
+    boxes.forEach((b, i) => { b.input.checked = perms[i].on; });
+    const save = h("button", { class: "btn primary", type: "button" }, "Enregistrer et synchroniser");
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const { messages } = await api(`/guilds/${state.gid}/mjperms`, { method: "POST", body: { perms: boxes.filter(b => b.input.checked).map(b => b.key) } });
+        out.replaceChildren(renderMessages(messages));
+      } catch (err) { toast(err.message, "err"); }
+      save.disabled = false;
+    });
+    card.append(sub("« Voir le salon » reste toujours actif. S’applique aux salons de chaque JDR."),
+      ...boxes.map(b => h("div", {}, h("label", { class: "check" }, b.input, ` ${b.label}`))), save, out);
+  }).catch(err => card.append(sub(err.message)));
+  return card;
+}
+
+function sondagesView() {
+  let jdrs = [], pj = "";
+  const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
+  return listCard({
+    title: "🗳️ Sondages de date en cours", cols: ["Sondage", "Disponibilités"], empty: "Aucun sondage en cours",
+    load: async () => {
+      jdrs = (state.overview || await loadOverview()).jdrs;
+      if (!pj && jdrs.length === 1) pj = String(jdrs[0].id);
+      return pj ? tableOf("sondages", `&jdr=${encodeURIComponent(pj)}`) : [];
+    },
+    blocked: () => pj ? null : "Choisis un JDR",
+    toolbar: (redraw, reload) => jdrSelect(jdrs, pj, (v) => { pj = v; reload(); }),
+    add: { label: "➕ Créer un sondage", cmd: "jdr_sondage_add", disabled: () => !pj, preset: () => preset() },
+    cells: (p, reload) => [
+      [h("strong", { text: p.title }), sub(`#${p.id}${p.groupName ? ` · 👥 ${p.groupName}` : ""} · ${fmtDur(p.durationMin)}`)],
+      h("table", {}, p.dates.map((d, i) => h("tr", {},
+        h("td", {}, fmtDate(d.ts)),
+        h("td", {}, `${d.names.length} dispo`, sub(d.names.join(", ") || "—")),
+        h("td", {}, rowBtn("✅ Valider", () => confirmDate(pj, p, i + 1, d.ts, reload))))))
+    ],
+    actions: (p, reload) => [
+      rowBtn("📅 Autre date", () => openCommand("jdr_sondage_valider", { title: `Autre date pour « ${p.title} »`, preset: preset(p), onDone: reload })),
+      rowBtn("🗑 Annuler", () => { if (confirm(`Annuler le sondage « ${p.title} » ?`)) quickRun("jdr_sondage_valider", { jdr: pj, sondage: p.id, annuler: true }, "Sondage annulé", reload); }, "danger")
     ]
   });
 }
@@ -811,7 +906,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
@@ -819,7 +914,7 @@ const VIEWS = {
 // formulaires remplacés par les boutons des tableaux (les commandes restent autorisées côté serveur)
 const COVERED = new Set([
   "jdr_create", "jdr_proprietaire", "jdr_historique",
-  "jdr_session_add", "jdr_session_edit", "jdr_session_del",
+  "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider",
   "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del",
   "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add",
   "jdr_style_liste", "jdr_style_add", "jdr_style_delete",
@@ -1017,14 +1112,44 @@ function weekView() {
       grid.append(row);
     }
 
-    root.replaceChildren(head, grid, h("div", { class: "wk-list" }, weekList()));
+    root.replaceChildren(head, grid, h("div", { class: "wk-list" }, weekList()), agenda);
   }
 
+  const agenda = exportBox(); // créé une fois : les cases cochées restent
   load();
   return root;
 }
 
 // ---------- intégration du calendrier sur un site externe (administrateurs) ----------
+function exportBox() {
+  const gid = state.gid;
+  const box = h("details", {}, h("summary", { text: "📅 Ajouter à mon agenda (.ics)" }));
+  api(`/guilds/${gid}/ics/filtres`).then(({ jdrs, publicUrl }) => {
+    const picked = new Set();
+    const query = () => picked.size ? `?s=${[...picked].join(",")}` : "";
+    const link = h("a", { class: "btn small", href: `/api/guilds/${gid}/ics/sessions.ics` }, "Télécharger");
+    const field = publicUrl ? h("input", { type: "text", readonly: true, value: publicUrl, onclick: (e) => e.target.select() }) : null;
+    const check = (value, label) => h("div", {}, h("label", { class: "check" }, h("input", { type: "checkbox", onchange: (e) => {
+      if (e.target.checked) picked.add(value); else picked.delete(value);
+      link.href = `/api/guilds/${gid}/ics/sessions.ics${query()}`;
+      if (field) field.value = publicUrl + query();
+    } }), ` ${label}`));
+    box.append(sub("Sans case cochée : tous les JDR."));
+    for (const j of jdrs) {
+      box.append(...(j.groups.length
+        ? [check(j.id, `${j.name} (tous les groupes)`), ...j.groups.map(g => check(`${j.id}.${g.id}`, `↳ ${g.name}`))]
+        : [check(j.id, j.name)]));
+    }
+    box.append(link);
+    if (!field) return box.append(sub("Abonnement automatique indisponible : un administrateur doit activer le calendrier public."));
+    box.append(sub("Abonnement (mise à jour automatique) :"),
+      h("button", { class: "btn small", type: "button", onclick: () => { location.href = field.value.replace(/^https?:/, "webcal:"); } }, "📲 S’abonner"), " ",
+      h("button", { class: "btn small", type: "button", onclick: () => navigator.clipboard.writeText(field.value).then(() => toast("Lien copié"), () => field.select()) }, "📋 Copier le lien"),
+      field);
+  }).catch(() => box.append(sub("Export indisponible pour le moment")));
+  return box;
+}
+
 function embedCard() {
   const root = h("div", { class: "card cmd" });
   const url = `/guilds/${state.gid}/embed`;

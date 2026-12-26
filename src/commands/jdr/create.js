@@ -155,6 +155,9 @@ module.exports = {
         ownerId: owner.id
       });
 
+      // réglage des permissions MJ choisi pour ce serveur
+      await require("../../utils/mjPerms").applyTo(guild, category, mjRole.id).catch(e => console.log("[MJ_PERMS]", e.message));
+
       // rôle MJ automatique : après l'enregistrement, sinon la personne n'est pas encore reconnue MJ
       const mjWarning = await refreshMjRole(guild, owner.id);
 

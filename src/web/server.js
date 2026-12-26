@@ -1,3 +1,5 @@
+const sondage = require("../utils/sondage");
+const mjPerms = require("../utils/mjPerms");
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
@@ -292,7 +294,7 @@ module.exports = function startWeb(client) {
 
   // ---------- calendrier « Semaine » : sessions de la grille d'un mois (gestionnaires, CM et MJ) ----------
   api.get("/guilds/:gid/week", guildCtx, wrap(async (req, res) => {
-    if (!req.access.week) return res.status(403).json({ error: "Réservé aux gestionnaires, aux CM et aux MJ" });
+    if (!req.access.week) return res.status(403).json({ error: "Réservé aux gestionnaires, aux CM, aux MJ et aux joueurs" });
 
     const year = Number(req.query.year);
     const month = Number(req.query.month);
@@ -301,11 +303,25 @@ module.exports = function startWeb(client) {
     }
 
     // gestionnaires et CM : tout, descriptifs compris ; MJ : planning complet, descriptifs de leurs JDR seulement
-    const ownIds = req.access.cm ? null : new Set(req.access.manageable.map(j => j.id));
+    const ownIds = req.access.cm ? null : req.access.ownIds;
     const data = await getMonthSessions(req.guild.id, year, month, ownIds);
     if (!data) return res.status(400).json({ error: "Mois invalide" });
 
     res.json(data);
+  }));
+
+  // permissions des MJ (admin)
+  api.get("/guilds/:gid/mjperms", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    const on = await mjPerms.getPerms(req.guild.id);
+    res.json({ perms: mjPerms.LIST.map(([key, label]) => ({ key, label, on: on.includes(key) })) });
+  }));
+  api.post("/guilds/:gid/mjperms", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    if (!Array.isArray(req.body?.perms)) return res.status(400).json({ error: "Liste invalide" });
+    await mjPerms.setPerms(req.guild.id, req.body.perms);
+    res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_mj_perms", input: {} }) });
   }));
 
   // ---------- lancer une commande ----------
@@ -426,7 +442,7 @@ module.exports = function startWeb(client) {
   // Lecture seule : chaque liste exige le droit d'utiliser la commande « liste » correspondante.
   const TABLE_NEEDS = {
     players: "jdr_joueur_list", styles: "jdr_style_liste", gestion: "jdr_gestion_list",
-    cm: "jdr_cm_list", spec: "jdr_spec_list", staff: "jdr_staff_list", modo: "jdr_modo_list", mjrole: "jdr_mjrole_list", comj: "jdr_mj2_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list"
+    cm: "jdr_cm_list", spec: "jdr_spec_list", staff: "jdr_staff_list", modo: "jdr_modo_list", mjrole: "jdr_mjrole_list", comj: "jdr_mj2_list", streamers: "jdr_twitch_liste", groups: "jdr_groupe_list", sondages: "jdr_sondage_valider"
   };
 
   api.get("/guilds/:gid/table", guildCtx, wrap(async (req, res) => {
@@ -455,6 +471,19 @@ module.exports = function startWeb(client) {
         };
       }));
       return res.json({ rows: list.sort((a, b) => a.name.localeCompare(b.name, "fr")) });
+    }
+
+    if (name === "sondages") {
+      const jdr = access.manageable.find(j => String(j.id) === String(req.query.jdr));
+      if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+      const groups = await listGroups(jdr.id);
+      const nameOf = async (id) => (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName || "Membre parti";
+      const polls = await sondage.listOpen(guild.id, jdr.id);
+      return res.json({ rows: await Promise.all(polls.map(async p => ({
+        id: p.id, title: p.title, durationMin: p.durationMin,
+        groupName: groups.find(g => g.id === Number(p.groupId))?.name || null,
+        dates: await Promise.all(p.dates.map(async d => ({ ts: d.ts, names: await Promise.all(d.users.map(nameOf)) })))
+      }))) });
     }
 
     if (name === "groups") {

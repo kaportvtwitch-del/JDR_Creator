@@ -24,7 +24,7 @@ async function filters(guild) {
   })));
 }
 
-async function calendar(guild, selection, showDescriptions) {
+async function calendar(guild, selection, showDescriptions, ownIds = null) {
   const names = new Map((await getAllJdr(guild.id)).map(j => [String(j.id), j.name]));
   const wanted = selection ? selection.split(",").map(v => v.split(".")) : null;
   const rows = (await getUpcomingSessions(guild.id, Date.now() - 30 * 86400000)).filter(s =>
@@ -38,7 +38,7 @@ async function calendar(guild, selection, showDescriptions) {
     lines.push("BEGIN:VEVENT", `UID:session-${s.id}@jdrchitecte`, `DTSTAMP:${stamp(Date.now())}`,
       `DTSTART:${stamp(s.startTs)}`, `DTEND:${stamp(s.startTs + s.durationMin * 60000)}`,
       `SUMMARY:${esc(`${name} : ${await humanize(guild, s.title)}`)}`);
-    if (showDescriptions) lines.push(`DESCRIPTION:${esc(await humanize(guild, s.description))}`);
+    if (showDescriptions && (!ownIds || ownIds.has(s.jdrId))) lines.push(`DESCRIPTION:${esc(await humanize(guild, s.description))}`);
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

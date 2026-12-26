@@ -5,6 +5,7 @@ const { getAllJdr } = require("../../database/jdrRepository");
 // Donne à chaque rôle MJ le droit « Gérer les permissions » sur la catégorie (et les salons) de son JDR, et nulle part ailleurs.
 // Les nouveaux JDR l'ont dès leur création (create.js) ; cette commande met à niveau les JDR déjà existants.
 const P = PermissionFlagsBits;
+const { applyTo } = require("../../utils/mjPerms");
 const list = (names) => names.slice(0, 15).join(", ") + (names.length > 15 ? ` … (+${names.length - 15})` : "");
 
 module.exports = {
@@ -40,15 +41,7 @@ module.exports = {
         if (!category || !guild.roles.cache.has(jdr.mjRoleId)) { missing.push(jdr.name); continue; }
 
         try {
-          const targets = [category, ...guild.channels.cache.filter(c => c.parentId === category.id).values()];
-          let changed = false;
-
-          for (const ch of targets) {
-            const cur = ch.permissionOverwrites.cache.get(jdr.mjRoleId);
-            if (cur?.allow.has(P.ManageRoles)) continue;
-            await ch.permissionOverwrites.edit(jdr.mjRoleId, { ManageRoles: true }, { reason: `Gestion des permissions donnée aux MJ de « ${jdr.name} »` });
-            changed = true;
-          }
+          const changed = await applyTo(guild, category, jdr.mjRoleId);
           if (changed) done++; else already++;
         } catch (err) {
           console.log("[MJ_PERMS]", jdr.name, err);

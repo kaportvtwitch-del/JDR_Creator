@@ -30,9 +30,11 @@ async function getAccess(guild, member) {
   const mjowner = staff || owned.length > 0;
 
   // planning de la semaine : gestionnaires, CM et MJ (un MJ n'est pas forcément CM, et inversement)
-  const week = cm || mj;
+  const player = jdrs.filter(j => member.roles.cache.has(j.playersRoleId));
+  const week = cm || mj || player.length > 0;
+  const ownIds = new Set([...manageable, ...player].map(j => j.id)); // descriptifs visibles hors CM
 
-  return { admin, staff, cm, mj, mjfull, mjowner, week, jdrs, manageable, full, owned, all: true };
+  return { admin, staff, cm, mj, mjfull, mjowner, week, ownIds, jdrs, manageable, full, owned, all: true };
 }
 
 const visibleMenus = (access) =>
