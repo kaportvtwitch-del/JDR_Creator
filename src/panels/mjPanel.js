@@ -284,7 +284,7 @@ const actions = {
   j_gmem_back: withJdr(async (interaction, jdr, [gid]) => showGroupMembers(interaction, jdr, gid)),
 
   j_gpadd: withJdr((interaction, jdr, [gid]) => render(interaction, {
-    embeds: [embed("➕ Joueur dans le groupe", `JDR **${jdr.name}** : choisis le joueur (déjà joueur du JDR) 👇`, 0x57f287)],
+    embeds: [embed("➕ Joueur dans le groupe", `JDR **${jdr.name}** : choisis le joueur (ajouté aussi au JDR s’il n’y est pas) 👇`, 0x57f287)],
     components: [userSelect(cid("j_gpadd_ok", `${jdr.id}:${gid}`), "Joueur à ajouter"), row(button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour"))]
   })),
 
