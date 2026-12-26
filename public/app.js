@@ -389,7 +389,7 @@ function openModal(title, content) {
   back.append(h("div", { class: "modal", role: "dialog", "aria-label": title },
     h("div", { class: "modal-head" }, h("h3", { text: title }), h("button", { class: "btn small", type: "button", onclick: close }, "✕")),
     content));
-  back.addEventListener("mousedown", (e) => { if (e.target === back) close(); });
+  // pas de fermeture au clic à côté : on perdrait la saisie en cours
   document.addEventListener("keydown", onKey);
   document.body.append(back);
   return close;
