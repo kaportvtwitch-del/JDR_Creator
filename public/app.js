@@ -532,6 +532,37 @@ function permmjView() {
   }).catch(err => card.append(sub(err.message)));
   return card;
 }
+
+function recrutementView() {
+  const card = h("div", { class: "card cmd" });
+  const post = async (body) => {
+    try {
+      const { messages } = await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
+      toast(String(messages[0]?.content || "Fait").replace(/<@!?\d+>/g, "Le joueur").replace(/\*\*/g, ""));
+    } catch (err) { toast(err.message, "err"); }
+    load();
+  };
+  const load = () => api(`/guilds/${state.gid}/recrutement`).then(({ jdrs }) => {
+    card.replaceChildren(h("h3", { text: "✋ Recrutement" }), jdrs.length ? h("table", {},
+      h("tr", {}, ["JDR", "Ouvert", "Places", "Candidatures"].map(t => h("th", { text: t }))),
+      jdrs.map(j => {
+        const sw = h("input", { type: "checkbox", role: "switch", onchange: () => post({ jdr: j.id, action: "toggle", open: sw.checked }) });
+        sw.checked = j.open; sw.disabled = !j.canToggle;
+        const places = j.slots.map(s => {
+          const n = h("input", { type: "number", min: 0, max: 99, onchange: () => post({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }) });
+          if (s.places !== null) n.value = s.places;
+          return h("div", {}, s.name ? `👥 ${s.name} ` : "", n, sub(`${s.used} inscrit(s)`));
+        });
+        const list = j.pending.map(c => h("div", {}, h("strong", { text: c.name }), sub(c.message || "Pas de message"),
+          j.slots.map(s => s.free === 0 ? sub(`${s.name || "JDR"} complet : liste d’attente`) : rowBtn(`✅ ${s.name || "Accepter"}`, () => post({ jdr: j.id, action: "ok", id: c.id, groupId: s.id }))),
+          rowBtn("Refuser", () => { if (confirm(`Refuser ${c.name} ?`)) post({ jdr: j.id, action: "no", id: c.id }); }, "danger")));
+        return h("tr", {}, h("td", { text: j.name }), h("td", {}, sw), h("td", {}, places), h("td", {}, list.length ? list : "—"));
+      })) : sub("Aucun JDR à gérer"));
+  }).catch(err => card.replaceChildren(sub(err.message)));
+  load();
+  return card;
+}
+
 function sondagesView() {
   let jdrs = [], pj = "";
   const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
@@ -905,7 +936,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

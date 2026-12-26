@@ -58,6 +58,10 @@ module.exports = (client) => {
       return require("../utils/presence").handle(interaction);
     }
 
+    if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith("recrut:")) {
+      return require("../utils/recrutement").handle(interaction);
+    }
+
     if (interaction.isButton() && interaction.customId.startsWith("sondage:")) {
       return require("../utils/sondage").handle(interaction);
     }

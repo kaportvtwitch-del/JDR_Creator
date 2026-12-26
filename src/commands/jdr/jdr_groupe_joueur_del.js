@@ -44,3 +44,6 @@ module.exports = {
     }
   }
 };
+
+// fiche du forum (places, recrutement) à jour après la commande
+module.exports.execute = require("../../utils/recrutement").after(module.exports.execute);

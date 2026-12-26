@@ -1,4 +1,5 @@
 const sondage = require("../utils/sondage");
+const recrut = require("../utils/recrutement");
 const mjPerms = require("../utils/mjPerms");
 const path = require("path");
 const crypto = require("crypto");
@@ -322,6 +323,36 @@ module.exports = function startWeb(client) {
     if (!Array.isArray(req.body?.perms)) return res.status(400).json({ error: "Liste invalide" });
     await mjPerms.setPerms(req.guild.id, req.body.perms);
     res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_mj_perms", input: {} }) });
+  }));
+
+  // recrutement (MJ et MJ secondaires)
+  api.get("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
+    const full = new Set(req.access.full.map(j => j.id));
+    res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
+      id: j.id, name: j.name, canToggle: full.has(j.id), open: (await getProfile(j.id))?.recruitment === "ouvert",
+      slots: await recrut.slots(j),
+      pending: await Promise.all((await recrut.pending(j.id)).map(async c => ({
+        id: c.id, message: c.message, name: (await req.guild.members.fetch(c.userId).catch(() => null))?.displayName || "Membre parti" })))
+    }))) });
+  }));
+  api.post("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const { action, groupId, places, id, open } = req.body || {};
+    const jdr = req.access.manageable.find(j => j.id === req.body?.jdr);
+    if (!jdr) return res.status(403).json({ error: "Accès refusé" });
+    if (action === "toggle") {
+      if (!req.access.full.some(j => j.id === jdr.id)) return res.status(403).json({ error: "Réservé au MJ principal" });
+      return res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_profil", input: { jdr: jdr.id, recrutement: open ? "ouvert" : "ferme" } }) });
+    }
+    if (action === "places") {
+      const slot = (await recrut.slots(jdr)).find(s => s.id === Number(groupId));
+      if (!slot || !Number.isInteger(places) || places < 0 || places > 99) return res.status(400).json({ error: "Nombre invalide (0 à 99)" });
+      await recrut.setPlaces(jdr.id, slot.id, places);
+      await require("../utils/forum").syncJdrPost(req.guild, jdr);
+      return res.json({ messages: [{ content: "✅ Places enregistrées" }] });
+    }
+    if (!(await recrut.pending(jdr.id)).some(c => c.id === id)) return res.status(404).json({ error: "Candidature déjà traitée" });
+    res.json({ messages: [{ content: await recrut.decide(req.guild, req.member, id, action === "ok", groupId) }] });
   }));
 
   // ---------- lancer une commande ----------

@@ -15,7 +15,7 @@ const MENUS = [
       { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["__forum", "jdr_forum_set", "jdr_forum_sync"] },
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
       { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
-      { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
+      { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
     ]
   },
@@ -23,6 +23,7 @@ const MENUS = [
     id: "staff", label: "Gestion", icon: "🛠️", level: "staff",
     sections: [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
+      { id: "recrutement", label: "Recrutement", icon: "✋", commands: ["__recrutement"] },
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions"] },
       { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
         "__streamers",

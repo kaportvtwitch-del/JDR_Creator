@@ -112,7 +112,8 @@ async function syncJdrPost(guild, jdr) {
     if (!applied.length && requireTag) applied = [tags.a_venir || forum.availableTags[0]?.id].filter(Boolean);
 
     const embed = buildEmbed(jdr, profile, styles, coMjs);
-    const message = { embeds: [embed], allowedMentions: { parse: [] } };
+    const components = await require("./recrutement").decorate(embed, jdr, profile).catch(e => { console.log("[RECRUT]", e.message); return []; });
+    const message = { embeds: [embed], components, allowedMentions: { parse: [] } };
 
     let thread = profile?.forumThreadId ? await guild.client.channels.fetch(profile.forumThreadId).catch(() => null) : null;
     if (thread && thread.parentId !== forum.id) thread = null; // sujet d'un ancien forum
