@@ -40,6 +40,9 @@ module.exports = {
     )
     .addBooleanOption(o =>
       o.setName("forcer").setDescription("Valider malgré un conflit de créneau")
+    )
+    .addBooleanOption(o =>
+      o.setName("presence").setDescription("Boutons Présent / Absent / Peut-être (oui par défaut)")
     ),
 
   autocomplete: makeAutocomplete({ withAll: true }),
@@ -118,6 +121,9 @@ module.exports = {
       });
 
       await skipPastReminders(id, startTs);
+      if (interaction.options.getBoolean("presence") === false) {
+        await require("../../utils/presence").disable(id);
+      }
 
       const session = await getSession(guild.id, id);
       const announced = await sendAnnouncement(guild, jdr, session, "created");

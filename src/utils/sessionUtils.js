@@ -236,10 +236,13 @@ async function sendAnnouncement(guild, jdr, session, kind) {
   const gField = await groupField(session);
   if (gField) embed.spliceFields(1, 0, gField);
 
+  // présences (chargé ici pour éviter une dépendance circulaire)
+  const components = kind === "cancelled" ? [] : await require("./presence").decorate(embed, session.id);
+
   try {
     // groupe : on mentionne directement les joueurs du groupe ; sinon le rôle de tout le JDR
     const mention = await mentionFor(session, jdr, guild);
-    await channel.send({ ...mention, embeds: [embed] });
+    await channel.send({ ...mention, embeds: [embed], components });
     return true;
   } catch (err) {
     console.log("[SESSION] annonce impossible :", err.message);

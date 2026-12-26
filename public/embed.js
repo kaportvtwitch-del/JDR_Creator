@@ -126,8 +126,30 @@ function draw() {
   const empty = error || (sel ? "Aucune session prévue cette semaine." : "Clique sur une semaine pour voir ses sessions.");
 
   root.replaceChildren(head, grid, h("div", { class: "wk-list" },
-    items.length ? items : h("div", { class: "empty-state" }, empty)));
+    items.length ? items : h("div", { class: "empty-state" }, empty)), exportBox);
+}
+
+// export .ics : sans case cochée = tous les JDR
+const exportBox = h("details", {}, h("summary", { text: "📅 Ajouter à mon agenda (.ics)" }));
+async function buildExport() {
+  const res = await fetch(`/embed/${token}/filtres`);
+  if (!res.ok) return;
+  const picked = new Set();
+  const url = () => `${location.origin}/embed/${token}/sessions.ics${picked.size ? `?s=${[...picked].join(",")}` : ""}`;
+  const link = h("a", { class: "btn small", href: url() }, "Télécharger");
+  const field = h("input", { readonly: true, value: url(), onclick: (e) => e.target.select() });
+  const box = (value, label) => h("div", {}, h("label", {}, h("input", { type: "checkbox", onchange: (e) => {
+    if (e.target.checked) picked.add(value); else picked.delete(value);
+    link.href = field.value = url();
+  } }), ` ${label}`));
+  for (const j of await res.json()) {
+    exportBox.append(j.groups.length
+      ? h("div", {}, box(j.id, `${j.name} (tous les groupes)`), j.groups.map((g) => box(`${j.id}.${g.id}`, `↳ ${g.name}`)))
+      : box(j.id, j.name));
+  }
+  exportBox.append(link, h("div", { class: "sub", text: "Pour une mise à jour automatique, abonne ton agenda à ce lien :" }), field);
 }
 
 load();
+buildExport();
 setInterval(load, 3600e3); // page laissée ouverte : actualisation chaque heure
