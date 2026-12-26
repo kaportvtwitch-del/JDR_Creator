@@ -200,6 +200,10 @@ async function showJdrMenu(interaction, jdr) {
         ...(owner ? [button(cid("j_mj2", id), "🎙️ MJ secondaires")] : [])
       ),
       row(
+        button(cid("j_poll", id), "🗳️ Sondages"),
+        button(cid("j_rec", id), "✋ Recrutement")
+      ),
+      row(
         button(cid("mj"), "⬅ Autre JDR"),
         button(cid("home"), "🏠 Accueil")
       )
@@ -551,5 +555,7 @@ const actions = {
   j_ann_ok: withFullJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.channels.first() }))
 };
+
+Object.assign(actions, require("./mjExtra")(withJdr, withFullJdr));
 
 module.exports = { actions };
