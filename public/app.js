@@ -532,7 +532,6 @@ function permmjView() {
   }).catch(err => card.append(sub(err.message)));
   return card;
 }
-
 function sondagesView() {
   let jdrs = [], pj = "";
   const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
