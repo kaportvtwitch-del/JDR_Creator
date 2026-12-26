@@ -54,6 +54,10 @@ module.exports = (client) => {
     // ==================================================
     // PANEL (boutons, menus, formulaires)
     // ==================================================
+    if (interaction.isButton() && interaction.customId.startsWith("presence:")) {
+      return require("../utils/presence").handle(interaction);
+    }
+
     if (isPanelId(interaction)) return handlePanelInteraction(interaction);
 
     // ==================================================

@@ -31,6 +31,7 @@ async function getSession(guildId, id) {
 }
 
 async function updateSession(guildId, id, { title, description, startTs, durationMin, groupId }) {
+  await require("../utils/presence").resetIfMoved(guildId, id, startTs);
   await db.execute(
     `UPDATE jdr_sessions
      SET title = ?, description = ?, startTs = ?, durationMin = ?

@@ -224,3 +224,55 @@ main > a.btn { display: inline-block; }
   header .grow { display: none; }
   header .btn { flex: none; white-space: nowrap; }
 }
+
+/* ==================================================
+   Téléphone et tablette (ajouts seuls : l'affichage ordinateur ne change pas)
+   ================================================== */
+@supports (height: 100dvh) { .shell { height: 100dvh; } } /* barre d'adresse mobile */
+
+/* écran tactile : cibles plus grandes, texte à 16px (sinon iPhone zoome sur les champs) */
+@media (pointer: coarse) {
+  input[type=text], input[type=number], input[type=datetime-local], input[type=time], select, textarea { font-size: 16px; }
+  .btn, .btn.small, .tb-select, input[type=time] { min-height: 40px; }
+  nav a { padding: .65rem .7rem; }
+  .chip button { width: 2rem; height: 2rem; }
+}
+
+/* téléphone et tablette en portrait : menu repliable, tableaux en fiches */
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  #burger { display: inline-block; }
+  nav { position: fixed; z-index: 30; top: 57px; bottom: 0; left: 0; width: 82%; max-width: 300px; transform: translateX(-100%); transition: .2s; }
+  nav.open { transform: none; box-shadow: 0 0 0 100vmax #0008; }
+  main { min-width: 0; }
+  .card.cmd { padding: 1rem; }
+
+  .tablecard table, .tablecard tbody, .tablecard tr, .tablecard td { display: block; width: 100%; }
+  .tablecard tr:first-child:has(th) { display: none; }
+  .tablecard tr { border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: .5rem .8rem; margin-bottom: .7rem; }
+  .tablecard td { border: 0; padding: .25rem 0; overflow-wrap: anywhere; }
+  .tablecard td[data-label]::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--muted); }
+  .tablecard td.row-actions { display: flex; flex-wrap: wrap; gap: .4rem; text-align: left; white-space: normal; }
+  .tablecard td.row-actions:empty { display: none; }
+  .tablecard td.row-actions .btn { margin: 0; flex: 1 1 auto; }
+  .tablecard td select, .tablecard td input[type=text], .tablecard td input[type=time] { width: 100%; }
+  .tablecard td > .btn { margin-top: .4rem; }
+  .tbl-head .grow { display: none; }
+  .tbl-head h3 { width: 100%; }
+  .tbl-head .tb-select { flex: 1 1 100%; max-width: none; }
+
+  #toasts { left: .6rem; right: .6rem; bottom: .6rem; }
+  .toast { max-width: none; }
+  .modal-back { padding: .5rem; }
+  .modal { padding: 1rem; }
+}
+@media (max-width: 900px) {
+  .tablecard td[data-label="Réglage"]::before { display: none; }
+}
+@media (max-width: 480px) {
+  main h1 { font-size: 1.5rem; }
+  .card .cal-head, .cal-head { flex-wrap: wrap; gap: .4rem; }
+  .cal-head h3 { font-size: 1rem; }
+  .cal-head .grow { display: none; }
+  .cal-head > .btn:last-child { flex: 1 1 100%; }
+}

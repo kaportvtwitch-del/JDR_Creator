@@ -4,6 +4,7 @@ const CFG = require("./config");
 const { humanize } = require("./gateway");
 const { getMonthSessions } = require("./weekData");
 const repo = require("../database/embedRepository");
+const ics = require("./ics");
 
 const TTL = 3600e3; // 1 heure
 const cache = new Map();
@@ -30,6 +31,7 @@ async function build(client, token, year, month) {
 
 // routes publiques (lecture seule, affichables dans une iframe)
 function publicRoutes(app, client) {
+  icsRoutes(app, client);
   app.get("/embed/:token", (req, res) => {
     res.removeHeader("X-Frame-Options");
     res.set("Content-Security-Policy",
@@ -63,6 +65,25 @@ function publicRoutes(app, client) {
       console.log("[EMBED] erreur :", err.message);
       res.status(500).json({ error: "Calendrier momentanément indisponible" });
     }
+  });
+}
+
+function icsRoutes(app, client) {
+  const route = (suffix, send) => app.get(`/embed/:token/${suffix}`, async (req, res) => {
+    try {
+      const cfg = TOKEN.test(req.params.token) && await repo.getEmbedByToken(req.params.token);
+      const guild = cfg && client.guilds.cache.get(cfg.guildId);
+      if (!guild) return res.status(404).send("Calendrier indisponible");
+      await send(req, res, guild, cfg);
+    } catch (err) {
+      console.log("[ICS] erreur :", err.message);
+      res.status(500).send("Calendrier momentanément indisponible");
+    }
+  });
+  route("filtres", async (req, res, guild) => res.json(await ics.filters(guild)));
+  route("sessions.ics", async (req, res, guild, cfg) => {
+    res.attachment("sessions-jdr.ics").type("text/calendar; charset=utf-8");
+    res.send(await ics.calendar(guild, String(req.query.s || ""), !!cfg.showDescriptions));
   });
 }
 

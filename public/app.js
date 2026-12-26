@@ -166,10 +166,11 @@ function buildField(f, cmdName) {
     case "boolean": {
       const salon = SALON_LABELS[f.name]; // cochée par défaut, et « décochée » doit être envoyée
       const box = h("input", { type: "checkbox" });
-      box.checked = !!salon;
+      const on = !!salon || f.name === "presence"; // cochées par défaut
+      box.checked = on;
       control = h("label", { class: "check" }, box, salon || f.label);
-      getValue = () => (salon ? box.checked : box.checked ? true : "");
-      reset = () => { box.checked = !!salon; };
+      getValue = () => (on ? box.checked : box.checked ? true : "");
+      reset = () => { box.checked = on; };
       setValue = (v) => { box.checked = !!v; };
       return { el: h("div", { class: "field" }, control), getValue, reset, setValue, name: f.name, control };
     }
@@ -1233,3 +1234,13 @@ async function render() {
 
 window.addEventListener("hashchange", render);
 render();
+
+// Petits écrans : les tableaux s'affichent en fiches (voir style.css), chaque case reprend le titre de sa colonne
+new MutationObserver(() => {
+  for (const table of document.querySelectorAll(".tablecard table")) {
+    const titles = [...table.querySelectorAll("th")].map(th => th.textContent);
+    for (const td of table.querySelectorAll("td:not([data-label])")) {
+      if (titles[td.cellIndex]) td.dataset.label = titles[td.cellIndex];
+    }
+  }
+}).observe(document.body, { childList: true, subtree: true });
