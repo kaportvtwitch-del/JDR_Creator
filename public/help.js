@@ -133,10 +133,11 @@ const HELP_SECTIONS = {
       "Choisis un JDR, puis un groupe s’il en a.",
       "**Interrupteur** : ouvre ou ferme le recrutement (MJ principal ou gestionnaire).",
       "**Places** : saisis le nombre par JDR ou par groupe.",
+      "**Valider** : envoie le statut et les places ; rien ne change avant ce clic.",
       "**Candidatures** : accepte (dans un groupe s’il y en a) ou refuse, ici ou depuis le message privé du bot."
     ],
     bon: [
-      "La fiche du forum et l’annonce épinglée ont un bouton « Je postule » ; l’annonce est supprimée à la fermeture.",
+      "La fiche du forum (épinglée) et l’annonce ont un bouton « Je postule » ; l’annonce est supprimée à la fermeture.",
       "Si c’est complet, les candidatures restent en liste d’attente : à toi de les accepter quand une place se libère.",
       "Les MJ secondaires gèrent les places et les candidatures.",
       "Le forum des JDR doit être défini, et le bot doit pouvoir y épingler des messages."

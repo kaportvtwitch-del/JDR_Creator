@@ -68,7 +68,6 @@ async function announce(guild, jdr) {
   const sent = await thread.send({ components: [applyRow(jdr.id)], content: `📣 **Le recrutement est ouvert !** ${list}${r?.roleId ? ` <@&${r.roleId}>` : ""}`.slice(0, 2000),
     allowedMentions: { roles: r?.roleId ? [r.roleId] : [] } });
   await sql("REPLACE INTO jdr_recrut_msg VALUES (?, ?, ?)", [jdr.id, thread.id, sent.id]);
-  await pin(sent);
 }
 
 // enveloppe une commande : met la fiche du forum à jour, annonce l'ouverture du recrutement

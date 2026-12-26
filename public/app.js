@@ -546,16 +546,37 @@ function recrutementView() {
   };
   const item = (j) => {
     const slots = j.slots.filter(s => !pg || String(s.id) === pg);
-    const sw = h("input", { type: "checkbox", role: "switch", class: "switch", onchange: () => post({ jdr: j.id, action: "toggle", open: sw.checked }) });
+    const sw = h("input", { type: "checkbox", role: "switch", class: "switch" });
     sw.checked = j.open; sw.disabled = !j.canToggle;
+    const inputs = [];
     const box = h("div", { class: "recrut-item" },
       h("label", { class: "recrut-line" }, h("strong", { text: j.name }), sw),
       sub(j.open ? "Recrutement ouvert" : "Recrutement fermé"));
+    // rien n’est envoyé avant « Valider » ; les places partent d’abord pour que l’annonce soit juste
+    const save = h("button", { class: "btn primary small", type: "button", onclick: async () => {
+      const todo = inputs.filter(([s, n]) => n.value !== "" && Number(n.value) !== s.places)
+        .map(([s, n]) => ({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }));
+      if (sw.checked !== j.open) todo.push({ jdr: j.id, action: "toggle", open: sw.checked });
+      if (!todo.length) return toast("Aucun changement à valider");
+      save.disabled = true;
+      try {
+        let text = "";
+        for (const body of todo) {
+          const { messages } = await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
+          text = String(messages[0]?.content || "");
+          if (/^[❌⛔]/.test(text)) throw new Error(text);
+        }
+        toast("Recrutement mis à jour");
+      } catch (err) { toast(err.message, "err"); }
+      load();
+    } }, "Valider");
     for (const s of slots) {
-      const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", class: "recrut-num", onchange: () => post({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }) });
+      const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", class: "recrut-num" });
+      inputs.push([s, n]);
       if (s.places !== null) n.value = s.places;
       box.append(h("div", { class: "recrut-line" }, h("span", { text: `🪑 ${s.name || "Places"} · ${s.used} inscrit(s)` }), n));
     }
+    box.append(save);
     for (const c of j.pending) {
       box.append(h("div", { class: "recrut-cand" }, h("strong", { text: `✋ ${c.name}` }), sub(c.message || "Pas de message"),
         h("div", { class: "recrut-actions" },
