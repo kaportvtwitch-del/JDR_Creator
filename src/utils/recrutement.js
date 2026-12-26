@@ -11,6 +11,7 @@ function ensure() {
   if (!ready) ready = (async () => {
     await db.query("CREATE TABLE IF NOT EXISTS jdr_places (jdrId VARCHAR(32), groupId INT, places INT, PRIMARY KEY (jdrId, groupId))");
     await db.query("CREATE TABLE IF NOT EXISTS jdr_candidatures (id INT AUTO_INCREMENT PRIMARY KEY, guildId VARCHAR(32), jdrId VARCHAR(32), userId VARCHAR(32), message TEXT, status VARCHAR(10) DEFAULT 'attente') DEFAULT CHARSET=utf8mb4");
+    await db.query("CREATE TABLE IF NOT EXISTS jdr_recrut_msg (jdrId VARCHAR(32) PRIMARY KEY, threadId VARCHAR(32), messageId VARCHAR(32))");
     await db.query("CREATE TABLE IF NOT EXISTS jdr_recrut_role (guildId VARCHAR(32) PRIMARY KEY, roleId VARCHAR(32))");
   })().catch(e => { ready = null; throw e; });
   return ready;
@@ -43,14 +44,31 @@ async function decorate(embed, jdr, profile) {
     ? [new Row().addComponents(new Btn().setCustomId(`recrut:apply:${jdr.id}`).setLabel("Je postule").setEmoji("✋").setStyle(S.Success))] : [];
 }
 
+const applyRow = jdrId => new Row().addComponents(new Btn().setCustomId(`recrut:apply:${jdrId}`).setLabel("Je postule").setEmoji("✋").setStyle(S.Success));
+
+// épingle « au mieux » : sans la permission, le message reste simplement non épinglé
+const pin = message => message && !message.pinned && message.pin().catch(e => console.log("[RECRUT] épinglage impossible :", e.message));
+
+async function removeAnnounce(guild, jdrId) {
+  const [m] = await sql("SELECT * FROM jdr_recrut_msg WHERE jdrId = ?", [jdrId]);
+  if (!m) return;
+  const thread = await guild.client.channels.fetch(m.threadId).catch(() => null);
+  const message = thread && await thread.messages.fetch(m.messageId).catch(() => null);
+  if (message) await message.delete().catch(e => console.log("[RECRUT]", e.message));
+  await sql("DELETE FROM jdr_recrut_msg WHERE jdrId = ?", [jdrId]);
+}
+
 async function announce(guild, jdr) {
+  await removeAnnounce(guild, jdr.id);
   const profile = await getProfile(jdr.id);
   const thread = profile?.forumThreadId && await guild.client.channels.fetch(profile.forumThreadId).catch(() => null);
   if (!thread) return;
   const [r] = await sql("SELECT roleId FROM jdr_recrut_role WHERE guildId = ?", [guild.id]);
   const list = (await slots(jdr)).filter(s => s.places !== null).map(slotText).join(" · ");
-  await thread.send({ content: `📣 **Le recrutement est ouvert !** ${list}${r?.roleId ? ` <@&${r.roleId}>` : ""}`.slice(0, 2000),
+  const sent = await thread.send({ components: [applyRow(jdr.id)], content: `📣 **Le recrutement est ouvert !** ${list}${r?.roleId ? ` <@&${r.roleId}>` : ""}`.slice(0, 2000),
     allowedMentions: { roles: r?.roleId ? [r.roleId] : [] } });
+  await sql("REPLACE INTO jdr_recrut_msg VALUES (?, ?, ?)", [jdr.id, thread.id, sent.id]);
+  await pin(sent);
 }
 
 // enveloppe une commande : met la fiche du forum à jour, annonce l'ouverture du recrutement
@@ -63,7 +81,9 @@ const after = run => async interaction => {
     const jdr = await getJdr(interaction.guild.id, jdrId);
     if (!jdr) return;
     await require("./forum").syncJdrPost(interaction.guild, jdr);
-    if (!before && await open()) await announce(interaction.guild, jdr);
+    const now = await open();
+    if (!before && now) await announce(interaction.guild, jdr);
+    if (!now) await removeAnnounce(interaction.guild, jdr.id);
   } catch (e) { console.log("[RECRUT]", e.message); }
 };
 
@@ -136,4 +156,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };
+module.exports = { pin, getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };

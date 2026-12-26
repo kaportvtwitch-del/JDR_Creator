@@ -69,7 +69,7 @@ const HELP_SECTIONS = {
     but: "Choisir où et qui le bot prévient au début d’une session ou d’un live Twitch.",
     actions: [
       "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
-      "**Rôles notifiés** : un pour les lives, un pour les débuts de session.",
+      "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement.",
       "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
     ],
     bon: ["Sans salon défini, aucune de ces annonces n’est envoyée.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
@@ -124,8 +124,23 @@ const HELP_SECTIONS = {
   },
   "mj/groupes": {
     but: "Séparer les joueurs d’un même JDR, par exemple pour deux campagnes en parallèle.",
-    actions: ["Crée un groupe, avec un salon texte et un vocal privés si tu veux.", "Ajoute-y des joueurs qui sont déjà dans le JDR."],
+    actions: ["Crée un groupe, avec un salon texte et un vocal privés si tu veux.", "Ajoute-y des joueurs : s’ils ne sont pas encore dans le JDR, ils y sont ajoutés."],
     bon: ["Chaque groupe a son rôle, mentionné pour ses sessions.", "20 groupes maximum par JDR."]
+  },
+  "mj/recrutement": {
+    but: "Ouvrir ou fermer le recrutement d’un JDR, régler les places et traiter les candidatures.",
+    actions: [
+      "Choisis un JDR, puis un groupe s’il en a.",
+      "**Interrupteur** : ouvre ou ferme le recrutement (MJ principal ou gestionnaire).",
+      "**Places** : saisis le nombre par JDR ou par groupe.",
+      "**Candidatures** : accepte (dans un groupe s’il y en a) ou refuse, ici ou depuis le message privé du bot."
+    ],
+    bon: [
+      "La fiche du forum et l’annonce épinglée ont un bouton « Je postule » ; l’annonce est supprimée à la fermeture.",
+      "Si c’est complet, les candidatures restent en liste d’attente : à toi de les accepter quand une place se libère.",
+      "Les MJ secondaires gèrent les places et les candidatures.",
+      "Le forum des JDR doit être défini, et le bot doit pouvoir y épingler des messages."
+    ]
   },
   "mj/mj2": {
     but: "Te faire aider par un autre MJ.",

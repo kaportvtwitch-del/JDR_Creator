@@ -122,7 +122,10 @@ async function syncJdrPost(guild, jdr) {
       if (thread.archived) await thread.setArchived(false).catch(() => {});
       await thread.setAppliedTags(applied);
       const starter = await thread.fetchStarterMessage().catch(() => null);
-      if (starter) await starter.edit(message).catch(() => {});
+      if (starter) {
+        await starter.edit(message).catch(() => {});
+        await require("./recrutement").pin(starter);
+      }
       return { ok: true, created: false };
     }
 
@@ -133,6 +136,7 @@ async function syncJdrPost(guild, jdr) {
       reason: `Sujet du JDR « ${jdr.name} »`
     });
     await setForumThread(guild.id, jdr.id, created.id);
+    await require("./recrutement").pin(await created.fetchStarterMessage().catch(() => null));
     return { ok: true, created: true };
   } catch (err) {
     console.log("[FORUM] sujet impossible :", err.message);
