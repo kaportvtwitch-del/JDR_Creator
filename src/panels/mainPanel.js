@@ -41,7 +41,7 @@ async function buildMain(interaction) {
   if (cm) help.push(button(cid("help_staff"), "🛡 Aide staff"));
 
   return {
-    embeds: [embed("🎲 Panel JDR", `Choisis une section 👇\n\n${lines.join("\n")}`)],
+    embeds: [embed("🎲 Panel JDR", `Choisis une section 👇\n\n${lines.join("\n")}\n\n🌐 Pour gérer le bot : https://jdrcreate.heritagedesmj.fr`)],
     components: [row(...sections), row(...help)]
   };
 }

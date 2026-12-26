@@ -56,6 +56,7 @@ module.exports = {
           "`/jdr_session_edit` → Modifier une session (avec son numéro `#id`)\n" +
           "`/jdr_session_del` → Supprimer une session\n" +
           "`/jdr_session_list` → Voir tes sessions à venir (avec leur `#id`)\n\n" +
+          "`/jdr_sondage_add` · `/jdr_sondage_valider` → Sonder les joueurs sur une date, puis créer la session\n" +
           "✔ Chaque ajout, modification ou annulation est annoncé aux joueurs\n" +
           "✔ Un conflit de créneau (joueur déjà pris) t’est signalé"
       })
@@ -91,6 +92,7 @@ module.exports = {
         name: "🎭 Joueurs",
         value:
           "• Une annonce avec mention de ton rôle `Joueur_nomduJDR` est postée dans le salon « annonces » à chaque nouvelle session\n" +
+          "• Réponds avec les boutons Présent / Absent / Peut-être, et vote aux sondages de date\n" +
           "• Des rappels sont envoyés 24h puis 1h avant (si ton MJ les a activés)\n" +
           "• Le calendrier et la liste des JDR sont consultables dans leurs salons dédiés"
       })
