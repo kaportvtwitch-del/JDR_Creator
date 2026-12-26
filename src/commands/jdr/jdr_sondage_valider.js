@@ -11,6 +11,7 @@ module.exports = {
     .addIntegerOption(o => o.setName("sondage").setDescription("Numéro du sondage (vide : liste)"))
     .addIntegerOption(o => o.setName("choix").setDescription("Numéro de la date retenue (vide : voir les votes)").setMinValue(1).setMaxValue(10))
     .addStringOption(o => o.setName("autre_date").setDescription("Ou une autre date : JJ/MM/AAAA HH:mm"))
+    .addBooleanOption(o => o.setName("annuler").setDescription("Annuler ce sondage"))
     .addBooleanOption(o => o.setName("forcer").setDescription("Valider malgré un conflit de créneau")),
   autocomplete: makeAutocomplete({ withAll: true }),
 
@@ -30,6 +31,10 @@ module.exports = {
     const poll = await sondage.get(guild.id, id);
     if (!poll || poll.closed || String(poll.jdrId) !== String(jdr.id)) return say("❌ Sondage introuvable ou terminé");
 
+    if (o.getBoolean("annuler")) {
+      await sondage.close(guild, poll);
+      return say("✅ Sondage annulé");
+    }
     const choix = o.getInteger("choix");
     const autre = o.getString("autre_date");
     if (!choix && !autre) return interaction.reply({ embeds: (await sondage.view(poll)).embeds, ephemeral: true });

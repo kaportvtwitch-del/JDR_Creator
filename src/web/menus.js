@@ -34,7 +34,7 @@ const MENUS = [
   {
     id: "mj", label: "MJ", icon: "🎲", level: "mj",
     sections: [
-      { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider"] },
+      { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "__sondages", "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider"] },
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
       { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
@@ -143,6 +143,8 @@ const FIELDS = {
   jdr_session_del: { id: { kind: "session" } },
   jdr_session_edit: { id: { kind: "session" } },
   jdr_delete: { id: { kind: "autocomplete" } },
+  jdr_sondage_add: { dates: { kind: "datelist" } },
+  jdr_sondage_valider: { autre_date: { kind: "datetime" } },
   "*": { date: { kind: "datetime" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
 };
 

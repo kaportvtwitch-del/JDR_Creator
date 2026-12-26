@@ -27,6 +27,14 @@ const openPolls = (guildId, jdrId) => sql("SELECT id, title FROM jdr_polls WHERE
 const setMessage = (id, c, m) => sql("UPDATE jdr_polls SET channelId = ?, messageId = ? WHERE id = ?", [c, m, id]);
 const remove = id => sql("DELETE FROM jdr_polls WHERE id = ?", [id]);
 
+async function listOpen(guildId, jdrId) {
+  const polls = await sql("SELECT * FROM jdr_polls WHERE guildId = ? AND jdrId = ? AND closed = 0 ORDER BY id", [guildId, jdrId]);
+  return Promise.all(polls.map(async p => {
+    const votes = await sql("SELECT userId, idx FROM jdr_poll_votes WHERE pollId = ?", [p.id]);
+    return { ...p, dates: JSON.parse(p.dates).map((ts, i) => ({ ts, users: votes.filter(v => v.idx === i).map(v => v.userId) })) };
+  }));
+}
+
 async function view(poll) {
   const votes = await sql("SELECT userId, idx FROM jdr_poll_votes WHERE pollId = ?", [poll.id]);
   const embed = new EmbedBuilder().setTitle(`🗳️ Sondage — ${poll.title}`).setColor(0x9b59b6)
@@ -75,4 +83,4 @@ async function close(guild, poll) {
   if (message) await message.edit({ components: [] }).catch(() => {});
 }
 
-module.exports = { create, get, openPolls, setMessage, remove, view, handle, close };
+module.exports = { listOpen, create, get, openPolls, setMessage, remove, view, handle, close };
