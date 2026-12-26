@@ -18,6 +18,7 @@ function ensure() {
 async function sql(q, p) { await ensure(); const [r] = await db.execute(q, p); return r; }
 
 const setRole = (g, r) => sql("REPLACE INTO jdr_recrut_role VALUES (?, ?)", [g, r]);
+const getRole = async g => (await sql("SELECT roleId FROM jdr_recrut_role WHERE guildId = ?", [g]))[0]?.roleId || null;
 const setPlaces = (jdrId, groupId, n) => sql("REPLACE INTO jdr_places VALUES (?, ?, ?)", [jdrId, groupId, n]);
 const pending = jdrId => sql("SELECT * FROM jdr_candidatures WHERE jdrId = ? AND status = 'attente' ORDER BY id", [jdrId]);
 
@@ -135,4 +136,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { setRole, setPlaces, slots, pending, decorate, after, decide, handle };
+module.exports = { getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };

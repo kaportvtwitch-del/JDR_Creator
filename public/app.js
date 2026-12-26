@@ -533,8 +533,10 @@ function permmjView() {
   return card;
 }
 
+// même présentation que Sessions : une carte, les sélecteurs en tête, le contenu empilé
 function recrutementView() {
-  const card = h("div", { class: "card cmd" });
+  const card = h("div", { class: "card cmd tablecard" });
+  let jdrs = [], pj = "", pg = "";
   const post = async (body) => {
     try {
       const { messages } = await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
@@ -542,30 +544,40 @@ function recrutementView() {
     } catch (err) { toast(err.message, "err"); }
     load();
   };
-  const load = () => api(`/guilds/${state.gid}/recrutement`).then(({ jdrs }) => {
-    // une carte par JDR, empilée : lisible sur téléphone (pas de tableau)
-    card.replaceChildren(h("h3", { text: "✋ Recrutement" }), ...(jdrs.length ? jdrs.map(j => {
-      const sw = h("input", { type: "checkbox", role: "switch", onchange: () => post({ jdr: j.id, action: "toggle", open: sw.checked }) });
-      sw.checked = j.open; sw.disabled = !j.canToggle;
-      const box = h("div", {}, h("h4", { text: j.name }), h("label", { class: "check" }, sw, " Recrutement ouvert"));
-      for (const s of j.slots) {
-        const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", onchange: () => post({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }) });
-        if (s.places !== null) n.value = s.places;
-        n.style.width = "5rem";
-        box.append(h("div", {}, `🪑 ${s.name || "Places"} : `, n, sub(`${s.used} inscrit(s)`)));
-      }
-      for (const c of j.pending) {
-        const msg = sub(c.message || "Pas de message");
-        msg.style.overflowWrap = "anywhere";
-        const actions = h("div", {}, j.slots.filter(s => s.free !== 0).map(s => rowBtn(`✅ Accepter${s.name ? ` → ${s.name}` : ""}`, () => post({ jdr: j.id, action: "ok", id: c.id, groupId: s.id }))),
-          rowBtn("Refuser", () => { if (confirm(`Refuser ${c.name} ?`)) post({ jdr: j.id, action: "no", id: c.id }); }, "danger"));
-        Object.assign(actions.style, { display: "flex", flexWrap: "wrap", gap: ".4rem" });
-        box.append(h("div", {}, h("strong", { text: `✋ ${c.name}` }), msg, j.slots.every(s => s.free === 0) ? sub("Complet : liste d’attente") : null, actions));
-      }
-      Object.assign(box.style, { borderTop: "1px solid #8884", padding: ".8rem 0" });
-      return box;
-    }) : [sub("Aucun JDR à gérer")]));
-  }).catch(err => card.replaceChildren(sub(err.message)));
+  const item = (j) => {
+    const slots = j.slots.filter(s => !pg || String(s.id) === pg);
+    const sw = h("input", { type: "checkbox", role: "switch", class: "switch", onchange: () => post({ jdr: j.id, action: "toggle", open: sw.checked }) });
+    sw.checked = j.open; sw.disabled = !j.canToggle;
+    const box = h("div", { class: "recrut-item" },
+      h("label", { class: "recrut-line" }, h("strong", { text: j.name }), sw),
+      sub(j.open ? "Recrutement ouvert" : "Recrutement fermé"));
+    for (const s of slots) {
+      const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", class: "recrut-num", onchange: () => post({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }) });
+      if (s.places !== null) n.value = s.places;
+      box.append(h("div", { class: "recrut-line" }, h("span", { text: `🪑 ${s.name || "Places"} · ${s.used} inscrit(s)` }), n));
+    }
+    for (const c of j.pending) {
+      box.append(h("div", { class: "recrut-cand" }, h("strong", { text: `✋ ${c.name}` }), sub(c.message || "Pas de message"),
+        h("div", { class: "recrut-actions" },
+          slots.map(s => s.free === 0 ? sub(`${s.name || "JDR"} complet : liste d’attente`) : rowBtn(`✅ Accepter${s.name ? ` → ${s.name}` : ""}`, () => post({ jdr: j.id, action: "ok", id: c.id, groupId: s.id }))),
+          rowBtn("Refuser", () => { if (confirm(`Refuser ${c.name} ?`)) post({ jdr: j.id, action: "no", id: c.id }); }, "danger"))));
+    }
+    return box;
+  };
+  const draw = () => {
+    const current = jdrs.find(j => String(j.id) === pj) || (jdrs.length === 1 ? jdrs[0] : null);
+    const groups = current ? current.slots.filter(s => s.name) : [];
+    const shown = current ? [current] : jdrs;
+    card.replaceChildren(
+      h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutement" }), h("span", { class: "grow" }),
+        jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; pg = ""; draw(); }, "Tous mes JDR") : null,
+        groups.length ? h("select", { class: "tb-select", onchange: (e) => { pg = e.target.value; draw(); } },
+          h("option", { value: "" }, "Tous les groupes"),
+          groups.map(g => h("option", { value: String(g.id), selected: String(g.id) === pg }, g.name))) : null),
+      ...(shown.length ? shown.map(item) : [h("div", { class: "empty-state", text: "Aucun JDR à gérer" })]));
+  };
+  const load = () => api(`/guilds/${state.gid}/recrutement`).then((r) => { jdrs = r.jdrs; draw(); })
+    .catch(err => card.replaceChildren(sub(err.message)));
   load();
   return card;
 }
@@ -777,6 +789,7 @@ const notifsView = () => settingsCard("🔔 Réglages des notifications", [
   { key: "general", label: "Salon des notifications (lives Twitch et annonces de session)", cmd: "jdr_annonce", field: "salon", types: [0, 5] },
   { key: "twitchRole", label: "Rôle notifié : live Twitch", cmd: "jdr_notification_twitch", field: "role", type: "role" },
   { key: "sessionRole", label: "Rôle notifié : début de session", cmd: "jdr_notification_session", field: "role", type: "role" },
+  { key: "recrutRole", label: "Rôle notifié : ouverture d’un recrutement", cmd: "jdr_notification_recrutement", field: "role", type: "role" },
   { key: "term", label: "Terme recherché dans les lives", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
 ]);
 
@@ -951,7 +964,7 @@ const VIEWS = {
 // formulaires remplacés par les boutons des tableaux (les commandes restent autorisées côté serveur)
 const COVERED = new Set([
   "jdr_create", "jdr_proprietaire", "jdr_historique",
-  "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider",
+  "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider", "jdr_notification_recrutement",
   "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del",
   "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add",
   "jdr_style_liste", "jdr_style_add", "jdr_style_delete",

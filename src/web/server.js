@@ -588,7 +588,7 @@ module.exports = function startWeb(client) {
     if (!access.staff) return res.status(403).json({ error: "Réservé aux gestionnaires" });
     const { getGuildSettings } = require("../database/guildSettingsRepository");
     const s = await getGuildSettings(guild.id);
-    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, term: s.twitchTerm };
+    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, recrutRole: await recrut.getRole(req.guild.id), term: s.twitchTerm };
     if (access.admin) {
       const { getCalendar } = require("../database/sessionRepository");
       const { getListMessage } = require("../database/profileRepository");
