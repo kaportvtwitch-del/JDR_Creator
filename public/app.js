@@ -546,41 +546,44 @@ function recrutementView() {
   };
   const item = (j) => {
     const slots = j.slots.filter(s => !pg || String(s.id) === pg);
-    const sw = h("input", { type: "checkbox", role: "switch", class: "switch" });
-    sw.checked = j.open; sw.disabled = !j.canToggle;
     const inputs = [];
-    const box = h("div", { class: "recrut-item" },
-      h("label", { class: "recrut-line" }, h("strong", { text: j.name }), sw),
-      sub(j.open ? "Recrutement ouvert" : "Recrutement fermé"));
+    const box = h("div", { class: "recrut-item" }, h("h4", { text: j.name }));
+    const where = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), h("option", { value: "forum" }, "Sujet du forum (public)"),
+      j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
+    where.value = j.notify;
+    for (const s of slots) {
+      const sw = h("input", { type: "checkbox", role: "switch", class: "switch" });
+      sw.checked = s.open; sw.disabled = !s.canToggle;
+      const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", class: "recrut-num" });
+      if (s.places !== null) n.value = s.places;
+      inputs.push([s, n, sw]);
+      box.append(h("div", { class: "recrut-cand" },
+        h("label", { class: "recrut-line" }, h("strong", { text: s.name ? `👥 ${s.name}` : "Recrutement" }), sw),
+        sub(s.open ? `Ouvert par ${s.openedBy}` : "Fermé"),
+        h("div", { class: "recrut-line" }, h("span", { text: `🪑 Places · ${s.used} inscrit(s)` }), n)));
+    }
+    box.append(sub("Mes notifications de candidature (pour les recrutements que j’ouvre) :"), where);
     // rien n’est envoyé avant « Valider » ; les places partent d’abord pour que l’annonce soit juste
     const save = h("button", { class: "btn primary small", type: "button", onclick: async () => {
       const todo = inputs.filter(([s, n]) => n.value !== "" && Number(n.value) !== s.places)
         .map(([s, n]) => ({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }));
-      if (sw.checked !== j.open) todo.push({ jdr: j.id, action: "toggle", open: sw.checked });
+      if (where.value !== j.notify) todo.push({ jdr: j.id, action: "notify", where: where.value }); // avant l’ouverture
+      todo.push(...inputs.filter(([s, , sw]) => sw.checked !== s.open).map(([s, , sw]) => ({ jdr: j.id, action: "toggle", groupId: s.id, open: sw.checked })));
       if (!todo.length) return toast("Aucun changement à valider");
       save.disabled = true;
       try {
-        let text = "";
-        for (const body of todo) {
-          const { messages } = await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
-          text = String(messages[0]?.content || "");
-          if (/^[❌⛔]/.test(text)) throw new Error(text);
-        }
+        for (const body of todo) await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
         toast("Recrutement mis à jour");
       } catch (err) { toast(err.message, "err"); }
       load();
     } }, "Valider");
-    for (const s of slots) {
-      const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", class: "recrut-num" });
-      inputs.push([s, n]);
-      if (s.places !== null) n.value = s.places;
-      box.append(h("div", { class: "recrut-line" }, h("span", { text: `🪑 ${s.name || "Places"} · ${s.used} inscrit(s)` }), n));
-    }
     box.append(save);
-    for (const c of j.pending) {
-      box.append(h("div", { class: "recrut-cand" }, h("strong", { text: `✋ ${c.name}` }), sub(c.message || "Pas de message"),
+    for (const c of j.pending.filter(c => !pg || !c.groupId || String(c.groupId) === pg)) {
+      const targets = c.groupId ? j.slots.filter(s => s.id === c.groupId) : j.slots;
+      const group = c.groupId ? targets[0]?.name : null;
+      box.append(h("div", { class: "recrut-cand" }, h("strong", { text: `✋ ${c.name}${group ? ` → ${group}` : ""}` }), sub(c.message || "Pas de message"),
         h("div", { class: "recrut-actions" },
-          slots.map(s => s.free === 0 ? sub(`${s.name || "JDR"} complet : liste d’attente`) : rowBtn(`✅ Accepter${s.name ? ` → ${s.name}` : ""}`, () => post({ jdr: j.id, action: "ok", id: c.id, groupId: s.id }))),
+          targets.map(s => s.free === 0 ? sub(`${s.name || "JDR"} complet : liste d’attente`) : rowBtn(`✅ Accepter${s.name ? ` → ${s.name}` : ""}`, () => post({ jdr: j.id, action: "ok", id: c.id, groupId: s.id }))),
           rowBtn("Refuser", () => { if (confirm(`Refuser ${c.name} ?`)) post({ jdr: j.id, action: "no", id: c.id }); }, "danger"))));
     }
     return box;
@@ -591,7 +594,7 @@ function recrutementView() {
     const shown = current ? [current] : jdrs;
     card.replaceChildren(
       h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutement" }), h("span", { class: "grow" }),
-        sub("Candidatures reçues en MP (autorise les MP du serveur) ou dans un salon : réglage dans MJ › Journal."),
+        sub("Pour les MP, autorise les messages privés des membres du serveur."),
         jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; pg = ""; draw(); }, "Tous mes JDR") : null,
         groups.length ? h("select", { class: "tb-select", onchange: (e) => { pg = e.target.value; draw(); } },
           h("option", { value: "" }, "Tous les groupes"),
@@ -677,8 +680,8 @@ function journalView() {
     });
     const notify = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
     notify.value = j.notify || "";
-    card.replaceChildren(head, sub("Où recevoir MES messages (résumés et candidatures) pour ce JDR :"), notify,
-      sub("⚠️ Pour les MP : autorise les messages privés des membres de ce serveur. Un salon doit être réservé aux MJ, les candidatures y sont lisibles."),
+    card.replaceChildren(head, sub("Où recevoir MES messages du journal pour ce JDR :"), notify,
+      sub("⚠️ Pour les MP : autorise les messages privés des membres de ce serveur. Choisis de préférence un salon réservé aux MJ."),
       sub("Demander un résumé après la session (MP au MJ) :"), ...sends.map(x => x.row), sub("Publier les résumés dans :"), channel,
       h("label", { class: "recrut-line" }, "Rappeler le dernier résumé 24 h avant", reminder),
       h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", notify: notify.value, channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),

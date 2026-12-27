@@ -132,13 +132,15 @@ const HELP_SECTIONS = {
     but: "Ouvrir ou fermer le recrutement d’un JDR, régler les places et traiter les candidatures.",
     actions: [
       "Choisis un JDR, puis un groupe s’il en a.",
-      "**Interrupteur** : ouvre ou ferme le recrutement (MJ principal ou gestionnaire).",
+      "**Interrupteur** : ouvre ou ferme le recrutement, groupe par groupe. Les MJ secondaires peuvent le faire pour les groupes ; sans groupe, c’est réservé au MJ principal ou à un gestionnaire.",
+      "**Ouvert par** : le nom du MJ qui a ouvert le groupe ; il reçoit les candidatures de ce groupe.",
       "**Places** : saisis le nombre par JDR ou par groupe.",
+      "**Notifications** : MP, salon de la catégorie ou sujet du forum. Elles vont au MJ qui a ouvert le groupe, mentionné si c’est un salon ou le forum (le message de présentation n’est pas recopié dans le forum).",
       "**Valider** : envoie le statut et les places ; rien ne change avant ce clic.",
       "**Candidatures** : accepte (dans un groupe s’il y en a) ou refuse, ici ou depuis le message privé du bot."
     ],
     bon: [
-      "La fiche du forum (épinglée) et l’annonce ont un bouton « Je postule » ; l’annonce est supprimée à la fermeture.",
+      "Chaque groupe ouvert a son bouton « Je postule » sur la fiche et sa propre annonce, supprimée à la fermeture.",
       "Si c’est complet, les candidatures restent en liste d’attente : à toi de les accepter quand une place se libère.",
       "Les MJ secondaires gèrent les places et les candidatures.",
       "Le forum des JDR doit être défini, et le bot doit pouvoir y épingler des messages."
@@ -150,7 +152,7 @@ const HELP_SECTIONS = {
       "À la fin d’une session, le bot envoie un message privé au MJ qui l’a créée : **Écrire le résumé** ou **Demander à un joueur**.",
       "**Demander à un joueur** publie la demande, avec une mention, dans le salon d’annonces du JDR.",
       "Un résumé écrit par un joueur t’est envoyé pour **Publier** ou **Modifier**.",
-      "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (résumés et candidatures). Pour les MP, autorise les messages privés du serveur.",
+      "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (journal uniquement). Pour les MP, autorise les messages privés du serveur.",
       "**Interrupteurs** : active ou coupe le message privé pour le JDR, groupe par groupe (activé par défaut).",
       "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider.",
       "Tu peux aussi écrire, corriger ou supprimer un résumé."

@@ -332,10 +332,13 @@ module.exports = function startWeb(client) {
   api.get("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
     const full = new Set(req.access.full.map(j => j.id));
     res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
-      id: j.id, name: j.name, canToggle: full.has(j.id), open: (await getProfile(j.id))?.recruitment === "ouvert",
-      slots: await recrut.slots(j),
+      id: j.id, name: j.name, notify: await notifyMj.getChannel(`r:${j.id}`, req.member.id) || "",
+      channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name })), 
+      slots: await Promise.all((await recrut.state(j)).map(async s => ({ ...s,
+        canToggle: s.id !== 0 || full.has(j.id),
+        openedBy: s.openedBy ? (await req.guild.members.fetch(s.openedBy).catch(() => null))?.displayName || "Membre parti" : null }))),
       pending: await Promise.all((await recrut.pending(j.id)).map(async c => ({
-        id: c.id, message: c.message, name: (await req.guild.members.fetch(c.userId).catch(() => null))?.displayName || "Membre parti" })))
+        id: c.id, message: c.message, groupId: c.groupId, name: (await req.guild.members.fetch(c.userId).catch(() => null))?.displayName || "Membre parti" })))
     }))) });
   }));
   api.post("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
@@ -343,9 +346,18 @@ module.exports = function startWeb(client) {
     const { action, groupId, places, id, open } = req.body || {};
     const jdr = req.access.manageable.find(j => j.id === req.body?.jdr);
     if (!jdr) return res.status(403).json({ error: "Accès refusé" });
+    if (action === "notify") {
+      const where = String(req.body.where || "");
+      if (where && where !== "forum" && req.guild.channels.cache.get(where)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      await notifyMj.setChannel(`r:${jdr.id}`, req.member.id, where);
+      return res.json({ messages: [{ content: "✅ Réglage enregistré" }] });
+    }
     if (action === "toggle") {
-      if (!req.access.full.some(j => j.id === jdr.id)) return res.status(403).json({ error: "Réservé au MJ principal" });
-      return res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_profil", input: { jdr: jdr.id, recrutement: open ? "ouvert" : "ferme" } }) });
+      const slot = (await recrut.state(jdr)).find(s => s.id === Number(groupId));
+      if (!slot) return res.status(400).json({ error: "Groupe introuvable" });
+      if (!slot.id && !req.access.full.some(j => j.id === jdr.id)) return res.status(403).json({ error: "Réservé au MJ principal" });
+      await recrut.setOpen(req.guild, jdr, slot.id, !!open, req.member.id);
+      return res.json({ messages: [{ content: "✅ Recrutement mis à jour" }] });
     }
     if (action === "places") {
       const slot = (await recrut.slots(jdr)).find(s => s.id === Number(groupId));

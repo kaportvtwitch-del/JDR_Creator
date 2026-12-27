@@ -1,12 +1,11 @@
 // Panel Discord MJ : sondages de date et recrutement
 const { cid, button, row, embed, stringSelect, modal, render, say, runCommand, ButtonStyle } = require("./panelCore");
 const { listGroups } = require("../database/groupRepository");
-const { getProfile } = require("../database/profileRepository");
 const { canManageJdr } = require("../utils/sessionUtils");
 const sondage = require("../utils/sondage");
 const recrut = require("../utils/recrutement");
 
-module.exports = (withJdr, withFullJdr) => {
+module.exports = (withJdr) => {
   const back = jdr => row(button(cid("j_menu", jdr.id), "⬅ Retour"));
   const screen = (i, title, text, components) => render(i, { embeds: [embed(title, text.slice(0, 4000), 0x57f287)], components });
 
@@ -18,17 +17,19 @@ module.exports = (withJdr, withFullJdr) => {
   ]));
 
   async function recruitScreen(i, jdr) {
-    const open = (await getProfile(jdr.id))?.recruitment === "ouvert";
-    const slots = await recrut.slots(jdr);
+    const slots = await recrut.state(jdr);
     const list = await recrut.pending(jdr.id);
-    const places = slots.map(s => `🪑 ${s.name || "Places"} : ${s.places ?? "non défini"} (${s.used} inscrit(s))`).join("\n");
-    const components = [stringSelect(cid("j_rec_slot", jdr.id), "Modifier les places", slots.slice(0, 25).map(s => ({ label: s.name || "Places du JDR", value: String(s.id) })))];
+    const full = await canManageJdr(i, jdr);
+    const lines = slots.map(s => `${s.open ? "🟢" : "🔴"} ${s.name || "Recrutement"} : ${s.open ? `ouvert par <@${s.openedBy}>` : "fermé"} · places ${s.places ?? "non définies"} (${s.used} inscrit(s))`).join("\n");
+    const toggles = slots.filter(s => s.id !== 0 || full).slice(0, 25);
+    const components = [];
+    if (toggles.length) components.push(stringSelect(cid("j_rec_t", jdr.id), "Ouvrir / fermer",
+      toggles.map(s => ({ label: `${s.open ? "Fermer" : "Ouvrir"} ${s.name || "le recrutement"}`.slice(0, 100), value: String(s.id) }))));
+    components.push(stringSelect(cid("j_rec_slot", jdr.id), "Modifier les places", slots.slice(0, 25).map(s => ({ label: s.name || "Places du JDR", value: String(s.id) }))));
     if (list.length) components.push(stringSelect(cid("j_rec_c", jdr.id), "Traiter une candidature",
-      list.slice(0, 25).map(c => ({ label: `Candidature #${c.id}`, value: String(c.id), description: (c.message || "Pas de message").slice(0, 100) }))));
-    components.push(row(
-      ...(await canManageJdr(i, jdr) ? [button(cid("j_rec_on", jdr.id), "Ouvrir", ButtonStyle.Success), button(cid("j_rec_off", jdr.id), "Fermer", ButtonStyle.Danger)] : []),
-      button(cid("j_menu", jdr.id), "⬅ Retour")));
-    return screen(i, "✋ Recrutement", `**${jdr.name}** : recrutement **${open ? "ouvert" : "fermé"}**\n${places}\n${list.length} candidature(s) en attente`, components);
+      list.slice(0, 25).map(c => ({ label: `Candidature #${c.id}${c.groupId ? ` · ${slots.find(s => s.id === c.groupId)?.name || "?"}` : ""}`.slice(0, 100), value: String(c.id), description: (c.message || "Pas de message").slice(0, 100) }))));
+    components.push(row(button(cid("j_menu", jdr.id), "⬅ Retour")));
+    return screen(i, "✋ Recrutement", `**${jdr.name}**\n${lines}\n${list.length} candidature(s) en attente`, components);
   }
 
   return {
@@ -65,8 +66,13 @@ module.exports = (withJdr, withFullJdr) => {
     j_poll_del: withJdr((i, jdr, [id]) => runCommand(i, "jdr_sondage_valider", { jdr: jdr.id, sondage: Number(id), annuler: true })),
 
     j_rec: withJdr(recruitScreen),
-    j_rec_on: withFullJdr((i, jdr) => runCommand(i, "jdr_profil", { jdr: jdr.id, recrutement: "ouvert" })),
-    j_rec_off: withFullJdr((i, jdr) => runCommand(i, "jdr_profil", { jdr: jdr.id, recrutement: "ferme" })),
+    j_rec_t: withJdr(async (i, jdr) => {
+      const slot = (await recrut.state(jdr)).find(s => String(s.id) === i.values[0]);
+      if (!slot || (!slot.id && !(await canManageJdr(i, jdr)))) return say(i, "⛔ Action impossible");
+      await i.deferReply({ ephemeral: true });
+      await recrut.setOpen(i.guild, jdr, slot.id, !slot.open, i.user.id);
+      return i.editReply(`✅ Recrutement ${slot.open ? "fermé" : "ouvert"}${slot.name ? ` pour ${slot.name}` : ""}`);
+    }),
     j_rec_slot: withJdr((i, jdr) => i.showModal(modal(cid("j_rec_pm", `${jdr.id}:${i.values[0]}`), "Nombre de places", [{ id: "n", label: "Places (0 à 99)", max: 2 }]))),
     j_rec_pm: withJdr(async (i, jdr, [groupId]) => {
       const n = Number(i.fields.getTextInputValue("n").trim() || NaN);
@@ -79,7 +85,7 @@ module.exports = (withJdr, withFullJdr) => {
     j_rec_c: withJdr(async (i, jdr) => {
       const c = (await recrut.pending(jdr.id)).find(x => String(x.id) === i.values[0]);
       if (!c) return say(i, "ℹ️ Candidature déjà traitée");
-      const accept = (await recrut.slots(jdr)).slice(0, 4).map(s => button(`recrut:ok:${c.id}:${s.id}`, `Accepter${s.name ? ` → ${s.name}` : ""}`.slice(0, 80), ButtonStyle.Success));
+      const accept = (await recrut.slots(jdr)).filter(s => !c.groupId || s.id === c.groupId).slice(0, 4).map(s => button(`recrut:ok:${c.id}:${s.id}`, `Accepter${s.name ? ` → ${s.name}` : ""}`.slice(0, 80), ButtonStyle.Success));
       return screen(i, "✋ Candidature", `De <@${c.userId}>\n\n${c.message || "*Pas de message*"}`,
         [row(...accept, button(`recrut:no:${c.id}`, "Refuser", ButtonStyle.Danger)), row(button(cid("j_rec", jdr.id), "⬅ Retour"))]);
     })

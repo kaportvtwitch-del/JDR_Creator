@@ -15,8 +15,9 @@ async function setChannel(jdrId, userId, channelId) {
 }
 
 // renvoie true si le message est parti ; salon supprimé ou refusé : repli en MP
-async function send(client, jdrId, userId, payload) {
-  const channelId = await getChannel(jdrId, userId);
+async function send(client, jdrId, userId, payload, forumId = null) {
+  let channelId = await getChannel(jdrId, userId);
+  if (channelId === "forum") channelId = forumId;
   if (channelId) {
     try {
       const channel = await client.channels.fetch(channelId);
