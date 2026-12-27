@@ -105,6 +105,7 @@ function rtPreview(text) {
   return el;
 }
 
+
 function messagesView() {
   const card = h("div", { class: "card cmd tablecard" });
   let data = null, current = 0;

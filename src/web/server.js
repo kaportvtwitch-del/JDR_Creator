@@ -89,6 +89,7 @@ async function botReady(client, res) {
   return false;
 }
 
+
 const IMAGE = /\.(png|jpe?g|webp|gif|svg|ico)$/i;
 
 module.exports = function startWeb(client) {
