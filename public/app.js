@@ -1442,7 +1442,17 @@ function botIntro() {
       h("div", { class: "invite-btns" },
         discordLink(),
         h("a", { class: "btn invite-bot", href: helpLink("") }, "❓ Comment ça marche ?"),
+        h("a", { class: "btn invite-bot", href: "/contact" }, "✉️ Nous contacter"),
         h("a", { class: "btn invite-bot", href: BOT_INVITE, target: "_blank", rel: "noopener noreferrer" }, "➕ Inviter le bot sur mon serveur"))));
+}
+
+// liens présents en bas de toutes les pages (aussi écrits dans conditions, confidentialite et contact .html)
+function siteFooter() {
+  return h("footer", { class: "site-foot" },
+    h("a", { href: "#/" }, "Accueil"),
+    h("a", { href: "/conditions" }, "Conditions d’utilisation"),
+    h("a", { href: "/confidentialite" }, "Politique de confidentialité"),
+    h("a", { href: "/contact" }, "Contact"));
 }
 
 // ---------- coquille ----------
@@ -1489,10 +1499,11 @@ function shell() {
       else if (!COVERED.has(c)) { const card = commandCard(c); if (card) main.append(card); }
     }
   }
+  main.append(siteFooter());
 
   const header = h("header", {},
     h("button", { class: "btn small", id: "burger", onclick: () => nav.classList.toggle("open") }, "☰"),
-    h("span", { class: "title" }, "🎲 Panel JDR"),
+    h("a", { class: "btn small to-home", href: "#/", title: "Accueil du bot", "aria-label": "Accueil du bot" }, "🎲", h("span", { text: " Accueil du bot" })),
     guildSelect(),
     h("span", { class: "grow" }),
     h("a", { class: "btn small", href: helpLink("") }, "❓ Aide"),
@@ -1512,7 +1523,7 @@ function loginView() {
       h("p", {}, "Gère tes JDR, sessions, annonces et Twitch depuis le navigateur."),
       err ? h("p", { style: "color:var(--bad)", text: msgs[err] || "Erreur de connexion." }) : null,
       h("a", { class: "btn primary", href: "/auth/login" }, "Se connecter avec Discord"),
-      h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")));
+      h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")), siteFooter());
 }
 
 function guildsView() {
@@ -1524,7 +1535,7 @@ function guildsView() {
           g.icon ? h("img", { src: g.icon, alt: "" }) : h("div", { class: "ph", text: g.name.slice(0, 1) }),
           h("div", {}, h("strong", { text: g.name }), h("div", { class: "badges" }, g.badges.map(b => h("span", { class: "badge", text: b })))))))
       : h("div", { class: "card" }, "Le bot n’est sur aucun serveur dont tu es membre."),
-    h("p", { style: "text-align:center" }, h("button", { class: "btn small", onclick: async () => { await api("/logout", { method: "POST" }).catch(() => {}); state.me = null; render(); } }, "Déconnexion"))));
+    h("p", { style: "text-align:center" }, h("button", { class: "btn small", onclick: async () => { await api("/logout", { method: "POST" }).catch(() => {}); state.me = null; render(); } }, "Déconnexion"))), siteFooter());
 }
 
 async function renderHelp() {

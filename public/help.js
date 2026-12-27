@@ -297,6 +297,8 @@ function helpView(key, ctx) {
     }
   }
 
+  main.append(siteFooter());
+
   const header = h("header", {},
     h("button", { class: "btn small", id: "burger", "aria-label": "Rubriques", onclick: () => nav.classList.toggle("open") }, "☰"),
     h("span", { class: "title" }, "❓ Aide"),

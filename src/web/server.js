@@ -15,6 +15,7 @@ const { MENUS, META, FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
 const embed = require("./embed");
+const contactRoute = require("./contact");
 const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
 const { getProfile } = require("../database/profileRepository");
 const { getMonthSessions } = require("./weekData");
@@ -65,12 +66,12 @@ function jdrIdsFor(access, command) {
   return new Set(list.map(j => j.id));
 }
 
-// petits limiteurs en mémoire, par minute : un simple compteur par clé, vidé à chaque nouvelle minute
-function limiter(max) {
+// petits limiteurs en mémoire : un simple compteur par clé, vidé à chaque nouvelle période (une minute par défaut)
+function limiter(max, period = 60000) {
   let minute = 0;
   const hits = new Map();
   return (key) => {
-    const now = Math.floor(Date.now() / 60000);
+    const now = Math.floor(Date.now() / period);
     if (now !== minute) { minute = now; hits.clear(); }
     const n = (hits.get(key) || 0) + 1;
     hits.set(key, n);
@@ -88,7 +89,6 @@ async function botReady(client, res) {
   res.status(503).json({ error: "Le bot démarre, réessaie dans quelques secondes" });
   return false;
 }
-
 
 const IMAGE = /\.(png|jpe?g|webp|gif|svg|ico)$/i;
 
@@ -123,6 +123,7 @@ module.exports = function startWeb(client) {
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
+  contactRoute(app, { limiter, baseUrl: CFG.BASE_URL });
 
   // ---------- structure du panel pour la page d'aide (publique : aucune donnée de serveur) ----------
   app.get("/help.json", (req, res) => {
@@ -141,6 +142,7 @@ module.exports = function startWeb(client) {
 
   app.use(express.static(path.join(__dirname, "..", "..", "public"), {
     index: "index.html",
+    extensions: ["html"], // /conditions, /confidentialite et /contact
     maxAge: 0,
     // les images changent rarement : une journée en cache ; le reste est revérifié à chaque visite
     setHeaders: (res, file) => { if (IMAGE.test(file)) res.set("Cache-Control", "public, max-age=86400"); }

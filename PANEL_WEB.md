@@ -19,6 +19,23 @@ Le panel tourne **dans la même application Node.js que le bot** : mêmes comman
 
 Sans `DISCORD_CLIENT_SECRET` ou `WEB_SESSION_SECRET`, le panel reste désactivé et le bot fonctionne comme avant.
 
+## Pages publiques et formulaire de contact
+
+Accessibles sans connexion, avec un lien en bas de toutes les pages :
+
+- `/conditions` : conditions d'utilisation (à indiquer dans *General Information* → *Terms of Service URL*)
+- `/confidentialite` : politique de confidentialité (*Privacy Policy URL*)
+- `/contact` : formulaire envoyé par mail
+
+Variables d'environnement du formulaire :
+
+- `SMTP_USER` : adresse mail qui envoie
+- `SMTP_PASS` : son mot de passe d'application (Gmail : validation en deux étapes activée, puis https://myaccount.google.com/apppasswords)
+- `CONTACT_TO` : adresse qui reçoit les messages (par défaut, `SMTP_USER`)
+- `SMTP_HOST` / `SMTP_PORT` : seulement si ce n'est pas Gmail (par défaut `smtp.gmail.com` / `465`)
+
+L'envoi de mails demande Node.js 20 ou plus récent. Sans ces variables, seul le formulaire est inactif.
+
 ## Droits
 
 Calculés par le bot à partir des rôles Discord de la personne, à chaque requête :
