@@ -48,13 +48,15 @@ const HELP_SECTIONS = {
     bon: ["Changer de forum supprime les sujets créés par le bot dans l’ancien.", "Les tags ajoutés à la main sont conservés."]
   },
   "admin/calendrier": {
-    but: "Publier sur Discord le calendrier des sessions et la liste des JDR, et afficher le calendrier sur un site.",
+    but: "Publier sur Discord le calendrier des sessions et la liste des JDR, et afficher le calendrier et les JDR sur un site.",
     actions: [
       "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
-      "**Intégrer sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics)."
+      "**Calendrier sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics).",
+      "**Liste des JDR sur un site** : tous les JDR ; un clic ouvre la fiche avec le statut, la description et les sessions jouées.",
+      "**JDR qui recrutent sur un site** : seulement les recrutements ouverts ; « Je postule » mène à la connexion Discord puis à la page des recrutements."
     ],
-    bon: ["Les messages se mettent à jour tout seuls.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
+    bon: ["Les messages se mettent à jour tout seuls.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les deux listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
   },
   "admin/planning": {
     but: "Publier automatiquement le planning des sessions dans un salon, une fois par semaine.",
@@ -195,7 +197,7 @@ const HELP_SECTIONS = {
   "recrut/ouverts": {
     but: "Voir les JDR qui recrutent et postuler.",
     actions: ["Clique sur **Je postule** et présente-toi si tu veux.", "Le MJ accepte ou refuse, et le bot te prévient en message privé."],
-    bon: ["S’il n’y a plus de place, ta candidature passe en liste d’attente.", "Visible par les spectateurs, les joueurs, l’équipe et les membres qui voient le forum des JDR.", "Autorise les messages privés du serveur pour recevoir la réponse."]
+    bon: ["S’il n’y a plus de place, ta candidature passe en liste d’attente.", "Visible par les spectateurs, les joueurs, l’équipe et les membres qui voient le forum des JDR ; par tous les membres si la liste est affichée sur un site.", "Autorise les messages privés du serveur pour recevoir la réponse."]
   },
   "semaine/journal_joueur": {
     but: "Relire les résumés des parties.",

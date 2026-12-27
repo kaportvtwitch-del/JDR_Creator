@@ -17,6 +17,8 @@ const { MENUS, META, FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
 const embed = require("./embed");
+const siteLists = require("./siteLists");
+const { getList } = require("../database/siteListRepository");
 const contactRoute = require("./contact");
 const { sessionName, nextNumber, played, isValid, INVALID } = require("../utils/sessionNumber");
 const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
@@ -93,6 +95,7 @@ async function botReady(client, res) {
   return false;
 }
 
+const PANEL_PAGE = /^#\/\d{1,20}(\/[\w-]{1,40}){0,3}$/; // seulement une page du panel : jamais un autre site
 const IMAGE = /\.(png|jpe?g|webp|gif|svg|ico)$/i;
 
 module.exports = function startWeb(client) {
@@ -119,13 +122,14 @@ module.exports = function startWeb(client) {
     next();
   });
 
-  app.use(["/auth", "/embed"], (req, res, next) =>
+  app.use(["/auth", "/embed", "/liste"], (req, res, next) =>
     publicLimited(req.ip) ? res.status(429).send("Trop de requêtes, patiente un instant") : next());
 
-  app.use("/embed/:token/:data", async (req, res, next) => { if (await botReady(client, res)) next(); });
+  app.use(["/embed/:token/:data", "/liste/:token/:data"], async (req, res, next) => { if (await botReady(client, res)) next(); });
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
+  siteLists.publicRoutes(app, client);
   contactRoute(app, { limiter, baseUrl: CFG.BASE_URL });
 
   // ---------- structure du panel pour la page d'aide (publique : aucune donnée de serveur) ----------
@@ -159,6 +163,9 @@ module.exports = function startWeb(client) {
   app.get("/auth/login", (req, res) => {
     const state = crypto.randomBytes(16).toString("hex");
     S.setCookie(res, "jdr_oauth", state, 600);
+    // page du panel à rouvrir après la connexion (lien « Je postule » d'un site)
+    const next = String(req.query.vers || "");
+    if (PANEL_PAGE.test(next)) S.setCookie(res, "jdr_next", next, 600); else S.clearCookie(res, "jdr_next");
 
     const url = new URL("https://discord.com/oauth2/authorize");
     url.search = new URLSearchParams({
@@ -176,10 +183,13 @@ module.exports = function startWeb(client) {
   app.get("/auth/callback", async (req, res) => {
     const { code, state, error } = req.query;
     const expected = S.cookies(req).jdr_oauth;
+    const saved = S.cookies(req).jdr_next || "";
+    const next = PANEL_PAGE.test(saved) ? saved : "";
     S.clearCookie(res, "jdr_oauth");
+    S.clearCookie(res, "jdr_next");
 
-    if (error) return res.redirect("/?erreur=refuse");
-    if (!code || !state || !expected || state !== expected) return res.redirect("/?erreur=etat");
+    if (error) return res.redirect(`/?erreur=refuse${next}`);
+    if (!code || !state || !expected || state !== expected) return res.redirect(`/?erreur=etat${next}`);
 
     try {
       const tokenRes = await fetch(`${DISCORD_API}/oauth2/token`, {
@@ -202,10 +212,10 @@ module.exports = function startWeb(client) {
 
       // le jeton Discord n'est pas conservé : seule l'identité sert, les droits viennent du bot
       S.startSession(res, { id: me.id, name: me.global_name || me.username, avatar: avatarUrl(me) });
-      return res.redirect("/");
+      return res.redirect(`/${next}`);
     } catch (err) {
       console.log("[WEB] connexion impossible :", err.message);
-      return res.redirect("/?erreur=connexion");
+      return res.redirect(`/?erreur=connexion${next}`);
     }
   });
 
@@ -230,6 +240,8 @@ module.exports = function startWeb(client) {
     }
 
     req.session = session;
+    // une action du panel se voit tout de suite sur les listes affichées sur un site
+    if (req.method !== "GET") res.on("finish", siteLists.clear);
     if (await botReady(client, res)) next();
   });
 
@@ -249,7 +261,11 @@ module.exports = function startWeb(client) {
     if (!guild) return res.status(404).json({ error: "Serveur introuvable (le bot n’y est pas)" });
 
     const member = guild.members.cache.get(req.session.uid) || (await guild.members.fetch(req.session.uid).catch(() => null));
-    if (!member) return res.status(403).json({ error: "Tu n’es pas membre de ce serveur" });
+    if (!member) {
+      // arrivé par « Je postule » depuis un site : on lui dit quel serveur rejoindre
+      const site = await getList(guild.id, "recrut");
+      return res.status(403).json({ error: "Tu n’es pas membre de ce serveur", join: site?.enabled ? { name: guild.name, invite: site.invite } : undefined });
+    }
 
     req.guild = guild;
     req.member = member;
@@ -407,7 +423,7 @@ module.exports = function startWeb(client) {
     const list = await recrut.openFor(req.guild, req.member, req.access.jdrs);
     res.json({ jdrs: await Promise.all(list.map(async ({ jdr, profile, slots }) => {
       const style = styles.find(x => x.key === profile.style);
-      return { id: jdr.id, name: jdr.name, description: profile.description || "", style: style ? `${style.emoji} ${style.label}` : null,
+      return { id: jdr.id, name: jdr.name, description: await G.humanize(req.guild, profile.description || ""), style: style ? `${style.emoji} ${style.label}` : null,
         mj: (await req.guild.members.fetch(jdr.ownerId).catch(() => null))?.displayName || null, slots };
     })) });
   }));
@@ -859,6 +875,7 @@ module.exports = function startWeb(client) {
   }));
 
   embed.apiRoutes(api, guildCtx, wrap);
+  siteLists.apiRoutes(api, guildCtx, wrap, rateLimited);
 
   app.use("/api", api);
   app.use("/api", (req, res) => res.status(404).json({ error: "Introuvable" }));

@@ -233,14 +233,14 @@ async function postulate(guild, member, jdr, slot, message, web = false) {
   } finally { sending.delete(key); }
 }
 
-// recrutements ouverts du serveur, vus par un membre (panel web)
+// recrutements ouverts du serveur, vus par un membre (panel web) ou par personne en particulier (liste publique)
 async function openFor(guild, member, jdrs) {
   const byId = await getProfilesByGuild(guild.id);
   const list = await Promise.all(jdrs.filter(j => byId.get(j.id)?.recruitment === "ouvert").map(async jdr => {
     const [all, wait, groups] = await Promise.all([state(jdr), pending(jdr.id), listGroups(jdr.id)]);
     return { jdr, profile: byId.get(jdr.id), slots: all.filter(s => s.open).map(s => ({
       id: s.id, name: s.name, places: s.places, used: s.used, free: s.free,
-      mine: isInside(member, jdr, s, groups) ? "membre" : wait.some(c => c.userId === member.id && c.groupId === s.id) ? "attente" : null })) };
+      mine: !member ? null : isInside(member, jdr, s, groups) ? "membre" : wait.some(c => c.userId === member.id && c.groupId === s.id) ? "attente" : null })) };
   }));
   return list.filter(x => x.slots.length);
 }

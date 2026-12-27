@@ -38,7 +38,7 @@ async function api(path, { method = "GET", body } = {}) {
   let data = null;
   try { data = await res.json(); } catch {}
   if (res.status === 401) { state.me = null; throw Object.assign(new Error("Non connecté"), { code: 401 }); }
-  if (!res.ok) throw new Error(data?.error || `Erreur ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(data?.error || `Erreur ${res.status}`), { join: data?.join });
   return data;
 }
 
@@ -841,8 +841,9 @@ function recrutOuvertsView() {
       h("label", {}, "Message de présentation (facultatif)", text), sub("Le MJ reçoit ta candidature, puis le bot t’envoie sa réponse en message privé."), btn));
   };
   const places = (s) => s.places === null ? `${s.used} joueur(s)` : s.free ? `${s.free} place(s) libre(s) sur ${s.places}` : "Complet : liste d’attente";
+  const target = decodeURIComponent(location.hash.split("/")[4] || ""); // JDR choisi sur le site
   const item = (j) => {
-    const box = h("div", { class: "recrut-item" }, h("h4", { text: j.name }), sub([j.style, j.mj && `MJ : ${j.mj}`].filter(Boolean).join(" · ")));
+    const box = h("div", { class: `recrut-item${j.id === target ? " target" : ""}` }, h("h4", { text: j.name }), sub([j.style, j.mj && `MJ : ${j.mj}`].filter(Boolean).join(" · ")));
     if (j.description) box.append(h("p", { class: "msg" }, md(j.description)));
     for (const s of j.slots) box.append(h("div", { class: "recrut-line" },
       h("div", {}, s.name ? h("strong", { text: `👥 ${s.name}` }) : null, sub(`🪑 ${places(s)}`)),
@@ -853,6 +854,7 @@ function recrutOuvertsView() {
   const load = () => api(`/guilds/${state.gid}/recrutements`).then(({ jdrs }) => card.replaceChildren(
     h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutements ouverts" })),
     ...(jdrs.length ? jdrs.map(item) : [h("div", { class: "empty-state", text: "Aucun JDR ne recrute pour l’instant" })])))
+    .then(() => { if (target) card.querySelector(".target")?.scrollIntoView({ block: "center" }); })
     .catch(err => { if (err.code === 401) return render(); card.replaceChildren(sub(err.message)); });
   load();
   return card;
@@ -1279,7 +1281,7 @@ const COVERED = new Set([
 ]);
 
 function specialViews(which) {
-  if (which === "__calendrier") return [calendarView(), embedCard()];
+  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut")];
   if (which === "__semaine") return [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
@@ -1500,6 +1502,19 @@ function exportBox() {
   return box;
 }
 
+const iframeCode = (url, title) => `<iframe src="${url}" style="width:100%;height:900px;border:0" loading="lazy" title="${title}"></iframe>`;
+// code à coller sur le site + boutons Copier et Aperçu
+function iframeBox(url, title) {
+  const code = iframeCode(url, title);
+  const area = h("textarea", { rows: 4, readonly: true }, code);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(code); toast("Code copié", "ok"); }
+    catch { area.select(); toast("Copie le code sélectionné", "err"); }
+  };
+  return [area, h("button", { class: "btn small", onclick: copy }, "📋 Copier le code"), " ",
+    h("a", { href: url, target: "_blank", rel: "noopener", class: "btn small" }, "Aperçu"), " "];
+}
+
 function embedCard() {
   const root = h("div", { class: "card cmd" });
   const url = `/guilds/${state.gid}/embed`;
@@ -1510,7 +1525,7 @@ function embedCard() {
   }
 
   function draw(c) {
-    const title = h("h3", { text: "🌐 Intégrer sur un site" });
+    const title = h("h3", { text: "📅 Calendrier sur un site" });
     const check = h("input", { type: "checkbox" });
     check.checked = c.showDescriptions;
     const option = h("label", {}, check, " Afficher les descriptions (visibles par tout le monde)");
@@ -1521,20 +1536,42 @@ function embedCard() {
     }
 
     check.addEventListener("change", () => call({ showDescriptions: check.checked }));
-    const code = `<iframe src="${c.url}" style="width:100%;height:900px;border:0" loading="lazy" title="Sessions JDR"></iframe>`;
-    const area = h("textarea", { rows: 4, readonly: true, style: null }, code);
-    const copy = async () => {
-      try { await navigator.clipboard.writeText(code); toast("Code copié", "ok"); }
-      catch { area.select(); toast("Copie le code sélectionné", "err"); }
-    };
-
-    root.replaceChildren(title, option, area,
-      h("button", { class: "btn small", onclick: copy }, "📋 Copier le code"), " ",
-      h("a", { href: c.url, target: "_blank", rel: "noopener", class: "btn small" }, "Aperçu"), " ",
+    root.replaceChildren(title, option, ...iframeBox(c.url, "Sessions JDR"),
       h("button", { class: "btn small", onclick: () => confirm("L’ancien code ne fonctionnera plus. Continuer ?") && call({ regenerate: true, showDescriptions: check.checked }) }, "Nouveau lien"), " ",
       h("button", { class: "btn small", onclick: () => confirm("Désactiver l’intégration ?") && call({ disable: true }) }, "Désactiver"));
   }
 
+  call();
+  return root;
+}
+
+// listes à intégrer sur un site : chacune a son interrupteur et son lien
+function siteCard(kind) {
+  const recrut = kind === "recrut";
+  const title = recrut ? "✋ JDR qui recrutent sur un site" : "🎭 Liste des JDR sur un site";
+  const root = h("div", { class: "card cmd" });
+  const call = async (body) => {
+    try { draw(await api(`/guilds/${state.gid}/site/${kind}`, body ? { method: "POST", body } : {})); if (body) toast("Enregistré", "ok"); }
+    catch (err) { if (err.code === 401) return render(); toast(err.message, "err"); if (body) call(); }
+  };
+  function draw(c) {
+    const on = h("input", { type: "checkbox", role: "switch", class: "switch" });
+    const mj = h("input", { type: "checkbox" });
+    const invite = recrut ? h("input", { type: "text", inputmode: "url", value: c.invite, placeholder: "https://discord.gg/…", maxlength: 80 }) : null;
+    on.checked = c.enabled; mj.checked = c.showMj;
+    const save = (more = {}) => call({ enabled: on.checked, showMj: mj.checked, invite: invite?.value || "", ...more });
+    on.addEventListener("change", () => save());
+    mj.addEventListener("change", () => save({ enabled: c.enabled }));
+    invite?.addEventListener("change", () => save({ enabled: c.enabled }));
+    root.replaceChildren(h("h3", { text: title }),
+      sub(recrut ? "Les JDR dont le recrutement est ouvert. « Je postule » ouvre le panel, la connexion Discord, puis la page des recrutements." : "Tous les JDR du serveur. Un clic ouvre la fiche : statut, recrutement, style, description et sessions jouées."),
+      h("label", { class: "recrut-line" }, h("strong", { text: c.enabled ? "Activée" : "Désactivée" }), on),
+      h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
+      recrut ? h("label", { class: "site-field" }, "Invitation au serveur Discord, pour les visiteurs qui n’en sont pas membres (facultatif)", invite) : "",
+      ...(c.enabled ? [...iframeBox(c.url, recrut ? "JDR qui recrutent" : "Liste des JDR"),
+        h("button", { class: "btn small", onclick: () => confirm("L’ancien code ne fonctionnera plus. Continuer ?") && save({ regenerate: true }) }, "Nouveau lien")] : [])
+    );
+  }
   call();
   return root;
 }
@@ -1658,8 +1695,18 @@ function loginView() {
       h("h2", {}, "🎲 Panel JDR"),
       h("p", {}, "Gère tes JDR, sessions, annonces et Twitch depuis le navigateur."),
       err ? h("p", { style: "color:var(--bad)", text: msgs[err] || "Erreur de connexion." }) : null,
-      h("a", { class: "btn primary", href: "/auth/login" }, "Se connecter avec Discord"),
+      h("a", { class: "btn primary", href: `/auth/login${state.gid ? `?vers=${encodeURIComponent(location.hash)}` : ""}` }, "Se connecter avec Discord"),
       h("p", { style: "font-size:.8rem;margin-top:1.2rem" }, "Seule ton identité Discord est lue ; tes droits viennent de tes rôles sur le serveur.")), siteFooter());
+}
+
+// venu d'un site pour postuler, mais pas encore membre du serveur Discord
+function joinView({ name, invite }) {
+  return h("div", { class: "landing" }, h("div", { class: "card login" },
+    h("h2", { text: "Rejoins d’abord le serveur" }),
+    h("p", { text: `Pour postuler, tu dois être membre du serveur Discord « ${name} ».` }),
+    invite ? h("p", {}, h("a", { class: "btn discord", href: invite, target: "_blank", rel: "noopener noreferrer" }, "💬 Rejoindre le serveur")) : null,
+    h("p", {}, h("button", { class: "btn primary", type: "button", onclick: render }, "C’est fait, continuer"), " ",
+      h("a", { class: "btn", href: "#/" }, "Mes serveurs"))), siteFooter());
 }
 
 function guildsView() {
@@ -1709,6 +1756,7 @@ async function render() {
     if (!state.ctx || state.ctx.guild.id !== state.gid) await loadGuild();
   } catch (err) {
     if (err.code === 401) return render();
+    if (err.join) return $app.replaceChildren(joinView(err.join));
     toast(err.message, "err");
     location.hash = "#/";
     return;

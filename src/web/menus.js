@@ -1,7 +1,7 @@
 // ==================================================
 // Menus du panel web : chaque commande du bot est rangée dans un menu et un sous-menu.
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
-// « week » = planning de la semaine : gestionnaires, CM, MJ et joueurs ; « player » = joueurs d’un JDR ; « recrut » = spectateurs, week et membres qui voient le forum
+// « week » = planning de la semaine : gestionnaires, CM, MJ et joueurs ; « player » = joueurs d’un JDR ; « recrut » = spectateurs, week, membres qui voient le forum, ou tous si la liste est sur un site
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
 // Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers) et calendrier de la semaine.
 // Les commandes qui restent dans la liste servent aux boutons de ces tableaux (droits) : le panel n'en affiche plus le formulaire.
