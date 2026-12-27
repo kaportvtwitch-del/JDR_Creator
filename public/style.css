@@ -299,6 +299,8 @@ input.switch:disabled { opacity: .5; cursor: default; }
 .recrut-line { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .4rem 0; }
 input.recrut-num { width: 5rem; flex: none; }
 .recrut-cand { margin-top: .8rem; }
+.btn.answer.on { background: var(--accent2); border-color: #fff; color: #fff; }
+.todo { margin-top: .5rem; font-size: .9rem; font-weight: 600; color: #f1c40f; }
 .recrut-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
 
 /* éditeur de messages */

@@ -11,6 +11,7 @@ async function purgeJdrData(jdrId) {
   // tables créées au premier usage de chaque fonction : absentes si elle n'a jamais servi
   const purge = (sql, p = [jdrId]) => db.execute(sql, p).catch(err => { if (err.code !== "ER_NO_SUCH_TABLE") throw err; });
   await purge(`DELETE FROM jdr_presence WHERE sessionId IN (SELECT id FROM jdr_sessions WHERE jdrId = ?)`);
+  await purge(`DELETE FROM jdr_presence_msg WHERE sessionId IN (SELECT id FROM jdr_sessions WHERE jdrId = ?)`);
   await purge(`DELETE FROM jdr_presence_off WHERE sessionId IN (SELECT id FROM jdr_sessions WHERE jdrId = ?)`);
   await purge(`DELETE FROM jdr_poll_votes WHERE pollId IN (SELECT id FROM jdr_polls WHERE jdrId = ?)`);
   for (const table of ["jdr_polls", "jdr_players", "jdr_candidatures", "jdr_places", "jdr_recrut_open", "jdr_recrut_msg",

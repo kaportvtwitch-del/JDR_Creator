@@ -104,7 +104,7 @@ const HELP_SECTIONS = {
   "staff/sessions": {
     but: "Planifier et corriger les sessions de tous les JDR.",
     actions: ["Filtre par JDR.", "Ajoute, modifie ou supprime une session.",
-      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
+      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord ou dans le panel (Joueur, Mes sessions).",
       "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
     ],
     bon: ["Chaque changement est annoncé aux joueurs.", "Si un joueur est déjà pris, le conflit est signalé et un bouton permet de forcer.", "Les annonces ont des boutons Présent, Absent, Peut-être, avec la liste des réponses ; décoche la case à la création pour les retirer.", "Changer la date d’une session remet les réponses à zéro.", "Les votes d’un sondage ne comptent pas comme présences."]
@@ -126,7 +126,7 @@ const HELP_SECTIONS = {
       "**N° de session** : proposé automatiquement, à la suite du dernier (un compteur par JDR, ou par groupe s’il y en a). Pour un JDR déjà commencé, saisis le bon numéro la première fois, par exemple 47 : les suivantes partiront de là.",
       "**Modifier ou supprimer** avec les boutons de la ligne ; le n° se corrige aussi ici.",
       "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs ».",
-      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
+      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord ou dans le panel (Joueur, Mes sessions).",
       "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
     ],
     bon: ["L’annonce part dans le salon d’annonces du JDR.", "Si un joueur est déjà pris, le conflit est signalé et un bouton permet de forcer.", "Les annonces ont des boutons Présent, Absent, Peut-être, avec la liste des réponses ; décoche la case à la création pour les retirer.", "Changer la date d’une session remet les réponses à zéro.", "Les votes d’un sondage ne comptent pas comme présences."]
@@ -187,6 +187,16 @@ const HELP_SECTIONS = {
     actions: ["Active ou coupe les rappels envoyés 24 h et 1 h avant.", "Choisis le salon d’annonces du JDR."],
     bon: ["Les rappels sont activés par défaut.", "Sans salon choisi, le bot en cherche un dont le nom contient « annonces » dans la catégorie du JDR.", "Un MJ choisit un salon de sa catégorie ; un gestionnaire, n’importe lequel."]
   },
+  "semaine/mes_sessions": {
+    but: "Répondre aux sessions et aux sondages de tes JDR.",
+    actions: ["**Sessions** : choisis Présent, Absent ou Peut-être.", "**Sondages de date** : clique sur toutes les dates qui te conviennent, reclique pour retirer."],
+    bon: ["Une seule réponse par personne : celle donnée sur Discord s’affiche ici, et la changer met à jour l’annonce sur Discord.", "Si le MJ déplace une session, les réponses repartent de zéro."]
+  },
+  "recrut/ouverts": {
+    but: "Voir les JDR qui recrutent et postuler.",
+    actions: ["Clique sur **Je postule** et présente-toi si tu veux.", "Le MJ accepte ou refuse, et le bot te prévient en message privé."],
+    bon: ["S’il n’y a plus de place, ta candidature passe en liste d’attente.", "Visible par les spectateurs, les joueurs, l’équipe et les membres qui voient le forum des JDR.", "Autorise les messages privés du serveur pour recevoir la réponse."]
+  },
   "semaine/journal_joueur": {
     but: "Relire les résumés des parties.",
     actions: ["Choisis un JDR.", "Ouvre un résumé pour le lire."],
@@ -218,7 +228,8 @@ const HELP_PAGES = {
       "**MJ** : les JDR dont il est propriétaire ou dont il a le rôle MJ.",
       "**MJ secondaire** : joueurs, groupes et sessions du JDR.",
       "**CM** : le planning, en lecture seule.",
-      "**Joueur** : ses prochaines sessions, les salons de son JDR et l’aide."
+      "**Joueur** : ses sessions et sondages (avec ses réponses), le planning, les résumés et les salons de son JDR.",
+      "**Spectateur** : les salons des JDR en lecture et les recrutements ouverts, pour y postuler."
     ]], ["Si un menu manque", ["Le panel n’affiche que ce que tes rôles permettent. Demande le bon rôle à un administrateur, puis recharge la page."]]]
   },
   "bot/automatique": {

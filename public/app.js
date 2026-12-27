@@ -781,6 +781,83 @@ function journalView() {
   return card;
 }
 
+const meta = (x) => [x.jdrName, x.groupName && `👥 ${x.groupName}`, fmtDur(x.durationMin)].filter(Boolean).join(" · ");
+
+// joueur : répondre aux sessions et aux sondages (mêmes réponses que les boutons Discord)
+function mesSessionsView() {
+  const root = h("div", {});
+  const send = async (box, body) => {
+    const buttons = [...box.querySelectorAll("button.answer")];
+    buttons.forEach(b => { b.disabled = true; });
+    try { toast((await api(`/guilds/${state.gid}/mes-sessions`, { method: "POST", body })).message); }
+    catch (err) { if (err.code === 401) return render(); toast(err.message, "err"); }
+    await load();
+  };
+  const answer = (label, on, onclick) => h("button", { class: `btn small answer${on ? " on" : ""}`, type: "button", "aria-pressed": String(on), onclick }, label);
+  const session = (s) => {
+    const box = h("div", { class: "recrut-item" }, h("strong", { text: s.title }), sub(`${fmtDate(s.startTs)} · ${meta(s)}`));
+    if (s.description) box.append(h("p", { class: "msg" }, md(s.description)));
+    if (!s.choices) { box.append(sub("Le MJ ne demande pas de réponse pour cette session.")); return box; }
+    if (!s.mine) box.append(h("div", { class: "todo", text: "👉 Tu n’as pas encore répondu" }));
+    box.append(h("div", { class: "recrut-actions" }, s.choices.map(c =>
+      answer(`${c.icon} ${c.label} (${c.names.length})`, s.mine === c.key, () => { if (s.mine !== c.key) send(box, { action: "presence", id: s.id, status: c.key }); }))));
+    for (const c of s.choices) if (c.names.length) box.append(sub(`${c.icon} ${c.names.join(", ")}`));
+    return box;
+  };
+  const poll = (p) => {
+    const box = h("div", { class: "recrut-item" }, h("strong", { text: p.title }), sub(meta(p)));
+    if (p.description) box.append(h("p", { class: "msg" }, md(p.description)));
+    if (!p.dates.some(d => d.mine)) box.append(h("div", { class: "todo", text: "👉 Tu n’as pas encore voté" }));
+    p.dates.forEach((d, idx) => box.append(h("div", { class: "recrut-line" },
+      h("div", {}, fmtDate(d.ts), sub(`${d.names.length} dispo${d.names.length ? ` : ${d.names.join(", ")}` : ""}`)),
+      answer(d.mine ? "✅ Disponible" : "Je suis dispo", d.mine, () => send(box, { action: "vote", id: p.id, idx, on: !d.mine })))));
+    return box;
+  };
+  const card = (title, hint, rows, empty) => h("div", { class: "card cmd tablecard" }, h("div", { class: "tbl-head" }, h("h3", { text: title })), sub(hint),
+    ...(rows.length ? rows : [h("div", { class: "empty-state", text: empty })]));
+  const load = () => api(`/guilds/${state.gid}/mes-sessions`).then(({ sessions, polls }) => root.replaceChildren(
+    ...(polls.length ? [card("🗳️ Sondages de date", "Choisis toutes les dates qui te conviennent ; reclique pour retirer.", polls.map(poll))] : []),
+    card("🎲 Mes sessions à venir", "Ta réponse est la même ici et sur Discord : tu peux la changer des deux côtés.", sessions.map(session), "Aucune session à venir")))
+    .catch(err => { if (err.code === 401) return render(); root.replaceChildren(h("div", { class: "card cmd" }, sub(err.message))); });
+  load();
+  return root;
+}
+
+// recrutements ouverts du serveur : voir et postuler
+function recrutOuvertsView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  const apply = (j, s) => {
+    const text = h("textarea", { rows: 5, maxlength: 1000, placeholder: "Présente-toi : ton expérience, tes disponibilités…" });
+    let close;
+    const btn = h("button", { class: "btn primary", type: "button", onclick: async () => {
+      btn.disabled = true;
+      try {
+        toast((await api(`/guilds/${state.gid}/recrutements`, { method: "POST", body: { jdr: j.id, groupId: s.id, message: text.value } })).message);
+        close();
+      } catch (err) { toast(err.message, "err"); btn.disabled = false; }
+      load();
+    } }, "Envoyer ma candidature");
+    close = openModal(`Postuler : ${j.name}${s.name ? ` · ${s.name}` : ""}`, h("div", { class: "card cmd" },
+      h("label", {}, "Message de présentation (facultatif)", text), sub("Le MJ reçoit ta candidature, puis le bot t’envoie sa réponse en message privé."), btn));
+  };
+  const places = (s) => s.places === null ? `${s.used} joueur(s)` : s.free ? `${s.free} place(s) libre(s) sur ${s.places}` : "Complet : liste d’attente";
+  const item = (j) => {
+    const box = h("div", { class: "recrut-item" }, h("h4", { text: j.name }), sub([j.style, j.mj && `MJ : ${j.mj}`].filter(Boolean).join(" · ")));
+    if (j.description) box.append(h("p", { class: "msg" }, md(j.description)));
+    for (const s of j.slots) box.append(h("div", { class: "recrut-line" },
+      h("div", {}, s.name ? h("strong", { text: `👥 ${s.name}` }) : null, sub(`🪑 ${places(s)}`)),
+      s.mine === "membre" ? sub("✅ Tu en fais partie") : s.mine === "attente" ? sub("⏳ Candidature en attente")
+        : h("button", { class: "btn primary small", type: "button", onclick: () => apply(j, s) }, "✋ Je postule")));
+    return box;
+  };
+  const load = () => api(`/guilds/${state.gid}/recrutements`).then(({ jdrs }) => card.replaceChildren(
+    h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutements ouverts" })),
+    ...(jdrs.length ? jdrs.map(item) : [h("div", { class: "empty-state", text: "Aucun JDR ne recrute pour l’instant" })])))
+    .catch(err => { if (err.code === 401) return render(); card.replaceChildren(sub(err.message)); });
+  load();
+  return card;
+}
+
 function journalLectureView() {
   const card = h("div", { class: "card cmd tablecard" });
   let jdrs = [], pj = "";
@@ -1179,7 +1256,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

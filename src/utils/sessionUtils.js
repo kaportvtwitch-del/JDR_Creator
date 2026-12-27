@@ -243,7 +243,8 @@ async function sendAnnouncement(guild, jdr, session, kind) {
   try {
     // groupe : on mentionne directement les joueurs du groupe ; sinon le rôle de tout le JDR
     const mention = await mentionFor(session, jdr, guild);
-    await channel.send({ ...mention, embeds: [embed], components });
+    const sent = await channel.send({ ...mention, embeds: [embed], components });
+    if (components.length) await require("./presence").track(session.id, sent).catch(err => console.log("[PRESENCE]", err.message));
     return true;
   } catch (err) {
     console.log("[SESSION] annonce impossible :", err.message);

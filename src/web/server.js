@@ -1,4 +1,5 @@
 const sondage = require("../utils/sondage");
+const presence = require("../utils/presence");
 const journal = require("../utils/journal");
 const notifyMj = require("../utils/notifyMj");
 const roleMessage = require("../utils/roleMessage");
@@ -360,6 +361,66 @@ module.exports = function startWeb(client) {
     if (!Array.isArray(req.body?.perms)) return res.status(400).json({ error: "Liste invalide" });
     await mjPerms.setPerms(req.guild.id, req.body.perms);
     res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_mj_perms", input: {} }) });
+  }));
+
+  // joueur : ses sessions à venir (présence) et ses sondages de date
+  api.get("/guilds/:gid/mes-sessions", guildCtx, wrap(async (req, res) => {
+    const { guild, member, access } = req;
+    if (!access.player) return res.status(403).json({ error: "Réservé aux joueurs" });
+    const jdrs = new Map(access.players.map(j => [j.id, j]));
+    const groups = await getGroupsByJdr(guild.id);
+    const concerned = (x) => presence.canAnswer(member, jdrs.get(x.jdrId), x.groupId, groups.get(x.jdrId) || []);
+    const groupName = (x) => (groups.get(x.jdrId) || []).find(g => g.id === Number(x.groupId))?.name || null;
+    const name = async (id) => (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName || "Membre parti";
+    const names = (ids) => Promise.all(ids.map(name));
+
+    const sessions = (await getUpcomingSessions(guild.id, Date.now())).filter(s => jdrs.has(s.jdrId) && concerned(s)).slice(0, 30);
+    const answers = await presence.answers(sessions.map(s => s.id));
+    const polls = (await Promise.all(access.players.map(j => sondage.listOpen(guild.id, j.id)))).flat().filter(concerned);
+    const shape = (x) => ({ id: x.id, title: sessionName(x), description: x.description, durationMin: x.durationMin, jdrName: jdrs.get(x.jdrId).name, groupName: groupName(x) });
+
+    res.json({
+      sessions: await Promise.all(sessions.map(async s => {
+        const rows = answers.get(s.id); // absent = réponses désactivées par le MJ
+        return { ...shape(s), startTs: s.startTs, mine: rows?.find(r => r.userId === member.id)?.status || null,
+          choices: rows ? await Promise.all(presence.CHOICES.map(async ([key, icon, label]) => ({ key, icon, label, names: await names(rows.filter(r => r.status === key).map(r => r.userId)) }))) : null };
+      })),
+      polls: await Promise.all(polls.map(async p => ({ ...shape(p),
+        dates: await Promise.all(p.dates.map(async d => ({ ts: d.ts, mine: d.users.includes(member.id), names: await names(d.users) }))) })))
+    });
+  }));
+  api.post("/guilds/:gid/mes-sessions", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const { action, id, status, idx, on } = req.body || {};
+    if (!Number.isInteger(id) || !["presence", "vote"].includes(action) || (action === "vote" && typeof on !== "boolean")) return res.status(400).json({ error: "Demande invalide" });
+    const r = action === "presence" ? await presence.answer(req.guild, req.member, id, status) : await sondage.vote(req.guild, req.member, id, idx, on);
+    if (r.error) return res.status(400).json({ error: r.error });
+    // le message Discord suit, sans faire attendre le panel
+    (action === "presence" ? presence.refreshMessages : sondage.refreshMessage)(req.guild, id);
+    res.json({ message: r.text });
+  }));
+
+  // recrutements ouverts : voir et postuler
+  api.get("/guilds/:gid/recrutements", guildCtx, wrap(async (req, res) => {
+    if (!req.access.recrut) return res.status(403).json({ error: "Accès refusé" });
+    const styles = await getStyles(req.guild.id);
+    const list = await recrut.openFor(req.guild, req.member, req.access.jdrs);
+    res.json({ jdrs: await Promise.all(list.map(async ({ jdr, profile, slots }) => {
+      const style = styles.find(x => x.key === profile.style);
+      return { id: jdr.id, name: jdr.name, description: profile.description || "", style: style ? `${style.emoji} ${style.label}` : null,
+        mj: (await req.guild.members.fetch(jdr.ownerId).catch(() => null))?.displayName || null, slots };
+    })) });
+  }));
+  api.post("/guilds/:gid/recrutements", guildCtx, wrap(async (req, res) => {
+    if (!req.access.recrut) return res.status(403).json({ error: "Accès refusé" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const { groupId, message } = req.body || {};
+    const jdr = req.access.jdrs.find(j => j.id === req.body?.jdr);
+    if (!jdr || !Number.isInteger(groupId)) return res.status(400).json({ error: "JDR introuvable" });
+    if (typeof message !== "string" || message.length > 1000) return res.status(400).json({ error: "Message trop long (1000 caractères maximum)" });
+    const r = await recrut.applyWeb(req.guild, req.member, jdr, groupId, message.trim());
+    if (r.error) return res.status(400).json({ error: r.error });
+    res.json({ message: r.text });
   }));
 
   // recrutement (MJ et MJ secondaires)
