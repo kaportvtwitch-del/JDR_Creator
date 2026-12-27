@@ -7,6 +7,8 @@ function createLock() {
     const oldPid = fs.readFileSync(LOCK_FILE, "utf8");
 
     try {
+      // en conteneur, le numéro de processus est souvent le même d'un démarrage à l'autre
+      if (parseInt(oldPid) === process.pid) throw new Error("verrou de l'exécution précédente");
       process.kill(parseInt(oldPid), 0);
       console.log(`[LOCK] Bot déjà actif (PID ${oldPid})`);
       process.exit(1);

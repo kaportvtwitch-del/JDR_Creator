@@ -9,6 +9,10 @@
 // ==================================================
 const BASE_URL = (process.env.WEB_BASE_URL || "https://jdrcreate.heritagedesmj.fr").replace(/\/+$/, "");
 
+if (process.env.WEB_SESSION_SECRET && process.env.WEB_SESSION_SECRET.length < 32) {
+  console.log("[WEB] ⚠️ WEB_SESSION_SECRET est trop court (32 caractères minimum conseillés) : les connexions pourraient être falsifiées");
+}
+
 module.exports = {
   BASE_URL,
   PORT: Number(process.env.PORT) || 3000,

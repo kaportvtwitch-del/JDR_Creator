@@ -13,6 +13,7 @@ function h(tag, props = {}, ...children) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "text") el.textContent = v;
+    else if (k === "style") el.style.cssText = v; // l'attribut style est bloqué par la CSP
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat(Infinity)) {
@@ -1101,7 +1102,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

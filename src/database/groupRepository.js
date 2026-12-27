@@ -67,6 +67,19 @@ async function listGroups(jdrId) {
   }));
 }
 
+// Groupes de tous les JDR d'un serveur, avec leurs joueurs : Map jdrId -> [{ id, name, members }]
+async function getGroupsByJdr(guildId) {
+  await ensureGroupSchema();
+  const [groups] = await db.execute(`SELECT id, jdrId, name FROM jdr_groups WHERE guildId = ? ORDER BY id`, [guildId]);
+  const members = await getMembersByGroups(groups.map(g => g.id));
+  const map = new Map();
+  for (const g of groups) {
+    if (!map.has(g.jdrId)) map.set(g.jdrId, []);
+    map.get(g.jdrId).push({ id: Number(g.id), name: g.name, members: members.get(Number(g.id)) || [] });
+  }
+  return map;
+}
+
 async function createGroup(guildId, jdrId, name) {
   await ensureGroupSchema();
   const [res] = await db.execute(`INSERT INTO jdr_groups (guildId, jdrId, name) VALUES (?, ?, ?)`, [guildId, jdrId, name]);
@@ -175,6 +188,7 @@ module.exports = {
   MAX_GROUPS,
   ensureGroupSchema,
   listGroups,
+  getGroupsByJdr,
   createGroup,
   getGroup,
   setGroupRole,

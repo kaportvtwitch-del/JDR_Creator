@@ -288,3 +288,12 @@ input.switch:disabled { opacity: .5; cursor: default; }
 input.recrut-num { width: 5rem; flex: none; }
 .recrut-cand { margin-top: .8rem; }
 .recrut-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+
+/* éditeur de messages */
+.rt-bar { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 .4rem; }
+.rt-bar .btn { min-width: 2.6rem; }
+.rt-b { font-weight: 800; } .rt-i { font-style: italic; } .rt-u { text-decoration: underline; } .rt-s { text-decoration: line-through; }
+.rt-editor { min-height: 10rem; max-height: 26rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rt-editor:empty::before { content: attr(data-placeholder); opacity: .5; }
+.rt-editor [data-s="c"] { background: #8885; border-radius: 4px; padding: 0 .2rem; font-family: monospace; }
+.rt-editor [data-s="p"] { background: #6668; border-radius: 4px; outline: 1px dashed #aaa; }

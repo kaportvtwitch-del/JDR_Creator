@@ -2,6 +2,7 @@ const sondage = require("../utils/sondage");
 const journal = require("../utils/journal");
 const notifyMj = require("../utils/notifyMj");
 const roleMessage = require("../utils/roleMessage");
+const messages = require("../utils/messages");
 const recrut = require("../utils/recrutement");
 const mjPerms = require("../utils/mjPerms");
 const path = require("path");
@@ -18,7 +19,7 @@ const { getUpcomingSessions, getSession } = require("../database/sessionReposito
 const { getProfile } = require("../database/profileRepository");
 const { getMonthSessions } = require("./weekData");
 const { attachGroups } = require("../utils/groups");
-const { listGroups } = require("../database/groupRepository");
+const { listGroups, getGroupsByJdr } = require("../database/groupRepository");
 const { getStyles } = require("../utils/styles");
 const db = require("../database/mysql");
 const { getGuild } = require("../database/guildRepository");
@@ -64,15 +65,23 @@ function jdrIdsFor(access, command) {
   return new Set(list.map(j => j.id));
 }
 
-// petit limiteur en mémoire : 60 requêtes / minute / personne
-const hits = new Map();
-function rateLimited(uid) {
-  const now = Date.now();
-  const arr = (hits.get(uid) || []).filter(t => now - t < 60000);
-  arr.push(now);
-  hits.set(uid, arr);
-  return arr.length > 60;
+// petits limiteurs en mémoire, par minute : un simple compteur par clé, vidé à chaque nouvelle minute
+function limiter(max) {
+  let minute = 0;
+  const hits = new Map();
+  return (key) => {
+    const now = Math.floor(Date.now() / 60000);
+    if (now !== minute) { minute = now; hits.clear(); }
+    const n = (hits.get(key) || 0) + 1;
+    hits.set(key, n);
+    return n > max;
+  };
 }
+const rateLimited = limiter(60);    // écritures, par personne
+const readLimited = limiter(240);   // lectures du panel, par personne
+const publicLimited = limiter(300); // connexion et calendrier public, par adresse IP
+
+const IMAGE = /\.(png|jpe?g|webp|gif|svg|ico)$/i;
 
 module.exports = function startWeb(client) {
   if (!CFG.enabled) {
@@ -94,8 +103,12 @@ module.exports = function startWeb(client) {
         "style-src 'self'; script-src 'self'; connect-src 'self'; " +
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     });
+    if (CFG.SECURE) res.set("Strict-Transport-Security", "max-age=15552000");
     next();
   });
+
+  app.use(["/auth", "/embed"], (req, res, next) =>
+    publicLimited(req.ip) ? res.status(429).send("Trop de requêtes, patiente un instant") : next());
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
@@ -115,7 +128,12 @@ module.exports = function startWeb(client) {
     });
   });
 
-  app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: 0 }));
+  app.use(express.static(path.join(__dirname, "..", "..", "public"), {
+    index: "index.html",
+    maxAge: 0,
+    // les images changent rarement : une journée en cache ; le reste est revérifié à chaque visite
+    setHeaders: (res, file) => { if (IMAGE.test(file)) res.set("Cache-Control", "public, max-age=86400"); }
+  }));
 
   // ==================================================
   // CONNEXION DISCORD (OAuth2, scope « identify » seulement)
@@ -182,6 +200,7 @@ module.exports = function startWeb(client) {
 
   // session obligatoire + protection CSRF (en-tête personnalisé + origine) sur les écritures
   api.use((req, res, next) => {
+    res.set("Cache-Control", "no-store"); // données personnelles : jamais gardées en cache
     const session = S.readSession(req);
     if (!session) return res.status(401).json({ error: "Non connecté" });
 
@@ -190,6 +209,8 @@ module.exports = function startWeb(client) {
       if (req.headers["x-requested-with"] !== "jdr-panel" || (origin && origin !== CFG.BASE_URL)) {
         return res.status(403).json({ error: "Requête refusée" });
       }
+    } else if (readLimited(session.uid)) {
+      return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
     }
 
     req.session = session;
@@ -221,20 +242,18 @@ module.exports = function startWeb(client) {
   });
 
   api.get("/me", wrap(async (req, res) => {
-    const guilds = [];
-
-    for (const g of client.guilds.cache.values()) {
+    const guilds = (await Promise.all([...client.guilds.cache.values()].map(async g => {
       const member = g.members.cache.get(req.session.uid) || (await g.members.fetch(req.session.uid).catch(() => null));
-      if (!member) continue;
+      if (!member) return null;
 
       const a = await getAccess(g, member);
-      guilds.push({
+      return {
         id: g.id,
         name: g.name,
         icon: g.iconURL({ size: 128 }),
         badges: [a.admin && "Admin", a.staff && !a.admin && "Gestion", a.mj && "MJ", a.cm && "CM"].filter(Boolean)
-      });
-    }
+      };
+    }))).filter(Boolean);
 
     res.json({ user: { id: req.session.uid, name: req.session.name, avatar: req.session.avatar }, guilds });
   }));
@@ -397,9 +416,9 @@ module.exports = function startWeb(client) {
     if (!jdr) return res.status(403).json({ error: "Accès refusé" });
     if (b.action === "cfg") {
       if (b.channelId && req.guild.channels.cache.get(b.channelId)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      if (b.notify && req.guild.channels.cache.get(b.notify)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
       await journal.setConfig(jdr.id, b.channelId, b.reminder);
       if (Array.isArray(b.off)) await journal.setTargets(jdr.id, b.off);
-      if (b.notify && req.guild.channels.cache.get(b.notify)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
       await notifyMj.setChannel(jdr.id, req.member.id, b.notify);
       return res.json({ message: "✅ Réglages enregistrés" });
     }
@@ -422,16 +441,34 @@ module.exports = function startWeb(client) {
     if (!req.access.week) return res.status(403).json({ error: "Accès refusé" });
     const mine = new Set(req.access.manageable.map(j => j.id));
     const list = [];
+    const allGroups = await getGroupsByJdr(req.guild.id);
     for (const j of req.access.jdrs) {
       const full = req.access.cm || mine.has(j.id);
       if (!full && !req.member.roles.cache.has(j.playersRoleId)) continue;
-      const groups = await listGroups(j.id);
+      const groups = allGroups.get(j.id) || [];
       const entries = (await journal.entries(j.id)).filter(e => e.status === "published" &&
         (full || !e.groupId || groups.some(g => g.id === e.groupId && g.members.includes(req.member.id))));
       list.push({ id: j.id, name: j.name, entries: entries.map(e => ({
         title: e.title, summary: e.summary, startTs: Number(e.startTs), group: groups.find(g => g.id === e.groupId)?.name || null })) });
     }
     res.json({ jdrs: list });
+  }));
+
+  // messages du bot (admin)
+  api.get("/guilds/:gid/messages", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    const { roles, channels } = await roleMessage.state(req.guild);
+    res.json({ messages: await messages.list(req.guild.id), roles, channels });
+  }));
+  api.post("/guilds/:gid/messages", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const b = req.body || {};
+    if (!["save", "send", "unpublish", "delete"].includes(b.action)) return res.status(400).json({ error: "Action inconnue" });
+    console.log(`[MESSAGE] ${b.action} par ${req.member.id} (${req.guild.id})`);
+    if (b.action === "save") return res.json(await messages.save(req.guild, b));
+    if (b.action === "send") return res.json(await messages.send(req.guild, b));
+    res.json(await messages.remove(req.guild, b.id, b.action === "delete"));
   }));
 
   // ---------- lancer une commande ----------
@@ -716,6 +753,14 @@ module.exports = function startWeb(client) {
 
   app.use("/api", api);
   app.use("/api", (req, res) => res.status(404).json({ error: "Introuvable" }));
+
+  // dernier recours : jamais de trace technique envoyée au navigateur (JSON illisible, adresse mal encodée…)
+  app.use((err, req, res, next) => {
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.log("[WEB] erreur :", err);
+    if (res.headersSent) return next(err);
+    res.status(status).json({ error: status === 500 ? "Erreur interne" : "Requête invalide" });
+  });
 
   app.listen(CFG.PORT, () => console.log(`[WEB] panel web en ligne sur le port ${CFG.PORT} (${CFG.BASE_URL})`));
 };

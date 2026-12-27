@@ -18,6 +18,7 @@ module.exports = {
     .addStringOption(o =>
       o.setName("nom")
         .setDescription("Nom du JDR")
+        .setMaxLength(50)
         .setRequired(true)
     )
     .addUserOption(o =>
@@ -38,28 +39,34 @@ module.exports = {
     const nom = interaction.options.getString("nom").toLowerCase().trim();
     const ownerUser = interaction.options.getUser("proprietaire");
     const guild = interaction.guild;
+    if (!nom) return interaction.reply({ content: "❌ Donne un nom au JDR", ephemeral: true });
 
     // la création prend plus de 3 s : on prévient Discord tout de suite
     await interaction.deferReply({ ephemeral: true });
 
-    const owner = await guild.members.fetch(ownerUser.id);
+    const owner = await guild.members.fetch(ownerUser.id).catch(() => null);
+    if (!owner) return interaction.editReply("❌ Le MJ choisi n’est pas sur le serveur");
+
+    // rôles et salons déjà créés, à retirer si la création échoue en route
+    const created = [];
+    const keep = (x) => { created.push(x); return x; };
 
     try {
 
       // ======================
       // ROLES
       // ======================
-      const playersRole = await guild.roles.create({
+      const playersRole = keep(await guild.roles.create({
         name: `joueurs_${nom}`,
         mentionable: true,
         permissions: []
-      });
+      }));
 
-      const mjRole = await guild.roles.create({
+      const mjRole = keep(await guild.roles.create({
         name: `mj_${nom}`,
         mentionable: true,
         permissions: []
-      });
+      }));
 
       await owner.roles.add(mjRole);
 
@@ -72,7 +79,7 @@ module.exports = {
       // ======================
       // CATEGORY
       // ======================
-      const category = await guild.channels.create({
+      const category = keep(await guild.channels.create({
         name: nom,
         type: ChannelType.GuildCategory,
         permissionOverwrites: [
@@ -116,31 +123,31 @@ module.exports = {
           ...specOverwrites,
           ...accessOverwrites
         ]
-      });
+      }));
 
       // ======================
       // CHANNELS
       // ======================
-      await guild.channels.create({
+      keep(await guild.channels.create({
         name: "📢-annonces",
         type: ChannelType.GuildText,
         parent: category.id,
         permissionOverwrites: category.permissionOverwrites.cache
-      });
+      }));
 
-      await guild.channels.create({
+      keep(await guild.channels.create({
         name: "💬-general",
         type: ChannelType.GuildText,
         parent: category.id,
         permissionOverwrites: category.permissionOverwrites.cache
-      });
+      }));
 
-      await guild.channels.create({
+      keep(await guild.channels.create({
         name: "🔊-vocal",
         type: ChannelType.GuildVoice,
         parent: category.id,
         permissionOverwrites: category.permissionOverwrites.cache
-      });
+      }));
 
       // ======================
       // SAVE DB
@@ -154,6 +161,7 @@ module.exports = {
         mjRoleId: mjRole.id,
         ownerId: owner.id
       });
+      created.length = 0; // enregistré : plus rien à annuler
 
       // réglage des permissions MJ choisi pour ce serveur
       await require("../../utils/mjPerms").applyTo(guild, category, mjRole.id).catch(e => console.log("[MJ_PERMS]", e.message));
@@ -169,7 +177,11 @@ module.exports = {
     } catch (err) {
       console.log(err);
 
-      return interaction.editReply("❌ Erreur lors de la création du JDR");
+      const undone = created.length > 0;
+      for (const x of created.reverse()) await x.delete().catch(() => {});
+      return interaction.editReply(undone
+        ? "❌ Erreur lors de la création du JDR (rôles et salons déjà créés retirés)"
+        : "❌ Erreur lors de la création du JDR");
     }
   }
 };

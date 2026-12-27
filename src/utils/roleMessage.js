@@ -3,6 +3,9 @@ const { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits: P } =
 const db = require("../database/mysql");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getRole } = require("./recrutement");
+const { getAccessRoleIds } = require("./accessRoles");
+const { getCmRoles } = require("../database/sessionRepository");
+const { getAllJdr } = require("../database/jdrRepository");
 
 let ready = null;
 const ensure = () => ready || (ready = db.query("CREATE TABLE IF NOT EXISTS jdr_rolemsg (guildId VARCHAR(32) PRIMARY KEY, data TEXT) DEFAULT CHARSET=utf8mb4")
@@ -15,8 +18,20 @@ async function load(guildId) {
 
 // jamais de rôle à pouvoirs : n'importe quel membre peut cliquer
 const DANGER = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageMessages, P.ManageWebhooks, P.KickMembers,
-  P.BanMembers, P.ModerateMembers, P.MentionEveryone, P.ManageNicknames, P.ViewAuditLog, P.ManageThreads, P.MoveMembers, P.MuteMembers];
+  P.BanMembers, P.ModerateMembers, P.MentionEveryone, P.ManageNicknames, P.ViewAuditLog, P.ManageThreads, P.MoveMembers, P.MuteMembers,
+  P.DeafenMembers, P.ManageEvents, P.ManageGuildExpressions, P.ViewGuildInsights].filter(Boolean);
 const safe = role => !!role && role.id !== role.guild.id && !role.managed && role.editable && !DANGER.some(p => role.permissions.has(p, false));
+
+// rôles sans pouvoir sur Discord mais qui donnent des droits dans le bot (gestionnaires, staff, modos, CM, MJ d'un JDR)
+async function reservedRoles(guild) {
+  const [access, cm, jdrs] = await Promise.all([getAccessRoleIds(guild), getCmRoles(guild.id), getAllJdr(guild.id)]);
+  return new Set([...access, ...cm, ...jdrs.map(j => j.mjRoleId)]);
+}
+// filtre à utiliser partout où un membre peut se donner un rôle
+async function safeFor(guild) {
+  const reserved = await reservedRoles(guild);
+  return role => safe(role) && !reserved.has(role.id);
+}
 
 async function notifRoles(guild) {
   const s = await getGuildSettings(guild.id);
@@ -24,9 +39,10 @@ async function notifRoles(guild) {
 }
 
 async function state(guild) {
+  const ok = await safeFor(guild);
   return {
     saved: await load(guild.id), notifs: await notifRoles(guild),
-    roles: [...guild.roles.cache.values()].filter(safe).sort((a, b) => b.position - a.position).map(r => ({ id: r.id, name: r.name })),
+    roles: [...guild.roles.cache.values()].filter(ok).sort((a, b) => b.position - a.position).map(r => ({ id: r.id, name: r.name })),
     channels: [...guild.channels.cache.values()].filter(c => c.type === 0 || c.type === 5).sort((a, b) => a.rawPosition - b.rawPosition).map(c => ({ id: c.id, name: c.name }))
   };
 }
@@ -52,9 +68,10 @@ async function publish(guild, action, body) {
   if (!channel || (channel.type !== 0 && channel.type !== 5)) return "❌ Choisis un salon textuel";
 
   const notifs = await notifRoles(guild);
+  const ok = await safeFor(guild);
   const picks = ["live", "session", "recrut"].filter(k => body[k]);
   const extra = (Array.isArray(body.extra) ? body.extra : []).map(String);
-  const ids = [...new Set([...picks.map(k => notifs[k]), ...extra])].filter(id => safe(guild.roles.cache.get(id)));
+  const ids = [...new Set([...picks.map(k => notifs[k]), ...extra])].filter(id => ok(guild.roles.cache.get(id)));
   if (!ids.length || ids.length > 25) return "❌ Choisis de 1 à 25 rôles attribuables par le bot";
 
   const components = [];
@@ -83,7 +100,7 @@ async function handle(interaction) {
     const id = interaction.customId.split(":")[1];
     const saved = await load(interaction.guild.id);
     const role = interaction.guild.roles.cache.get(id);
-    if (saved?.messageId !== interaction.message.id || !saved.ids.includes(id) || !safe(role)) return interaction.editReply("❌ Ce rôle n’est plus disponible");
+    if (saved?.messageId !== interaction.message.id || !saved.ids.includes(id) || !(await safeFor(interaction.guild))(role)) return interaction.editReply("❌ Ce rôle n’est plus disponible");
     const has = interaction.member.roles.cache.has(id);
     await interaction.member.roles[has ? "remove" : "add"](role);
     return interaction.editReply(has ? `➖ Rôle **${role.name}** retiré` : `➕ Rôle **${role.name}** ajouté`);
@@ -93,4 +110,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { state, publish, remove, handle };
+module.exports = { safeFor, state, publish, remove, handle };

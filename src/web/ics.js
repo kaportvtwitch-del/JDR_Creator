@@ -1,7 +1,7 @@
 // export .ics du calendrier public : ?s=jdrId,jdrId.groupeId (vide = tout)
 const { getAllJdr } = require("../database/jdrRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
-const { listGroups } = require("../database/groupRepository");
+const { getGroupsByJdr } = require("../database/groupRepository");
 const { attachGroups } = require("../utils/groups");
 const { humanize } = require("./gateway");
 
@@ -18,10 +18,11 @@ function fold(line) {
 }
 
 async function filters(guild) {
-  return Promise.all((await getAllJdr(guild.id)).map(async j => ({
+  const [jdrs, groups] = await Promise.all([getAllJdr(guild.id), getGroupsByJdr(guild.id)]);
+  return jdrs.map(j => ({
     id: String(j.id), name: j.name,
-    groups: (await listGroups(j.id)).map(g => ({ id: g.id, name: g.name }))
-  })));
+    groups: (groups.get(j.id) || []).map(g => ({ id: g.id, name: g.name }))
+  }));
 }
 
 async function calendar(guild, selection, showDescriptions, ownIds = null) {

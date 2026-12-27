@@ -47,7 +47,9 @@ console.log("CLIENT_ID:", process.env.CLIENT_ID);
 console.log("==================================");
 
 process.on("exit", removeLock);
-process.on("SIGINT", () => {
-  removeLock();
-  process.exit();
-});
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    removeLock();
+    process.exit();
+  });
+}

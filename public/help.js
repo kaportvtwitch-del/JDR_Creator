@@ -76,9 +76,14 @@ const HELP_SECTIONS = {
     bon: ["Sans salon défini, aucune de ces annonces n’est envoyée.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
   },
   "admin/message": {
-    but: "Faire écrire un message par le bot dans un salon.",
-    actions: ["Choisis le salon, écris le message (2000 caractères maximum), puis valide."],
-    bon: ["Le message est signé par le bot, pas par toi."]
+    but: "Composer, publier et mettre à jour les messages du bot (règlement, annonces…).",
+    actions: [
+      "Choisis **Nouveau message** ou une sauvegarde, donne un nom et un salon.",
+      "Sélectionne du texte puis clique : gras, italique, souligné, barré, encadré ou spoil.",
+      "Active l’**embed** si besoin, ajoute des boutons **rôle** et des boutons **lien**, avec le texte de ton choix (sans texte, un bouton rôle affiche le nom du rôle).",
+      "**Enregistrer** garde le brouillon ; **Envoyer** publie ; **Mettre à jour** modifie le message déjà publié."
+    ],
+    bon: ["2000 caractères maximum, 4096 en embed.", "Les rôles à pouvoirs sont exclus ; le rôle du bot doit être au-dessus des rôles proposés.", "**Retirer de Discord** garde la sauvegarde, **Supprimer** efface les deux."]
   },
   "staff/jdr": {
     but: "Voir, créer et supprimer les JDR du serveur.",

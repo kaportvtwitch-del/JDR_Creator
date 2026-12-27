@@ -56,6 +56,8 @@ function describeCommand(cmd) {
 // ==================================================
 // Valeurs du formulaire -> options de la commande (mêmes types que Discord)
 // ==================================================
+const REMOVALS = new Set(["jdr_joueur_del", "jdr_groupe_joueur_del", "jdr_mj2_del"]);
+
 async function buildOptions(guild, cmd, input = {}) {
   const spec = cmd.data.toJSON();
   const values = {};
@@ -90,8 +92,10 @@ async function buildOptions(guild, cmd, input = {}) {
         break;
       case 6: {
         const member = await guild.members.fetch(String(v)).catch(() => null);
-        if (!member) throw new UserError("Membre introuvable sur ce serveur");
-        v = { user: member.user, member };
+        // retrait d'une personne déjà partie du serveur : son compte suffit
+        const user = member?.user || (REMOVALS.has(spec.name) && /^\d{17,20}$/.test(v) && (await guild.client.users.fetch(String(v)).catch(() => null)));
+        if (!user) throw new UserError("Membre introuvable sur ce serveur");
+        v = { user, member };
         break;
       }
       case 7: {

@@ -111,6 +111,8 @@ async function handle(interaction) {
     const jdr = e && await getJdr(e.guildId, e.jdrId);
     const guild = e && interaction.client.guilds.cache.get(e.guildId);
     if (!jdr || !guild || e.status === "ignored") return reply("❌ Résumé introuvable");
+    // boutons reçus en MP : la personne doit être encore sur le serveur
+    if (!(await guild.members.fetch(interaction.user.id).catch(() => null))) return reply("⛔ Tu n’es plus sur ce serveur");
     const isMj = (await mjIds(jdr)).includes(interaction.user.id);
     const isAuthor = e.authorId === interaction.user.id && e.status !== "published";
     if (!isMj && !(isAuthor && ["write", "send"].includes(action))) return reply("⛔ Action réservée au MJ");
