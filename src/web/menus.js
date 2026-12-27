@@ -45,9 +45,10 @@ const MENUS = [
     ]
   },
   {
-    id: "semaine", label: "Semaine", icon: "📣", level: "week",
+    id: "semaine", label: "Joueur", icon: "🎭", level: "week",
     sections: [
-      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] }
+      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] },
+      { id: "journal_joueur", label: "Journal des parties", icon: "📖", commands: ["__journal_lecture"] }
     ]
   },
   {

@@ -401,6 +401,23 @@ module.exports = function startWeb(client) {
     res.json({ message: "✅ Résumé publié" });
   }));
 
+  // journal en lecture : joueurs (leurs JDR et groupes), MJ (leurs JDR), CM et plus (tout) ; jamais la note privée
+  api.get("/guilds/:gid/journal-lecture", guildCtx, wrap(async (req, res) => {
+    if (!req.access.week) return res.status(403).json({ error: "Accès refusé" });
+    const mine = new Set(req.access.manageable.map(j => j.id));
+    const list = [];
+    for (const j of req.access.jdrs) {
+      const full = req.access.cm || mine.has(j.id);
+      if (!full && !req.member.roles.cache.has(j.playersRoleId)) continue;
+      const groups = await listGroups(j.id);
+      const entries = (await journal.entries(j.id)).filter(e => e.status === "published" &&
+        (full || !e.groupId || groups.some(g => g.id === e.groupId && g.members.includes(req.member.id))));
+      list.push({ id: j.id, name: j.name, entries: entries.map(e => ({
+        title: e.title, summary: e.summary, startTs: Number(e.startTs), group: groups.find(g => g.id === e.groupId)?.name || null })) });
+    }
+    res.json({ jdrs: list });
+  }));
+
   // ---------- lancer une commande ----------
   api.post("/guilds/:gid/run", guildCtx, wrap(async (req, res) => {
     if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });

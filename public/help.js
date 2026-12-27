@@ -20,7 +20,7 @@ const HELP_MENUS = {
   admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps.",
   staff: "La vie du serveur au quotidien : les JDR, toutes les sessions, les streamers et les styles.",
   mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
-  semaine: "Le planning des sessions, pratique pour préparer les annonces.",
+  semaine: "Ton calendrier et le journal des parties.",
   aide: "L’aide courte du bot, la même que sur Discord."
 };
 
@@ -171,6 +171,11 @@ const HELP_SECTIONS = {
     but: "Prévenir tes joueurs avant les sessions.",
     actions: ["Active ou coupe les rappels envoyés 24 h et 1 h avant.", "Choisis le salon d’annonces du JDR."],
     bon: ["Les rappels sont activés par défaut.", "Sans salon choisi, le bot en cherche un dont le nom contient « annonces » dans la catégorie du JDR.", "Un MJ choisit un salon de sa catégorie ; un gestionnaire, n’importe lequel."]
+  },
+  "semaine/journal_joueur": {
+    but: "Relire les résumés des parties.",
+    actions: ["Choisis un JDR.", "Ouvre un résumé pour le lire."],
+    bon: ["Un joueur voit les résumés de ses JDR et de ses groupes ; un MJ ceux de ses JDR ; les CM, gestionnaires et admins voient tout.", "Les notes privées des MJ n’apparaissent jamais ici."]
   },
   "semaine/semaine": {
     but: "Voir d’un coup d’œil les sessions du serveur.",

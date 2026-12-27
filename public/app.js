@@ -693,6 +693,28 @@ function journalView() {
   return card;
 }
 
+function journalLectureView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  let jdrs = [], pj = "";
+  const draw = () => {
+    const j = jdrs.find(x => x.id === pj);
+    card.replaceChildren(
+      h("div", { class: "tbl-head" }, h("h3", { text: "📖 Journal des parties" }), h("span", { class: "grow" }),
+        jdrSelect(jdrs, pj, (v) => { pj = v; draw(); })),
+      ...(!j ? [h("div", { class: "empty-state", text: jdrs.length ? "Choisis un JDR" : "Aucun JDR" })]
+        : !j.entries.length ? [h("div", { class: "empty-state", text: "Aucun résumé pour l’instant" })]
+        : j.entries.map(e => {
+          const text = h("p", { text: e.summary });
+          Object.assign(text.style, { whiteSpace: "pre-wrap" });
+          return h("details", { class: "recrut-item" },
+            h("summary", { text: `${fmtDate(e.startTs)}${e.group ? ` · ${e.group}` : ""} · ${e.title}` }), text);
+        })));
+  };
+  api(`/guilds/${state.gid}/journal-lecture`).then((r) => { jdrs = r.jdrs; if (jdrs.length === 1) pj = jdrs[0].id; draw(); })
+    .catch(err => card.replaceChildren(sub(err.message)));
+  return card;
+}
+
 function sondagesView() {
   let jdrs = [], pj = "";
   const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
@@ -1067,7 +1089,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __journal: journalView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
