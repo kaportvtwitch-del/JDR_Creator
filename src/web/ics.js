@@ -1,9 +1,10 @@
 // export .ics du calendrier public : ?s=jdrId,jdrId.groupeId (vide = tout)
 const { getAllJdr } = require("../database/jdrRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
-const { listGroups } = require("../database/groupRepository");
+const { getGroupsByJdr } = require("../database/groupRepository");
 const { attachGroups } = require("../utils/groups");
 const { humanize } = require("./gateway");
+const { plain } = require("../utils/richText");
 
 const stamp = ts => new Date(ts).toISOString().replace(/[-:]|\.\d{3}/g, "");
 const esc = t => String(t || "").replace(/\\/g, "\\\\").replace(/[;,]/g, "\\$&").replace(/\r?\n/g, "\\n");
@@ -18,13 +19,14 @@ function fold(line) {
 }
 
 async function filters(guild) {
-  return Promise.all((await getAllJdr(guild.id)).map(async j => ({
+  const [jdrs, groups] = await Promise.all([getAllJdr(guild.id), getGroupsByJdr(guild.id)]);
+  return jdrs.map(j => ({
     id: String(j.id), name: j.name,
-    groups: (await listGroups(j.id)).map(g => ({ id: g.id, name: g.name }))
-  })));
+    groups: (groups.get(j.id) || []).map(g => ({ id: g.id, name: g.name }))
+  }));
 }
 
-async function calendar(guild, selection, showDescriptions) {
+async function calendar(guild, selection, showDescriptions, ownIds = null) {
   const names = new Map((await getAllJdr(guild.id)).map(j => [String(j.id), j.name]));
   const wanted = selection ? selection.split(",").map(v => v.split(".")) : null;
   const rows = (await getUpcomingSessions(guild.id, Date.now() - 30 * 86400000)).filter(s =>
@@ -38,7 +40,7 @@ async function calendar(guild, selection, showDescriptions) {
     lines.push("BEGIN:VEVENT", `UID:session-${s.id}@jdrchitecte`, `DTSTAMP:${stamp(Date.now())}`,
       `DTSTART:${stamp(s.startTs)}`, `DTEND:${stamp(s.startTs + s.durationMin * 60000)}`,
       `SUMMARY:${esc(`${name} : ${await humanize(guild, s.title)}`)}`);
-    if (showDescriptions) lines.push(`DESCRIPTION:${esc(await humanize(guild, s.description))}`);
+    if (showDescriptions && (!ownIds || ownIds.has(s.jdrId))) lines.push(`DESCRIPTION:${esc(await humanize(guild, plain(s.description)))}`);
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

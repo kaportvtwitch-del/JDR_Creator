@@ -96,13 +96,15 @@ function apiRoutes(api, guildCtx, wrap) {
 
   // export agenda depuis le panel (tout membre connecté au panel)
   api.get("/guilds/:gid/ics/filtres", guildCtx, wrap(async (req, res) => {
+    if (!req.access.week) return res.status(403).json({ error: "Accès refusé" });
     const cfg = await repo.getEmbed(req.guild.id);
     res.json({ jdrs: await ics.filters(req.guild), publicUrl: cfg ? `${CFG.BASE_URL}/embed/${cfg.token}/sessions.ics` : null });
   }));
   api.get("/guilds/:gid/ics/sessions.ics", guildCtx, wrap(async (req, res) => {
+    if (!req.access.week) return res.status(403).json({ error: "Accès refusé" });
     const cfg = await repo.getEmbed(req.guild.id);
     res.attachment("sessions-jdr.ics").type("text/calendar; charset=utf-8");
-    res.send(await ics.calendar(req.guild, String(req.query.s || ""), !!cfg?.showDescriptions));
+    res.send(await ics.calendar(req.guild, String(req.query.s || ""), !!cfg?.showDescriptions, req.access.cm ? null : req.access.ownIds));
   }));
 
   api.get("/guilds/:gid/embed", guildCtx, adminOnly, wrap(async (req, res) => {

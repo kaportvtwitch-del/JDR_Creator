@@ -1,3 +1,4 @@
+const { cut } = require("./richText");
 const { EmbedBuilder } = require("discord.js");
 const { getJdr } = require("../database/jdrRepository");
 const {
@@ -34,7 +35,7 @@ async function sendReminder(client, session, k) {
 
   const startUnix = Math.floor(session.startTs / 1000);
   let desc = session.description || "";
-  if (desc.length > 500) desc = desc.slice(0, 500) + "…";
+  desc = cut(desc, 500);
 
   const embed = new EmbedBuilder()
     .setTitle(`⏰ Rappel — session dans ${k.label}`)
@@ -51,12 +52,16 @@ async function sendReminder(client, session, k) {
   const gField = await groupField(session);
   if (gField) embed.spliceFields(1, 0, gField);
 
+  if (k.offset === 24 * 3600000) await require("./journal").addRecap(embed, session).catch(e => console.log("[JOURNAL]", e.message));
+
   // groupe : mention directe des joueurs du groupe ; sinon le rôle de tout le JDR
   const mention = await mentionFor(session, jdr, guild);
   await channel.send({ ...mention, embeds: [embed] });
 }
 
 async function checkReminders(client) {
+  await require("./journal").checkEnded(client).catch(e => console.log("[JOURNAL]", e.message));
+
   const now = Date.now();
 
   for (const k of REMINDER_KINDS) {
@@ -90,7 +95,7 @@ async function sendStartAnnouncement(client, session, channelId, roleId = null) 
   if (!channel || !channel.isTextBased()) return;
 
   let desc = session.description || "";
-  if (desc.length > 1500) desc = desc.slice(0, 1500) + "…";
+  desc = cut(desc, 1500);
 
   const embed = new EmbedBuilder()
     .setTitle("🎲 Session en cours !")

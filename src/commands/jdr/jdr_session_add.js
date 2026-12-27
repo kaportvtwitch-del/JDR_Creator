@@ -30,7 +30,7 @@ module.exports = {
         .setRequired(true)
     )
     .addStringOption(o =>
-      o.setName("duree").setDescription("Durée estimée : 3h, 2h30, 90min").setRequired(true)
+      o.setName("duree").setDescription("Durée estimée : 3h, 2h30, 90min").setRequired(true).setAutocomplete(true)
     )
     .addStringOption(o =>
       o.setName("description").setDescription("Description de la session").setRequired(true).setMaxLength(1500)

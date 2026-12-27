@@ -276,3 +276,32 @@ main > a.btn { display: inline-block; }
   .cal-head .grow { display: none; }
   .cal-head > .btn:last-child { flex: 1 1 100%; }
 }
+
+/* recrutement : interrupteur et lignes empilées */
+input.switch { appearance: none; -webkit-appearance: none; width: 3.2rem; height: 1.8rem; flex: none; margin: 0; padding: 0; border-radius: 1rem; background: var(--line); position: relative; cursor: pointer; }
+input.switch::after { content: ""; position: absolute; top: .2rem; left: .2rem; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: #fff; transition: .15s; }
+input.switch:checked { background: #3ba55d; }
+input.switch:checked::after { left: 1.6rem; }
+input.switch:disabled { opacity: .5; cursor: default; }
+.recrut-item { border-top: 1px solid var(--line); padding: 1rem 0; overflow-wrap: anywhere; }
+.recrut-line { display: flex; align-items: center; justify-content: space-between; gap: .8rem; margin: .4rem 0; }
+input.recrut-num { width: 5rem; flex: none; }
+.recrut-cand { margin-top: .8rem; }
+.recrut-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .4rem; }
+
+/* éditeur de messages */
+.rt-bar { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 .4rem; }
+.rt-bar .btn { min-width: 2.6rem; }
+.rt-b { font-weight: 800; } .rt-i { font-style: italic; } .rt-u { text-decoration: underline; } .rt-s { text-decoration: line-through; }
+.rt-editor { min-height: 10rem; max-height: 26rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rt-editor:empty::before { content: attr(data-placeholder); opacity: .5; }
+.rt-count { text-align: right; font-size: .8rem; opacity: .7; margin-top: .2rem; } .rt-count.over { color: var(--bad); opacity: 1; font-weight: 700; }
+.spoil { display: inline; border: 0; padding: 0 .2rem; border-radius: 4px; background: #6668; color: transparent; white-space: pre-wrap; text-align: left; cursor: pointer; }
+.spoil:not(.open) * { color: transparent; }
+.spoil.open { background: #6664; color: inherit; }
+.duration { display: flex; gap: .5rem; }
+.duration select { flex: 1; min-width: 0; }
+.rt-view { white-space: pre-wrap; overflow-wrap: anywhere; }
+td .rt-editor { min-height: 6rem; }
+.rt-editor [data-s="c"], .rt-view [data-s="c"] { background: #8885; border-radius: 4px; padding: 0 .2rem; font-family: monospace; }
+.rt-editor [data-s="p"], .rt-view [data-s="p"] { background: #6668; border-radius: 4px; outline: 1px dashed #aaa; }

@@ -11,12 +11,12 @@ const MENUS = [
     id: "admin", label: "Admin", icon: "👑", level: "admin",
     sections: [
       { id: "roles", label: "Gestion des rôles", icon: "🧩", commands: ["__roles_sync", "__roles_mjrole", "__roles_gestion", "__roles_staff", "__roles_modo", "__roles_cm", "__roles_spec", "jdr_acces_sync", "jdr_mjrole_list", "jdr_mjrole_add", "jdr_mjrole_del", "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del", "jdr_staff_list", "jdr_staff_add", "jdr_staff_del", "jdr_modo_list", "jdr_modo_add", "jdr_modo_del", "jdr_cm_list", "jdr_cm_add", "jdr_cm_del", "jdr_spec_list", "jdr_spec_add", "jdr_spec_del"] },
-      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["jdr_mj_perms"] },
+      { id: "permmj", label: "Permissions des MJ", icon: "🔑", commands: ["__permmj"] },
       { id: "forum", label: "Forum des JDR", icon: "📚", commands: ["__forum", "jdr_forum_set", "jdr_forum_sync"] },
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
       { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
-      { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
-      { id: "message", label: "Messages du bot", icon: "✉️", commands: ["jdr_message"] }
+      { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "__rolemsg", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
+      { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] }
     ]
   },
   {
@@ -37,15 +37,18 @@ const MENUS = [
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "__sondages", "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider"] },
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add"] },
+      { id: "recrutement", label: "Recrutement", icon: "✋", commands: ["__recrutement"] },
+      { id: "journal", label: "Journal", icon: "📖", commands: ["__journal"] },
       { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
       { id: "profil", label: "Profil du JDR", icon: "📖", level: "mjfull", commands: ["__profil", "jdr_profil"] },
       { id: "rappels", label: "Rappels & annonces", icon: "⏰", level: "mjfull", commands: ["__rappels", "jdr_rappel", "jdr_annonce_salon"] }
     ]
   },
   {
-    id: "semaine", label: "Semaine", icon: "📣", level: "week",
+    id: "semaine", label: "Joueur", icon: "🎭", level: "week",
     sections: [
-      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] }
+      { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] },
+      { id: "journal_joueur", label: "Journal des parties", icon: "📖", commands: ["__journal_lecture"] }
     ]
   },
   {
@@ -145,7 +148,7 @@ const FIELDS = {
   jdr_delete: { id: { kind: "autocomplete" } },
   jdr_sondage_add: { dates: { kind: "datelist" } },
   jdr_sondage_valider: { autre_date: { kind: "datetime" } },
-  "*": { date: { kind: "datetime" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
+  "*": { date: { kind: "datetime" }, duree: { kind: "duration" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
 };
 
 

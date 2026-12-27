@@ -33,7 +33,7 @@ module.exports = {
       o.setName("date").setDescription("Nouveau début : JJ/MM/AAAA HH:mm (heure de Paris)")
     )
     .addStringOption(o =>
-      o.setName("duree").setDescription("Nouvelle durée : 3h, 2h30, 90min")
+      o.setName("duree").setDescription("Nouvelle durée : 3h, 2h30, 90min").setAutocomplete(true)
     )
     .addStringOption(o =>
       o.setName("description").setDescription("Nouvelle description").setMaxLength(1500)

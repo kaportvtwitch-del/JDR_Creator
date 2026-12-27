@@ -1,7 +1,7 @@
 const { getAllJdr } = require("../database/jdrRepository");
 const { getCoMjJdrIds } = require("../database/accessRepository");
 const { isAdmin, isAllowed } = require("../utils/permissions");
-const { canViewWeek } = require("../utils/sessionUtils");
+const { getCmRoles } = require("../database/sessionRepository");
 const { MENUS } = require("./menus");
 
 // Les fonctions de permissions du bot lisent interaction.guild / member / user :
@@ -12,11 +12,13 @@ async function getAccess(guild, member) {
   const ctx = asInteraction(guild, member);
 
   const admin = isAdmin(ctx);
-  const staff = await isAllowed(ctx);
-  const cm = await canViewWeek(ctx);
-
-  const jdrs = await getAllJdr(guild.id);
-  const co = await getCoMjJdrIds(guild.id, member.id);
+  const [staff, cmRoles, jdrs, co] = await Promise.all([
+    isAllowed(ctx),
+    getCmRoles(guild.id),
+    getAllJdr(guild.id),
+    getCoMjJdrIds(guild.id, member.id)
+  ]);
+  const cm = staff || cmRoles.some(id => member.roles.cache.has(id)); // même règle que canViewWeek
   const isFull = (j) => j.ownerId === member.id || member.roles.cache.has(j.mjRoleId);
 
   // manageable : joueurs, groupes, sessions (MJ secondaire compris)
@@ -30,9 +32,11 @@ async function getAccess(guild, member) {
   const mjowner = staff || owned.length > 0;
 
   // planning de la semaine : gestionnaires, CM et MJ (un MJ n'est pas forcément CM, et inversement)
-  const week = cm || mj;
+  const player = jdrs.filter(j => member.roles.cache.has(j.playersRoleId));
+  const week = cm || mj || player.length > 0;
+  const ownIds = new Set([...manageable, ...player].map(j => j.id)); // descriptifs visibles hors CM
 
-  return { admin, staff, cm, mj, mjfull, mjowner, week, jdrs, manageable, full, owned, all: true };
+  return { admin, staff, cm, mj, mjfull, mjowner, week, ownIds, jdrs, manageable, full, owned, all: true };
 }
 
 const visibleMenus = (access) =>

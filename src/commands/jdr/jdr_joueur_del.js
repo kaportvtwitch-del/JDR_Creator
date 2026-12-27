@@ -40,7 +40,10 @@ module.exports = {
       });
     }
 
-    const target = await interaction.guild.members.fetch(user.id);
+    // l'opération peut dépasser les 3 s accordées par Discord
+    await interaction.deferReply({ ephemeral: true });
+
+    const target = await interaction.guild.members.fetch(user.id).catch(() => null);
 
     // ======================
     // DB DELETE
@@ -56,11 +59,12 @@ module.exports = {
     // ======================
     // REMOVE ROLE JOUEUR
     // ======================
-    await target.roles.remove(jdr.playersRoleId).catch(() => null);
+    // déjà parti du serveur : il n'a plus de rôle à retirer
+    const roleOk = !target || await target.roles.remove(jdr.playersRoleId).then(() => true, () => false);
 
-    return interaction.reply({
-      content: `🗑️ ${user.tag} retiré du JDR **${jdr.name}**`,
-      ephemeral: true
-    });
+    return interaction.editReply(`🗑️ ${user.tag} retiré du JDR **${jdr.name}**` +
+      (roleOk ? "" : "\n⚠️ Rôle joueur non retiré : vérifie que le rôle du bot est au-dessus"));
   }
 };
+// fiche du forum (places, recrutement) à jour après la commande
+module.exports.execute = require("../../utils/recrutement").after(module.exports.execute);

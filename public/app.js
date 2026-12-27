@@ -13,6 +13,7 @@ function h(tag, props = {}, ...children) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "text") el.textContent = v;
+    else if (k === "style") el.style.cssText = v; // l'attribut style est bloqué par la CSP
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat(Infinity)) {
@@ -45,26 +46,8 @@ const paris = (opts) => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Par
 const fmtDate = (ts) => paris({ weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(ts));
 const fmtDur = (min) => { const hh = Math.floor(min / 60), m = min % 60; return hh ? (m ? `${hh}h${String(m).padStart(2, "0")}` : `${hh}h`) : `${m} min`; };
 
-// mini-markdown Discord (**gras**, *italique*, `code`, ~~barré~~) sur du texte déjà échappé
-function md(text) {
-  const frag = document.createDocumentFragment();
-  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|__[^_\n]+__)/g;
-  let last = 0, m;
-  while ((m = re.exec(text))) {
-    if (m.index > last) frag.append(text.slice(last, m.index));
-    const tok = m[0];
-    let el;
-    if (tok.startsWith("`")) el = h("code", { text: tok.slice(1, -1) });
-    else if (tok.startsWith("**")) el = h("strong", { text: tok.slice(2, -2) });
-    else if (tok.startsWith("~~")) el = h("s", { text: tok.slice(2, -2) });
-    else if (tok.startsWith("__")) el = h("u", { text: tok.slice(2, -2) });
-    else el = h("em", { text: tok.slice(1, -1) });
-    frag.append(el);
-    last = m.index + tok.length;
-  }
-  if (last < text.length) frag.append(text.slice(last));
-  return frag;
-}
+// texte Discord mis en forme (gras, italique, spoil…)
+const md = (text) => RichText.render(text);
 
 function renderMessages(messages, onForce) {
   const box = h("div", { class: "result" });
@@ -140,10 +123,10 @@ function buildField(f, cmdName) {
 
   switch (f.kind) {
     case "textarea": {
-      control = h("textarea", { maxlength: f.maxLength || null });
+      control = rtField({ placeholder: "Ton texte…", max: f.maxLength || 2000 });
       getValue = () => control.value;
-      reset = () => { control.value = ""; };
-      setValue = (v) => { control.value = v || ""; };
+      reset = () => control.setText("");
+      setValue = (v) => control.setText(v);
       break;
     }
     case "datelist": { // plusieurs dates, retirables avant l'envoi
@@ -173,6 +156,39 @@ function buildField(f, cmdName) {
       };
       reset = () => { control.value = ""; };
       setValue = (v) => { control.value = v || ""; }; // format datetime-local : AAAA-MM-JJTHH:mm
+      break;
+    }
+    case "duration": { // heures + minutes ; valeur envoyée : « 3h » ou « 2h30 », comme attendu par le bot
+      const pad = (n) => String(n).padStart(2, "0");
+      const hours = h("select", { "aria-label": "Heures" }), minutes = h("select", { "aria-label": "Minutes" });
+      // une durée déjà enregistrée hors de la liste (ex. 45 min ou 2h20) y est ajoutée, pour ne pas être modifiée sans le vouloir
+      const fill = (hh, mm) => {
+        const hs = Array.from({ length: 24 }, (_, i) => i + 1), ms = [0, 15, 30, 45];
+        if (hh === 0) hs.unshift(0);
+        if (!ms.includes(mm)) ms.push(mm);
+        hours.replaceChildren(h("option", { value: "" }, "— heures —"), ...hs.map(n => h("option", { value: String(n) }, `${n} h`)));
+        minutes.replaceChildren(...ms.sort((a, b) => a - b).map(n => h("option", { value: String(n) }, `${pad(n)} min`)));
+        hours.value = hh === null ? "" : String(hh);
+        minutes.value = String(mm);
+        limit();
+      };
+      const limit = () => { // 24 h maximum
+        minutes.disabled = hours.value === "24";
+        if (minutes.disabled) minutes.value = "0";
+      };
+      hours.addEventListener("change", limit);
+      control = h("div", { class: "duration" }, hours, minutes);
+      getValue = () => {
+        if (hours.value === "") return "";
+        const mm = Number(minutes.value);
+        return hours.value === "0" ? `${mm}min` : `${hours.value}h${mm ? pad(mm) : ""}`;
+      };
+      reset = () => fill(null, 0);
+      setValue = (v) => {
+        const m = /^(?:(\d+)h)?(\d+)?(?:min)?$/.exec(v || "");
+        if (m && v) fill(Number(m[1] || 0), Number(m[2] || 0)); else reset();
+      };
+      reset();
       break;
     }
     case "number": {
@@ -237,7 +253,7 @@ function buildField(f, cmdName) {
     }
   }
 
-  const label = f.kind === "datelist" ? "Dates proposées (heure de Paris)" : f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.label;
+  const label = f.kind === "datelist" ? "Dates proposées (heure de Paris)" : f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.kind === "duration" ? "Durée estimée" : f.label;
   const el = h("div", { class: "field" }, h("label", {}, label, f.required ? h("span", { class: "req" }, " *") : null), control);
   return { el, getValue, reset, setValue, name: f.name, control };
 }
@@ -315,6 +331,7 @@ function commandCard(name, opts = {}) {
       if (v !== "" && v !== undefined) values[f.name] = v;
     }
 
+    if (fields.some(f => f.control.tooLong)) return toast("Texte trop long : la mise en forme compte aussi", "err");
     if (cmd.danger && !confirm(`${cmd.label} — confirmer cette action ?`)) return;
 
     submit.disabled = true;
@@ -510,6 +527,221 @@ function confirmDate(jdr, poll, choix, ts, reload) {
     h("p", { text: `📅 ${fmtDate(ts)} · ⏱ ${fmtDur(poll.durationMin)}` }),
     ok, " ", h("button", { class: "btn", type: "button", onclick: () => close() }, "Annuler"),
     out));
+}
+
+function permmjView() {
+  const card = h("div", { class: "card cmd" }, h("h3", { text: "🔑 Permissions des MJ dans leurs catégories" }));
+  const out = h("div");
+  api(`/guilds/${state.gid}/mjperms`).then(({ perms }) => {
+    const boxes = perms.map(p => ({ key: p.key, label: p.label, input: h("input", { type: "checkbox" }) }));
+    boxes.forEach((b, i) => { b.input.checked = perms[i].on; });
+    const save = h("button", { class: "btn primary", type: "button" }, "Enregistrer et synchroniser");
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const { messages } = await api(`/guilds/${state.gid}/mjperms`, { method: "POST", body: { perms: boxes.filter(b => b.input.checked).map(b => b.key) } });
+        out.replaceChildren(renderMessages(messages));
+      } catch (err) { toast(err.message, "err"); }
+      save.disabled = false;
+    });
+    card.append(sub("« Voir le salon » reste toujours actif. S’applique aux salons de chaque JDR."),
+      ...boxes.map(b => h("div", {}, h("label", { class: "check" }, b.input, ` ${b.label}`))), save, out);
+  }).catch(err => card.append(sub(err.message)));
+  return card;
+}
+
+// même présentation que Sessions : une carte, les sélecteurs en tête, le contenu empilé
+function recrutementView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  let jdrs = [], pj = "", pg = "";
+  const post = async (body) => {
+    try {
+      const { messages } = await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
+      toast(String(messages[0]?.content || "Fait").replace(/<@!?\d+>/g, "Le joueur").replace(/\*\*/g, ""));
+    } catch (err) { toast(err.message, "err"); }
+    load();
+  };
+  const item = (j) => {
+    const slots = j.slots.filter(s => !pg || String(s.id) === pg);
+    const inputs = [];
+    const box = h("div", { class: "recrut-item" }, h("h4", { text: j.name }));
+    const where = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), h("option", { value: "forum" }, "Sujet du forum (public)"),
+      j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
+    where.value = j.notify;
+    for (const s of slots) {
+      const sw = h("input", { type: "checkbox", role: "switch", class: "switch" });
+      sw.checked = s.open; sw.disabled = !s.canToggle;
+      const n = h("input", { type: "number", min: 0, max: 99, inputmode: "numeric", class: "recrut-num" });
+      if (s.places !== null) n.value = s.places;
+      inputs.push([s, n, sw]);
+      box.append(h("div", { class: "recrut-cand" },
+        h("label", { class: "recrut-line" }, h("strong", { text: s.name ? `👥 ${s.name}` : "Recrutement" }), sw),
+        sub(s.open ? `Ouvert par ${s.openedBy}` : "Fermé"),
+        h("div", { class: "recrut-line" }, h("span", { text: `🪑 Places · ${s.used} inscrit(s)` }), n)));
+    }
+    box.append(sub("Mes notifications de candidature (pour les recrutements que j’ouvre) :"), where,
+      sub("⚠️ Pour recevoir les MP du bot, autorise les messages privés des membres de ce serveur (réglages de confidentialité Discord)."));
+    // rien n’est envoyé avant « Valider » ; les places partent d’abord pour que l’annonce soit juste
+    const save = h("button", { class: "btn primary small", type: "button", onclick: async () => {
+      const todo = inputs.filter(([s, n]) => n.value !== "" && Number(n.value) !== s.places)
+        .map(([s, n]) => ({ jdr: j.id, action: "places", groupId: s.id, places: Number(n.value) }));
+      if (where.value !== j.notify) todo.push({ jdr: j.id, action: "notify", where: where.value }); // avant l’ouverture
+      todo.push(...inputs.filter(([s, , sw]) => sw.checked !== s.open).map(([s, , sw]) => ({ jdr: j.id, action: "toggle", groupId: s.id, open: sw.checked })));
+      if (!todo.length) return toast("Aucun changement à valider");
+      save.disabled = true;
+      try {
+        for (const body of todo) await api(`/guilds/${state.gid}/recrutement`, { method: "POST", body });
+        toast("Recrutement mis à jour");
+      } catch (err) { toast(err.message, "err"); }
+      load();
+    } }, "Valider");
+    box.append(save);
+    for (const c of j.pending.filter(c => !pg || !c.groupId || String(c.groupId) === pg)) {
+      const targets = c.groupId ? j.slots.filter(s => s.id === c.groupId) : j.slots;
+      const group = c.groupId ? targets[0]?.name : null;
+      box.append(h("div", { class: "recrut-cand" }, h("strong", { text: `✋ ${c.name}${group ? ` → ${group}` : ""}` }), sub(c.message || "Pas de message"),
+        h("div", { class: "recrut-actions" },
+          targets.map(s => s.free === 0 ? sub(`${s.name || "JDR"} complet : liste d’attente`) : rowBtn(`✅ Accepter${s.name ? ` → ${s.name}` : ""}`, () => post({ jdr: j.id, action: "ok", id: c.id, groupId: s.id }))),
+          rowBtn("Refuser", () => { if (confirm(`Refuser ${c.name} ?`)) post({ jdr: j.id, action: "no", id: c.id }); }, "danger"))));
+    }
+    return box;
+  };
+  const draw = () => {
+    const current = jdrs.find(j => String(j.id) === pj) || (jdrs.length === 1 ? jdrs[0] : null);
+    const groups = current ? current.slots.filter(s => s.name) : [];
+    const shown = current ? [current] : jdrs;
+    card.replaceChildren(
+      h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutement" }), h("span", { class: "grow" }),
+        jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; pg = ""; draw(); }, "Tous mes JDR") : null,
+        groups.length ? h("select", { class: "tb-select", onchange: (e) => { pg = e.target.value; draw(); } },
+          h("option", { value: "" }, "Tous les groupes"),
+          groups.map(g => h("option", { value: String(g.id), selected: String(g.id) === pg }, g.name))) : null),
+      ...(shown.length ? shown.map(item) : [h("div", { class: "empty-state", text: "Aucun JDR à gérer" })]));
+  };
+  const load = () => api(`/guilds/${state.gid}/recrutement`).then((r) => { jdrs = r.jdrs; draw(); })
+    .catch(err => card.replaceChildren(sub(err.message)));
+  load();
+  return card;
+}
+
+function rolemsgView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  const load = () => api(`/guilds/${state.gid}/rolemsg`).then(({ saved, notifs, roles, channels }) => {
+    const nameOf = (id) => roles.find(r => r.id === id)?.name;
+    const extra = new Set((saved?.extra || []).filter(nameOf));
+    const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
+    channel.value = saved?.channelId || "";
+    const text = rtField({ text: saved?.content, max: 2000 });
+    const boxes = [["live", "Live"], ["session", "Session"], ["recrut", "Recrutement"]].map(([key, label]) => {
+      const input = h("input", { type: "checkbox" });
+      const usable = !!nameOf(notifs[key]);
+      input.checked = usable && !!saved?.[key]; input.disabled = !usable;
+      return { key, input, row: h("div", {}, h("label", { class: "check" }, input, ` ${label} : ${usable ? nameOf(notifs[key]) : "aucun rôle utilisable défini"}`)) };
+    });
+    const chosen = h("div", { class: "recrut-actions" });
+    const paint = () => chosen.replaceChildren(...[...extra].map(id => h("button", { class: "btn small", type: "button", onclick: () => { extra.delete(id); paint(); } }, `${nameOf(id)} ✕`)));
+    const pick = h("select", {}, h("option", { value: "" }, "— rôle supplémentaire —"), roles.map(r => h("option", { value: r.id }, r.name)));
+    const addRole = h("button", { class: "btn small", type: "button", onclick: () => { if (pick.value) { extra.add(pick.value); pick.value = ""; paint(); } } }, "Valider");
+    const send = async (action) => {
+      if (action === "delete" && !confirm("Supprimer le message des rôles ?")) return;
+      if (action === "send" && saved && !confirm("Un message existe déjà : il sera remplacé. Continuer ?")) return;
+      if (action !== "delete" && text.tooLong) return toast("Message trop long : la mise en forme compte aussi", "err");
+      const body = { action, channelId: channel.value, content: text.value, extra: [...extra], ...Object.fromEntries(boxes.map(b => [b.key, b.input.checked])) };
+      try {
+        const { message } = await api(`/guilds/${state.gid}/rolemsg`, { method: "POST", body });
+        const ok = message.startsWith("✅");
+        toast(message, ok ? undefined : "err");
+        if (ok) load(); // en cas d’erreur, la saisie reste en place
+      } catch (err) { toast(err.message, "err"); }
+    };
+    const btn = (label, action, cls, off) => h("button", { class: `btn small ${cls}`, type: "button", disabled: off, onclick: () => send(action) }, label);
+    paint();
+    card.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "🎭 Message des rôles" })),
+      channel, text, ...boxes.map(b => b.row), h("div", { class: "recrut-line" }, pick, addRole), chosen,
+      h("div", { class: "recrut-actions" }, btn("Envoyer", "send", "primary"), btn("Modifier", "edit", "", !saved), btn("Supprimer", "delete", "danger", !saved)));
+  }).catch(err => card.replaceChildren(sub(err.message)));
+  load();
+  return card;
+}
+
+function journalView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  let jdrs = [], pj = "";
+  const post = async (body) => {
+    try {
+      const { message } = await api(`/guilds/${state.gid}/journal`, { method: "POST", body: { jdr: pj, ...body } });
+      toast(message); load();
+    } catch (err) { toast(err.message, "err"); }
+  };
+  const editor = (e) => {
+    const title = h("input", { type: "text", maxlength: 100, placeholder: "Titre" });
+    const summary = rtField({ text: e?.summary, placeholder: "Ce qui s’est passé…", max: 3500 });
+    const note = h("textarea", { rows: 3, maxlength: 1000, placeholder: "Note privée MJ (jamais publiée)" });
+    title.value = e?.title || ""; note.value = e?.note || "";
+    // JDR à groupes : le résumé doit être rattaché à un groupe (ou à tous les joueurs)
+    const groups = (jdrs.find(x => x.id === pj)?.targets || []).filter(t => t.id);
+    const gone = e?.groupId && !groups.some(g => g.id === e.groupId);
+    const group = groups.length || gone ? h("select", {},
+      e ? null : h("option", { value: "" }, "— choisir le groupe —"),
+      h("option", { value: "0" }, "Tous les joueurs"),
+      groups.map(g => h("option", { value: String(g.id) }, `👥 ${g.name}`)),
+      gone ? h("option", { value: String(e.groupId) }, "Groupe supprimé") : null) : null;
+    if (group && e) group.value = String(e.groupId || 0);
+    return h("div", {}, group, title, summary, note, h("button", { class: "btn primary small", type: "button",
+      onclick: () => group && group.value === "" ? toast("Choisis le groupe du résumé", "err")
+        : summary.tooLong ? toast("Résumé trop long : la mise en forme compte aussi", "err") : post({ id: e?.id, groupId: group ? Number(group.value) : null, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
+  };
+  const draw = () => {
+    const j = jdrs.find(x => x.id === pj);
+    const head = h("div", { class: "tbl-head" }, h("h3", { text: "📖 Journal" }), h("span", { class: "grow" }),
+      jdrSelect(jdrs, pj, (v) => { pj = v; draw(); }));
+    if (!j) return card.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR" }));
+    const channel = h("select", {}, h("option", { value: "" }, "Sujet du forum"), j.channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
+    channel.value = j.cfg.channelId || "";
+    const reminder = h("input", { type: "checkbox", role: "switch", class: "switch" });
+    reminder.checked = !!j.cfg.reminder;
+    const sends = j.targets.map(t => {
+      const input = h("input", { type: "checkbox", role: "switch", class: "switch" });
+      input.checked = t.on;
+      return { id: t.id, input, row: h("label", { class: "recrut-line" }, t.id ? `👥 ${t.name}` : t.name, input) };
+    });
+    const notify = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
+    notify.value = j.notify || "";
+    card.replaceChildren(head, sub("Où recevoir MES messages du journal pour ce JDR :"), notify,
+      sub("⚠️ Pour les MP : autorise les messages privés des membres de ce serveur. Choisis de préférence un salon réservé aux MJ."),
+      sub("Demander un résumé après la session (MP au MJ) :"), ...sends.map(x => x.row), sub("Publier les résumés dans :"), channel,
+      h("label", { class: "recrut-line" }, "Rappeler le dernier résumé 24 h avant", reminder),
+      h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", notify: notify.value, channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),
+      h("details", { class: "recrut-item" }, h("summary", { text: "➕ Écrire un résumé" }), editor()),
+      ...j.entries.map(e => h("details", { class: "recrut-item" },
+        h("summary", { text: `${fmtDate(Number(e.startTs))}${e.groupId ? ` · ${j.targets.find(t => t.id === e.groupId)?.name || "groupe supprimé"}` : ""} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
+        editor(e), rowBtn("🗑 Supprimer", () => { if (confirm("Supprimer ce résumé ?")) post({ id: e.id, action: "delete" }); }, "danger"))));
+  };
+  const load = () => api(`/guilds/${state.gid}/journal`).then((r) => { jdrs = r.jdrs; if (!pj && jdrs.length === 1) pj = jdrs[0].id; draw(); })
+    .catch(err => card.replaceChildren(sub(err.message)));
+  load();
+  return card;
+}
+
+function journalLectureView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  let jdrs = [], pj = "";
+  const draw = () => {
+    const j = jdrs.find(x => x.id === pj);
+    card.replaceChildren(
+      h("div", { class: "tbl-head" }, h("h3", { text: "📖 Journal des parties" }), h("span", { class: "grow" }),
+        jdrSelect(jdrs, pj, (v) => { pj = v; draw(); })),
+      ...(!j ? [h("div", { class: "empty-state", text: jdrs.length ? "Choisis un JDR" : "Aucun JDR" })]
+        : !j.entries.length ? [h("div", { class: "empty-state", text: "Aucun résumé pour l’instant" })]
+        : j.entries.map(e => {
+          const text = h("p", { class: "msg" }, md(e.summary));
+          return h("details", { class: "recrut-item" },
+            h("summary", { text: `${fmtDate(e.startTs)}${e.group ? ` · ${e.group}` : ""} · ${e.title}` }), text);
+        })));
+  };
+  api(`/guilds/${state.gid}/journal-lecture`).then((r) => { jdrs = r.jdrs; if (jdrs.length === 1) pj = jdrs[0].id; draw(); })
+    .catch(err => card.replaceChildren(sub(err.message)));
+  return card;
 }
 
 function sondagesView() {
@@ -719,6 +951,7 @@ const notifsView = () => settingsCard("🔔 Réglages des notifications", [
   { key: "general", label: "Salon des notifications (lives Twitch et annonces de session)", cmd: "jdr_annonce", field: "salon", types: [0, 5] },
   { key: "twitchRole", label: "Rôle notifié : live Twitch", cmd: "jdr_notification_twitch", field: "role", type: "role" },
   { key: "sessionRole", label: "Rôle notifié : début de session", cmd: "jdr_notification_session", field: "role", type: "role" },
+  { key: "recrutRole", label: "Rôle notifié : ouverture d’un recrutement", cmd: "jdr_notification_recrutement", field: "role", type: "role" },
   { key: "term", label: "Terme recherché dans les lives", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
 ]);
 
@@ -745,6 +978,7 @@ function jdrSettingsCard(title, defs, { single = false } = {}) {
     if (!s.jdr) return root.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR." }));
 
     const changes = []; // en mode single : un lecteur de changement par ligne
+    const tooLong = [];
     const toOption = (o) => h("option", { value: o.value }, o.label);
     // options avec « group » (salons) : rangées sous le nom de leur catégorie
     const grouped = (options) => {
@@ -766,12 +1000,12 @@ function jdrSettingsCard(title, defs, { single = false } = {}) {
           input = h("select", {}, h("option", { value: "" }, "Choisir…"), grouped(options));
           if (options.some(o => o.value === value)) input.value = value;
         } else {
-          input = h("textarea", { maxlength: 400, rows: 4, placeholder: "Descriptif du JDR (vide pour effacer)" });
-          input.value = value;
+          input = rtField({ text: value, placeholder: "Descriptif du JDR (vide pour effacer)", max: 400 });
         }
         const found = options?.find(o => o.value === value);
         const current = options ? found && (found.group ? `${found.label} (${found.group})` : found.label) : value;
         const initial = input.value;
+        tooLong.push(() => input.tooLong);
         changes.push(() => (input.value === initial || (options && !input.value) ? null : [d.key, input.value.trim() || "-"]));
         const save = () => {
           if (options && !input.value) return toast("Choisis d’abord une valeur", "err");
@@ -779,12 +1013,13 @@ function jdrSettingsCard(title, defs, { single = false } = {}) {
         };
         return h("tr", {},
           h("td", {}, h("strong", { text: d.label })),
-          h("td", { text: current || d.empty || "❌ Non défini" }),
+          !options && current ? h("td", {}, rtPreview(current)) : h("td", { text: current || d.empty || "❌ Non défini" }),
           h("td", {}, input, single ? null : [" ", h("button", { class: "btn small", type: "button", onclick: save }, "Enregistrer")]));
       })));
 
     const saveAll = () => {
       const values = Object.fromEntries(changes.map(read => read()).filter(Boolean));
+      if (tooLong.some(read => read())) return toast("Texte trop long : la mise en forme compte aussi", "err");
       if (!Object.keys(values).length) return toast("Aucune modification à enregistrer", "err");
       quickRun(defs[0].cmd, { jdr: s.jdr, ...values }, "Profil enregistré", load);
     };
@@ -885,7 +1120,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };
@@ -893,7 +1128,7 @@ const VIEWS = {
 // formulaires remplacés par les boutons des tableaux (les commandes restent autorisées côté serveur)
 const COVERED = new Set([
   "jdr_create", "jdr_proprietaire", "jdr_historique",
-  "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider",
+  "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider", "jdr_notification_recrutement",
   "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del",
   "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add",
   "jdr_style_liste", "jdr_style_add", "jdr_style_delete",
@@ -1120,7 +1355,11 @@ function exportBox() {
         : [check(j.id, j.name)]));
     }
     box.append(link);
-    if (field) box.append(sub("Lien d’abonnement (mise à jour automatique) :"), field);
+    if (!field) return box.append(sub("Abonnement automatique indisponible : un administrateur doit activer le calendrier public."));
+    box.append(sub("Abonnement (mise à jour automatique) :"),
+      h("button", { class: "btn small", type: "button", onclick: () => { location.href = field.value.replace(/^https?:/, "webcal:"); } }, "📲 S’abonner"), " ",
+      h("button", { class: "btn small", type: "button", onclick: () => navigator.clipboard.writeText(field.value).then(() => toast("Lien copié"), () => field.select()) }, "📋 Copier le lien"),
+      field);
   }).catch(() => box.append(sub("Export indisponible pour le moment")));
   return box;
 }

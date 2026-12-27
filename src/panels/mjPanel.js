@@ -200,6 +200,10 @@ async function showJdrMenu(interaction, jdr) {
         ...(owner ? [button(cid("j_mj2", id), "🎙️ MJ secondaires")] : [])
       ),
       row(
+        button(cid("j_poll", id), "🗳️ Sondages"),
+        button(cid("j_rec", id), "✋ Recrutement")
+      ),
+      row(
         button(cid("mj"), "⬅ Autre JDR"),
         button(cid("home"), "🏠 Accueil")
       )
@@ -284,7 +288,7 @@ const actions = {
   j_gmem_back: withJdr(async (interaction, jdr, [gid]) => showGroupMembers(interaction, jdr, gid)),
 
   j_gpadd: withJdr((interaction, jdr, [gid]) => render(interaction, {
-    embeds: [embed("➕ Joueur dans le groupe", `JDR **${jdr.name}** : choisis le joueur (déjà joueur du JDR) 👇`, 0x57f287)],
+    embeds: [embed("➕ Joueur dans le groupe", `JDR **${jdr.name}** : choisis le joueur (ajouté aussi au JDR s’il n’y est pas) 👇`, 0x57f287)],
     components: [userSelect(cid("j_gpadd_ok", `${jdr.id}:${gid}`), "Joueur à ajouter"), row(button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour"))]
   })),
 
@@ -551,5 +555,7 @@ const actions = {
   j_ann_ok: withFullJdr((interaction, jdr) =>
     runCommand(interaction, "jdr_annonce_salon", { jdr: jdr.id, salon: interaction.channels.first() }))
 };
+
+Object.assign(actions, require("./mjExtra")(withJdr, withFullJdr));
 
 module.exports = { actions };

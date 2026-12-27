@@ -20,7 +20,7 @@ const HELP_MENUS = {
   admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps.",
   staff: "La vie du serveur au quotidien : les JDR, toutes les sessions, les streamers et les styles.",
   mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
-  semaine: "Le planning des sessions, pratique pour préparer les annonces.",
+  semaine: "Ton calendrier et le journal des parties.",
   aide: "L’aide courte du bot, la même que sur Discord."
 };
 
@@ -39,8 +39,8 @@ const HELP_SECTIONS = {
   },
   "admin/permmj": {
     but: "Permettre aux MJ de régler eux-mêmes les permissions dans la catégorie de leur JDR.",
-    actions: ["Valide le formulaire : le bot ajoute ce droit à tous les JDR existants."],
-    bon: ["Le bot doit avoir le droit « Gérer les rôles ».", "Les nouveaux JDR donnent déjà ce droit à leur MJ."]
+    actions: ["Coche les permissions à donner aux MJ.", "**Enregistrer et synchroniser** les applique à tous les JDR ; les nouveaux les reçoivent aussi."],
+    bon: ["Le bot doit avoir le droit « Gérer les rôles » et ne peut donner que les droits qu’il possède.", "Décocher retire l’autorisation dans la catégorie et ses salons.", "« Administrateur » n’est jamais proposé et « Voir le salon » reste actif."]
   },
   "admin/forum": {
     but: "Présenter chaque JDR dans un sujet d’un salon forum, avec des tags de statut et de style.",
@@ -69,15 +69,21 @@ const HELP_SECTIONS = {
     but: "Choisir où et qui le bot prévient au début d’une session ou d’un live Twitch.",
     actions: [
       "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
-      "**Rôles notifiés** : un pour les lives, un pour les débuts de session.",
+      "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement.",
+      "**Message des rôles** : choisis un salon, rédige le message (gras, italique… avec les boutons), coche les rôles puis Envoyer. Les membres prennent ou retirent un rôle avec les boutons ; les rôles à pouvoirs (modération, gestion) sont exclus.",
       "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
     ],
     bon: ["Sans salon défini, aucune de ces annonces n’est envoyée.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
   },
   "admin/message": {
-    but: "Faire écrire un message par le bot dans un salon.",
-    actions: ["Choisis le salon, écris le message (2000 caractères maximum), puis valide."],
-    bon: ["Le message est signé par le bot, pas par toi."]
+    but: "Composer, publier et mettre à jour les messages du bot (règlement, annonces…).",
+    actions: [
+      "Choisis **Nouveau message** ou une sauvegarde, donne un nom et un salon.",
+      "Sélectionne du texte puis clique : gras, italique, souligné, barré, encadré ou spoil.",
+      "Active l’**embed** si besoin, ajoute des boutons **rôle** et des boutons **lien**, avec le texte de ton choix (sans texte, un bouton rôle affiche le nom du rôle).",
+      "**Enregistrer** garde le brouillon ; **Envoyer** publie ; **Mettre à jour** modifie le message déjà publié."
+    ],
+    bon: ["2000 caractères maximum, 4096 en embed.", "Les rôles à pouvoirs sont exclus ; le rôle du bot doit être au-dessus des rôles proposés.", "**Retirer de Discord** garde la sauvegarde, **Supprimer** efface les deux."]
   },
   "staff/jdr": {
     but: "Voir, créer et supprimer les JDR du serveur.",
@@ -110,7 +116,7 @@ const HELP_SECTIONS = {
   "mj/sessions": {
     but: "Planifier les parties de tes JDR.",
     actions: [
-      "**Ajouter** : titre, date (heure de Paris), durée de 15 min à 24 h et description.",
+      "**Ajouter** : titre, date (heure de Paris), durée de 1 h à 24 h (par quart d’heure) et description (gras, italique, spoil… avec les boutons).",
       "**Modifier ou supprimer** avec les boutons de la ligne.",
       "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs ».",
       "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
@@ -124,8 +130,40 @@ const HELP_SECTIONS = {
   },
   "mj/groupes": {
     but: "Séparer les joueurs d’un même JDR, par exemple pour deux campagnes en parallèle.",
-    actions: ["Crée un groupe, avec un salon texte et un vocal privés si tu veux.", "Ajoute-y des joueurs qui sont déjà dans le JDR."],
+    actions: ["Crée un groupe, avec un salon texte et un vocal privés si tu veux.", "Ajoute-y des joueurs : s’ils ne sont pas encore dans le JDR, ils y sont ajoutés."],
     bon: ["Chaque groupe a son rôle, mentionné pour ses sessions.", "20 groupes maximum par JDR."]
+  },
+  "mj/recrutement": {
+    but: "Ouvrir ou fermer le recrutement d’un JDR, régler les places et traiter les candidatures.",
+    actions: [
+      "Choisis un JDR, puis un groupe s’il en a.",
+      "**Interrupteur** : ouvre ou ferme le recrutement, groupe par groupe. Les MJ secondaires peuvent le faire pour les groupes ; sans groupe, c’est réservé au MJ principal ou à un gestionnaire.",
+      "**Ouvert par** : le nom du MJ qui a ouvert le groupe ; il reçoit les candidatures de ce groupe.",
+      "**Places** : saisis le nombre par JDR ou par groupe.",
+      "**Notifications** : MP, salon de la catégorie ou sujet du forum. Elles vont au MJ qui a ouvert le groupe, mentionné si c’est un salon ou le forum (le message de présentation n’est pas recopié dans le forum).",
+      "**Valider** : envoie le statut et les places ; rien ne change avant ce clic.",
+      "**Candidatures** : accepte (dans un groupe s’il y en a) ou refuse, ici ou depuis le message privé du bot."
+    ],
+    bon: [
+      "Chaque groupe ouvert a son bouton « Je postule » sur la fiche et sa propre annonce, supprimée à la fermeture.",
+      "Si c’est complet, les candidatures restent en liste d’attente : à toi de les accepter quand une place se libère.",
+      "Les MJ secondaires gèrent les places et les candidatures.",
+      "Le forum des JDR doit être défini, et le bot doit pouvoir y épingler des messages."
+    ]
+  },
+  "mj/journal": {
+    but: "Garder la mémoire de la campagne : un résumé après chaque session.",
+    actions: [
+      "À la fin d’une session, le bot envoie un message privé au MJ qui l’a créée : **Écrire le résumé** ou **Demander à un joueur**.",
+      "**Demander à un joueur** publie la demande, avec une mention, dans le salon d’annonces du JDR.",
+      "Un résumé écrit par un joueur t’est envoyé pour **Publier** ou **Modifier**.",
+      "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (journal uniquement). Pour les MP, autorise les messages privés du serveur.",
+      "**Interrupteurs** : active ou coupe le message privé pour le JDR, groupe par groupe (activé par défaut).",
+      "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider. Le résumé se met en forme avec les boutons (gras, italique, spoil…).",
+      "Tu peux aussi écrire, corriger ou supprimer un résumé ; avec des groupes, choisis celui qu’il concerne.",
+      "Le rappel d’un groupe reprend son dernier résumé, ou un plus récent destiné à tous les joueurs."
+    ],
+    bon: ["Les MJ secondaires ont les mêmes accès.", "La note privée n’est jamais publiée.", "La visibilité des résumés dépend des permissions du salon choisi."]
   },
   "mj/mj2": {
     but: "Te faire aider par un autre MJ.",
@@ -134,18 +172,23 @@ const HELP_SECTIONS = {
   },
   "mj/profil": {
     but: "La fiche de présentation de ton JDR, reprise dans la liste des JDR et le forum.",
-    actions: ["**Style** et **description**.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
-    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes)."]
+    actions: ["**Style** et **description** : sélectionne du texte puis clique sur gras, italique, souligné, barré, encadré ou spoil.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
+    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes).", "La description est limitée à 400 caractères, mise en forme comprise (le compteur le montre)."]
   },
   "mj/rappels": {
     but: "Prévenir tes joueurs avant les sessions.",
     actions: ["Active ou coupe les rappels envoyés 24 h et 1 h avant.", "Choisis le salon d’annonces du JDR."],
     bon: ["Les rappels sont activés par défaut.", "Sans salon choisi, le bot en cherche un dont le nom contient « annonces » dans la catégorie du JDR.", "Un MJ choisit un salon de sa catégorie ; un gestionnaire, n’importe lequel."]
   },
+  "semaine/journal_joueur": {
+    but: "Relire les résumés des parties.",
+    actions: ["Choisis un JDR.", "Ouvre un résumé pour le lire."],
+    bon: ["Un joueur voit les résumés de ses JDR et de ses groupes ; un MJ ceux de ses JDR ; les CM, gestionnaires et admins voient tout.", "Les notes privées des MJ n’apparaissent jamais ici."]
+  },
   "semaine/semaine": {
     but: "Voir d’un coup d’œil les sessions du serveur.",
     actions: ["Change de mois avec les flèches.", "Clique sur une semaine ou un jour.", "**Copier pour Discord** prépare le texte de l’annonce.", "**Ajouter à mon agenda (.ics)** : coche des JDR ou des groupes (rien = tous), puis télécharge le fichier ou copie le lien d’abonnement."],
-    bon: ["Un MJ voit tout le planning, mais seulement les descriptions de ses JDR.", "Le lien d’abonnement demande que le calendrier public soit activé.", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
+    bon: ["Les joueurs d’un JDR ont aussi accès à la Semaine et à l’export.", "Joueurs et MJ voient tout le planning, mais seulement les descriptions de leurs JDR.", "**S’abonner** ou **Copier le lien** suit les changements de planning.", "Le lien d’abonnement demande que le calendrier public soit activé.", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
   },
   "aide/aide": { but: "Le rappel des commandes pour les MJ et les joueurs." },
   "aide/aide_staff": { but: "Le rappel des commandes pour les admins, les gestionnaires et les CM." }

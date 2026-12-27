@@ -1,4 +1,10 @@
 const sondage = require("../utils/sondage");
+const journal = require("../utils/journal");
+const notifyMj = require("../utils/notifyMj");
+const roleMessage = require("../utils/roleMessage");
+const messages = require("../utils/messages");
+const recrut = require("../utils/recrutement");
+const mjPerms = require("../utils/mjPerms");
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
@@ -13,7 +19,7 @@ const { getUpcomingSessions, getSession } = require("../database/sessionReposito
 const { getProfile } = require("../database/profileRepository");
 const { getMonthSessions } = require("./weekData");
 const { attachGroups } = require("../utils/groups");
-const { listGroups } = require("../database/groupRepository");
+const { listGroups, getGroupsByJdr } = require("../database/groupRepository");
 const { getStyles } = require("../utils/styles");
 const db = require("../database/mysql");
 const { getGuild } = require("../database/guildRepository");
@@ -59,15 +65,31 @@ function jdrIdsFor(access, command) {
   return new Set(list.map(j => j.id));
 }
 
-// petit limiteur en mémoire : 60 requêtes / minute / personne
-const hits = new Map();
-function rateLimited(uid) {
-  const now = Date.now();
-  const arr = (hits.get(uid) || []).filter(t => now - t < 60000);
-  arr.push(now);
-  hits.set(uid, arr);
-  return arr.length > 60;
+// petits limiteurs en mémoire, par minute : un simple compteur par clé, vidé à chaque nouvelle minute
+function limiter(max) {
+  let minute = 0;
+  const hits = new Map();
+  return (key) => {
+    const now = Math.floor(Date.now() / 60000);
+    if (now !== minute) { minute = now; hits.clear(); }
+    const n = (hits.get(key) || 0) + 1;
+    hits.set(key, n);
+    return n > max;
+  };
 }
+const rateLimited = limiter(60);    // écritures, par personne
+const readLimited = limiter(240);   // lectures du panel, par personne
+const publicLimited = limiter(300); // connexion et calendrier public, par adresse IP
+
+// le panel ouvre avant que le bot soit connecté à Discord : on patiente quelques secondes plutôt que d'afficher « aucun serveur »
+async function botReady(client, res) {
+  for (let i = 0; i < 60 && !client.isReady(); i++) await new Promise(r => setTimeout(r, 250));
+  if (client.isReady()) return true;
+  res.status(503).json({ error: "Le bot démarre, réessaie dans quelques secondes" });
+  return false;
+}
+
+const IMAGE = /\.(png|jpe?g|webp|gif|svg|ico)$/i;
 
 module.exports = function startWeb(client) {
   if (!CFG.enabled) {
@@ -89,8 +111,14 @@ module.exports = function startWeb(client) {
         "style-src 'self'; script-src 'self'; connect-src 'self'; " +
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     });
+    if (CFG.SECURE) res.set("Strict-Transport-Security", "max-age=15552000");
     next();
   });
+
+  app.use(["/auth", "/embed"], (req, res, next) =>
+    publicLimited(req.ip) ? res.status(429).send("Trop de requêtes, patiente un instant") : next());
+
+  app.use("/embed/:token/:data", async (req, res, next) => { if (await botReady(client, res)) next(); });
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
@@ -110,7 +138,12 @@ module.exports = function startWeb(client) {
     });
   });
 
-  app.use(express.static(path.join(__dirname, "..", "..", "public"), { index: "index.html", maxAge: 0 }));
+  app.use(express.static(path.join(__dirname, "..", "..", "public"), {
+    index: "index.html",
+    maxAge: 0,
+    // les images changent rarement : une journée en cache ; le reste est revérifié à chaque visite
+    setHeaders: (res, file) => { if (IMAGE.test(file)) res.set("Cache-Control", "public, max-age=86400"); }
+  }));
 
   // ==================================================
   // CONNEXION DISCORD (OAuth2, scope « identify » seulement)
@@ -176,7 +209,8 @@ module.exports = function startWeb(client) {
   const api = express.Router();
 
   // session obligatoire + protection CSRF (en-tête personnalisé + origine) sur les écritures
-  api.use((req, res, next) => {
+  api.use(async (req, res, next) => {
+    res.set("Cache-Control", "no-store"); // données personnelles : jamais gardées en cache
     const session = S.readSession(req);
     if (!session) return res.status(401).json({ error: "Non connecté" });
 
@@ -185,10 +219,12 @@ module.exports = function startWeb(client) {
       if (req.headers["x-requested-with"] !== "jdr-panel" || (origin && origin !== CFG.BASE_URL)) {
         return res.status(403).json({ error: "Requête refusée" });
       }
+    } else if (readLimited(session.uid)) {
+      return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
     }
 
     req.session = session;
-    next();
+    if (await botReady(client, res)) next();
   });
 
   const wrap = (fn) => async (req, res, next) => {
@@ -216,20 +252,18 @@ module.exports = function startWeb(client) {
   });
 
   api.get("/me", wrap(async (req, res) => {
-    const guilds = [];
-
-    for (const g of client.guilds.cache.values()) {
+    const guilds = (await Promise.all([...client.guilds.cache.values()].map(async g => {
       const member = g.members.cache.get(req.session.uid) || (await g.members.fetch(req.session.uid).catch(() => null));
-      if (!member) continue;
+      if (!member) return null;
 
       const a = await getAccess(g, member);
-      guilds.push({
+      return {
         id: g.id,
         name: g.name,
         icon: g.iconURL({ size: 128 }),
         badges: [a.admin && "Admin", a.staff && !a.admin && "Gestion", a.mj && "MJ", a.cm && "CM"].filter(Boolean)
-      });
-    }
+      };
+    }))).filter(Boolean);
 
     res.json({ user: { id: req.session.uid, name: req.session.name, avatar: req.session.avatar }, guilds });
   }));
@@ -293,7 +327,7 @@ module.exports = function startWeb(client) {
 
   // ---------- calendrier « Semaine » : sessions de la grille d'un mois (gestionnaires, CM et MJ) ----------
   api.get("/guilds/:gid/week", guildCtx, wrap(async (req, res) => {
-    if (!req.access.week) return res.status(403).json({ error: "Réservé aux gestionnaires, aux CM et aux MJ" });
+    if (!req.access.week) return res.status(403).json({ error: "Réservé aux gestionnaires, aux CM, aux MJ et aux joueurs" });
 
     const year = Number(req.query.year);
     const month = Number(req.query.month);
@@ -302,11 +336,149 @@ module.exports = function startWeb(client) {
     }
 
     // gestionnaires et CM : tout, descriptifs compris ; MJ : planning complet, descriptifs de leurs JDR seulement
-    const ownIds = req.access.cm ? null : new Set(req.access.manageable.map(j => j.id));
+    const ownIds = req.access.cm ? null : req.access.ownIds;
     const data = await getMonthSessions(req.guild.id, year, month, ownIds);
     if (!data) return res.status(400).json({ error: "Mois invalide" });
 
     res.json(data);
+  }));
+
+  // permissions des MJ (admin)
+  api.get("/guilds/:gid/mjperms", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    const on = await mjPerms.getPerms(req.guild.id);
+    res.json({ perms: mjPerms.LIST.map(([key, label]) => ({ key, label, on: on.includes(key) })) });
+  }));
+  api.post("/guilds/:gid/mjperms", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    if (!Array.isArray(req.body?.perms)) return res.status(400).json({ error: "Liste invalide" });
+    await mjPerms.setPerms(req.guild.id, req.body.perms);
+    res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_mj_perms", input: {} }) });
+  }));
+
+  // recrutement (MJ et MJ secondaires)
+  api.get("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
+    const full = new Set(req.access.full.map(j => j.id));
+    res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
+      id: j.id, name: j.name, notify: await notifyMj.getChannel(`r:${j.id}`, req.member.id) || "",
+      channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name })), 
+      slots: await Promise.all((await recrut.state(j)).map(async s => ({ ...s,
+        canToggle: s.id !== 0 || full.has(j.id),
+        openedBy: s.openedBy ? (await req.guild.members.fetch(s.openedBy).catch(() => null))?.displayName || "Membre parti" : null }))),
+      pending: await Promise.all((await recrut.pending(j.id)).map(async c => ({
+        id: c.id, message: c.message, groupId: c.groupId, name: (await req.guild.members.fetch(c.userId).catch(() => null))?.displayName || "Membre parti" })))
+    }))) });
+  }));
+  api.post("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const { action, groupId, places, id, open } = req.body || {};
+    const jdr = req.access.manageable.find(j => j.id === req.body?.jdr);
+    if (!jdr) return res.status(403).json({ error: "Accès refusé" });
+    if (action === "notify") {
+      const where = String(req.body.where || "");
+      if (where && where !== "forum" && req.guild.channels.cache.get(where)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      await notifyMj.setChannel(`r:${jdr.id}`, req.member.id, where);
+      return res.json({ messages: [{ content: "✅ Réglage enregistré" }] });
+    }
+    if (action === "toggle") {
+      const slot = (await recrut.state(jdr)).find(s => s.id === Number(groupId));
+      if (!slot) return res.status(400).json({ error: "Groupe introuvable" });
+      if (!slot.id && !req.access.full.some(j => j.id === jdr.id)) return res.status(403).json({ error: "Réservé au MJ principal" });
+      await recrut.setOpen(req.guild, jdr, slot.id, !!open, req.member.id);
+      return res.json({ messages: [{ content: "✅ Recrutement mis à jour" }] });
+    }
+    if (action === "places") {
+      const slot = (await recrut.slots(jdr)).find(s => s.id === Number(groupId));
+      if (!slot || !Number.isInteger(places) || places < 0 || places > 99) return res.status(400).json({ error: "Nombre invalide (0 à 99)" });
+      await recrut.setPlaces(jdr.id, slot.id, places);
+      await require("../utils/forum").syncJdrPost(req.guild, jdr);
+      return res.json({ messages: [{ content: "✅ Places enregistrées" }] });
+    }
+    if (!(await recrut.pending(jdr.id)).some(c => c.id === id)) return res.status(404).json({ error: "Candidature déjà traitée" });
+    res.json({ messages: [{ content: await recrut.decide(req.guild, req.member, id, action === "ok", groupId) }] });
+  }));
+
+  // message des rôles à boutons (admin)
+  api.get("/guilds/:gid/rolemsg", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    res.json(await roleMessage.state(req.guild));
+  }));
+  api.post("/guilds/:gid/rolemsg", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const action = req.body?.action;
+    if (!["send", "edit", "delete"].includes(action)) return res.status(400).json({ error: "Action inconnue" });
+    res.json({ message: action === "delete" ? await roleMessage.remove(req.guild) : await roleMessage.publish(req.guild, action, req.body) });
+  }));
+
+  // journal de campagne (MJ et MJ secondaires)
+  api.get("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
+    res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
+      id: j.id, name: j.name, cfg: await journal.config(j.id), targets: await journal.targets(j.id), notify: await notifyMj.getChannel(j.id, req.member.id), entries: await journal.entries(j.id),
+      channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name }))
+    }))) });
+  }));
+  api.post("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const b = req.body || {};
+    const jdr = req.access.manageable.find(j => j.id === b.jdr);
+    if (!jdr) return res.status(403).json({ error: "Accès refusé" });
+    if (b.action === "cfg") {
+      if (b.channelId && req.guild.channels.cache.get(b.channelId)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      if (b.notify && req.guild.channels.cache.get(b.notify)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      await journal.setConfig(jdr.id, b.channelId, b.reminder);
+      if (Array.isArray(b.off)) await journal.setTargets(jdr.id, b.off);
+      await notifyMj.setChannel(jdr.id, req.member.id, b.notify);
+      return res.json({ message: "✅ Réglages enregistrés" });
+    }
+    let e = b.id ? await journal.entry(Number(b.id)) : null;
+    if (b.id && (!e || e.jdrId !== jdr.id)) return res.status(404).json({ error: "Résumé introuvable" });
+    if (b.action === "delete" && e) { await journal.remove(req.guild, e); return res.json({ message: "✅ Résumé supprimé" }); }
+    if (!String(b.title || "").trim() || !String(b.summary || "").trim()) return res.status(400).json({ error: "Titre et résumé obligatoires" });
+    // null : aucun choix proposé (JDR sans groupe) ; 0 : tous les joueurs
+    const groupId = Number(b.groupId) || null;
+    if (groupId && groupId !== e?.groupId && !(await listGroups(jdr.id)).some(g => g.id === groupId)) return res.status(400).json({ error: "Groupe introuvable" });
+    const id = e ? e.id : await journal.create(req.guild.id, jdr.id);
+    if (b.groupId !== null && b.groupId !== undefined) await journal.setGroup(id, groupId);
+    await journal.save(id, { title: b.title, summary: b.summary, note: String(b.note || "").slice(0, 1000), authorId: e?.authorId ? null : req.member.id });
+    await journal.publish(req.guild, jdr, id);
+    res.json({ message: "✅ Résumé publié" });
+  }));
+
+  // journal en lecture : joueurs (leurs JDR et groupes), MJ (leurs JDR), CM et plus (tout) ; jamais la note privée
+  api.get("/guilds/:gid/journal-lecture", guildCtx, wrap(async (req, res) => {
+    if (!req.access.week) return res.status(403).json({ error: "Accès refusé" });
+    const mine = new Set(req.access.manageable.map(j => j.id));
+    const list = [];
+    const allGroups = await getGroupsByJdr(req.guild.id);
+    for (const j of req.access.jdrs) {
+      const full = req.access.cm || mine.has(j.id);
+      if (!full && !req.member.roles.cache.has(j.playersRoleId)) continue;
+      const groups = allGroups.get(j.id) || [];
+      const entries = (await journal.entries(j.id)).filter(e => e.status === "published" &&
+        (full || !e.groupId || groups.some(g => g.id === e.groupId && g.members.includes(req.member.id))));
+      list.push({ id: j.id, name: j.name, entries: entries.map(e => ({
+        title: e.title, summary: e.summary, startTs: Number(e.startTs), group: groups.find(g => g.id === e.groupId)?.name || null })) });
+    }
+    res.json({ jdrs: list });
+  }));
+
+  // messages du bot (admin)
+  api.get("/guilds/:gid/messages", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    const { roles, channels } = await roleMessage.state(req.guild);
+    res.json({ messages: await messages.list(req.guild.id), roles, channels });
+  }));
+  api.post("/guilds/:gid/messages", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const b = req.body || {};
+    if (!["save", "send", "unpublish", "delete"].includes(b.action)) return res.status(400).json({ error: "Action inconnue" });
+    console.log(`[MESSAGE] ${b.action} par ${req.member.id} (${req.guild.id})`);
+    if (b.action === "save") return res.json(await messages.save(req.guild, b));
+    if (b.action === "send") return res.json(await messages.send(req.guild, b));
+    res.json(await messages.remove(req.guild, b.id, b.action === "delete"));
   }));
 
   // ---------- lancer une commande ----------
@@ -542,7 +714,7 @@ module.exports = function startWeb(client) {
     if (!access.staff) return res.status(403).json({ error: "Réservé aux gestionnaires" });
     const { getGuildSettings } = require("../database/guildSettingsRepository");
     const s = await getGuildSettings(guild.id);
-    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, term: s.twitchTerm };
+    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, recrutRole: await recrut.getRole(req.guild.id), term: s.twitchTerm };
     if (access.admin) {
       const { getCalendar } = require("../database/sessionRepository");
       const { getListMessage } = require("../database/profileRepository");
@@ -591,6 +763,14 @@ module.exports = function startWeb(client) {
 
   app.use("/api", api);
   app.use("/api", (req, res) => res.status(404).json({ error: "Introuvable" }));
+
+  // dernier recours : jamais de trace technique envoyée au navigateur (JSON illisible, adresse mal encodée…)
+  app.use((err, req, res, next) => {
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500;
+    if (status === 500) console.log("[WEB] erreur :", err);
+    if (res.headersSent) return next(err);
+    res.status(status).json({ error: status === 500 ? "Erreur interne" : "Requête invalide" });
+  });
 
   app.listen(CFG.PORT, () => console.log(`[WEB] panel web en ligne sur le port ${CFG.PORT} (${CFG.BASE_URL})`));
 };

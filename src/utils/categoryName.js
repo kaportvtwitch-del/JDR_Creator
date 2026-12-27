@@ -54,16 +54,14 @@ async function applyCategoryName(guild, jdr) {
 async function syncCategoryNames(client) {
   for (const guild of client.guilds.cache.values()) {
     try {
-      const jdrs = await getAllJdr(guild.id);
+      // seulement les catégories encore brutes : la plupart du temps il n'y en a aucune, donc rien d'autre à lire
+      const jdrs = (await getAllJdr(guild.id)).filter(j => guild.channels.cache.get(j.categoryId || j.id)?.name === j.name);
       if (!jdrs.length) continue;
 
       const profiles = await getProfilesByGuild(guild.id);
       const styles = await getStyles(guild.id);
 
       for (const j of jdrs) {
-        const category = guild.channels.cache.get(j.categoryId || j.id);
-        if (!category || category.name !== j.name) continue;
-
         if (Date.now() - (lastTry.get(j.id) || 0) < COOLDOWN_MS) continue;
         lastTry.set(j.id, Date.now());
 

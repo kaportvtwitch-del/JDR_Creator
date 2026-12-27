@@ -34,8 +34,9 @@ require("./src/utils/scheduler")(client);
 require("./src/web/server")(client); // panel web (actif si DISCORD_CLIENT_SECRET et WEB_SESSION_SECRET sont définis)
 
 (async () => {
-  await deployCommands();
+  // connexion d'abord : l'enregistrement des commandes peut être ralenti par Discord et n'a pas à retarder le bot
   await client.login(process.env.TOKEN);
+  await deployCommands();
 })();
 
 // LOGS START
@@ -47,7 +48,9 @@ console.log("CLIENT_ID:", process.env.CLIENT_ID);
 console.log("==================================");
 
 process.on("exit", removeLock);
-process.on("SIGINT", () => {
-  removeLock();
-  process.exit();
-});
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, () => {
+    removeLock();
+    process.exit();
+  });
+}

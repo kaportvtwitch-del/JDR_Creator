@@ -1,5 +1,6 @@
 const { ChannelType } = require("discord.js");
-const { cid, button, row, embed, stringSelect, roleSelect, channelSelect, modal, render, runCommand, ButtonStyle } = require("./panelCore");
+const { cid, button, row, embed, stringSelect, roleSelect, channelSelect, modal, render, runCommand, say, ButtonStyle } = require("./panelCore");
+const { StringSelectMenuBuilder } = require("discord.js");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getGuild } = require("../database/guildRepository");
 const { getKindRoles } = require("../database/accessRepository");
@@ -34,6 +35,10 @@ async function overview(interaction) {
         button(cid("adm_forum"), "📚 Forum"),
         button(cid("adm_cal"), "📅 Calendrier & listes"),
         button(cid("home"), "⬅ Retour")
+      ),
+      row(
+        button(cid("adm_recrut"), "🔔 Rôle recrutement"),
+        button(cid("adm_perms"), "🔑 Permissions MJ")
       )
     ]
   });
@@ -115,6 +120,30 @@ async function calendarScreen(interaction) {
 
 const actions = {
   adm_cal: calendarScreen,
+  adm_recrut: async (interaction) => {
+    const current = await require("../utils/recrutement").getRole(interaction.guild.id);
+    return render(interaction, {
+      embeds: [embed("🔔 Rôle recrutement", current ? `Rôle notifié à l’ouverture : <@&${current}>` : "Aucun rôle notifié.", 0xe74c3c)],
+      components: [roleSelect(cid("adm_recrut_set"), "Choisir le rôle"), row(button(cid("adm_recrut_off"), "🗑 Aucun rôle", ButtonStyle.Danger), button(cid("adm"), "⬅ Retour"))]
+    });
+  },
+  adm_recrut_set: (interaction) => runCommand(interaction, "jdr_notification_recrutement", { role: interaction.roles?.first() }),
+  adm_recrut_off: (interaction) => runCommand(interaction, "jdr_notification_recrutement"),
+  adm_perms: async (interaction) => {
+    const { LIST, getPerms } = require("../utils/mjPerms");
+    const on = await getPerms(interaction.guild.id);
+    const menu = new StringSelectMenuBuilder().setCustomId(cid("adm_perms_set")).setPlaceholder("Permissions des MJ")
+      .setMinValues(0).setMaxValues(LIST.length).addOptions(LIST.map(([value, label]) => ({ value, label, default: on.includes(value) })));
+    return render(interaction, {
+      embeds: [embed("🔑 Permissions des MJ", "Coche les droits des MJ dans la catégorie de leur JDR, puis ferme la liste : ils sont enregistrés et appliqués à tous les JDR.", 0xe74c3c)],
+      components: [row(menu), row(button(cid("adm"), "⬅ Retour"))]
+    });
+  },
+  adm_perms_set: async (interaction) => {
+    if (!require("../utils/permissions").isAdmin(interaction)) return say(interaction, "⛔ Admin uniquement");
+    await require("../utils/mjPerms").setPerms(interaction.guild.id, interaction.values);
+    return runCommand(interaction, "jdr_mj_perms");
+  },
   adm_cal_ch: (interaction) => runCommand(interaction, "jdr_calendrier_set", { salon: interaction.channels.first() }),
   adm_lst_ch: (interaction) => runCommand(interaction, "jdr_liste_send", { salon: interaction.channels.first() }),
   adm: overview,

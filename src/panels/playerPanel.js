@@ -2,6 +2,7 @@ const { getAllJdr } = require("../database/jdrRepository");
 const { getCoMjJdrIds } = require("../database/accessRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
 const { fmtDateShort, fmtTime, fmtDuration } = require("../utils/sessionUtils");
+const { cut } = require("../utils/richText");
 const { cid, button, row, embed, render } = require("./panelCore");
 
 const actions = {
@@ -29,7 +30,7 @@ const actions = {
     let text = "";
     for (const s of sessions) {
       let desc = (s.description || "").replace(/\s+/g, " ").trim();
-      if (desc.length > 120) desc = desc.slice(0, 120) + "…";
+      desc = cut(desc, 120);
 
       const block =
         `**${fmtDateShort(s.startTs)}** · ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)}\n` +

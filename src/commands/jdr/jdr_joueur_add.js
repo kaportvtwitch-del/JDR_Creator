@@ -39,12 +39,16 @@ module.exports = {
       });
     }
 
-    const target = await interaction.guild.members.fetch(user.id);
+    // l'opération peut dépasser les 3 s accordées par Discord
+    await interaction.deferReply({ ephemeral: true });
+
+    const target = await interaction.guild.members.fetch(user.id).catch(() => null);
+    if (!target) return interaction.editReply("❌ Cette personne n’est pas sur le serveur");
 
     // ======================
     // ROLE JOUEUR
     // ======================
-    await target.roles.add(jdr.playersRoleId).catch(() => null);
+    const roleOk = await target.roles.add(jdr.playersRoleId).then(() => true, () => false);
 
     // ======================
     // DB
@@ -56,9 +60,9 @@ module.exports = {
       [jdrId, user.id]
     );
 
-    return interaction.reply({
-      content: `✅ ${user.tag} ajouté au JDR **${jdr.name}**`,
-      ephemeral: true
-    });
+    return interaction.editReply(`✅ ${user.tag} ajouté au JDR **${jdr.name}**` +
+      (roleOk ? "" : "\n⚠️ Rôle joueur non donné : vérifie que le rôle du bot est au-dessus et que le rôle existe encore"));
   }
 };
+// fiche du forum (places, recrutement) à jour après la commande
+module.exports.execute = require("../../utils/recrutement").after(module.exports.execute);

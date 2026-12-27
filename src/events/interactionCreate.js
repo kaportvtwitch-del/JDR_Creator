@@ -1,16 +1,13 @@
-const { deleteJdrGroupRoles } = require("../utils/groupRoles");
-const { refreshMjRole, jdrMjIds } = require("../utils/mjRole");
+const { removeJdr } = require("../utils/deleteJdr");
 const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  PermissionsBitField,
-  EmbedBuilder
+  PermissionsBitField
 } = require("discord.js");
 
 const {
   getJdr,
-  deleteJdr,
   getAllJdr
 } = require("../database/jdrRepository");
 
@@ -56,6 +53,22 @@ module.exports = (client) => {
     // ==================================================
     if (interaction.isButton() && interaction.customId.startsWith("presence:")) {
       return require("../utils/presence").handle(interaction);
+    }
+
+    if ((interaction.isButton() || interaction.isModalSubmit()) && interaction.customId.startsWith("recrut:")) {
+      return require("../utils/recrutement").handle(interaction);
+    }
+
+    if (interaction.customId?.startsWith("journal:")) {
+      return require("../utils/journal").handle(interaction);
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith("msgrole:")) {
+      return require("../utils/messages").handle(interaction);
+    }
+
+    if (interaction.isButton() && interaction.customId.startsWith("rolebtn:")) {
+      return require("../utils/roleMessage").handle(interaction);
     }
 
     if (interaction.isButton() && interaction.customId.startsWith("sondage:")) {
@@ -184,28 +197,10 @@ module.exports = (client) => {
 
         await interaction.deferUpdate();
 
-        const concerned = await jdrMjIds(guild, jdr);
-
-        const category = guild.channels.cache.get(jdr.categoryId);
-
-        if (category) {
-          for (const ch of category.children.cache.values()) {
-            await ch.delete().catch(() => {});
-          }
-          await category.delete().catch(() => {});
-        }
-
-        guild.roles.cache.get(jdr.playersRoleId)?.delete().catch(() => {});
-        guild.roles.cache.get(jdr.mjRoleId)?.delete().catch(() => {});
-
-        // rôles des groupes du JDR (avant la purge des groupes en base)
-        await deleteJdrGroupRoles(guild, jdr.id);
-
-        await deleteJdr(guild.id, jdrId);
-        for (const uid of concerned) await refreshMjRole(guild, uid);
+        const warning = await removeJdr(guild, jdr);
 
         return interaction.editReply({
-          content: "🗑️ JDR supprimé",
+          content: `🗑️ JDR supprimé${warning}`,
           components: []
         });
       }

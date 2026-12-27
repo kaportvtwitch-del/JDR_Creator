@@ -20,26 +20,8 @@ const paris = (opts) => new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Par
 const fmtDate = (ts) => paris({ weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(ts));
 const fmtDur = (min) => { const hh = Math.floor(min / 60), m = min % 60; return hh ? (m ? `${hh}h${String(m).padStart(2, "0")}` : `${hh}h`) : `${m} min`; };
 
-// mini-markdown Discord (**gras**, *italique*, `code`, ~~barré~~) sur du texte déjà échappé
-function md(text) {
-  const frag = document.createDocumentFragment();
-  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|~~[^~\n]+~~|\*[^*\n]+\*|__[^_\n]+__)/g;
-  let last = 0, m;
-  while ((m = re.exec(text))) {
-    if (m.index > last) frag.append(text.slice(last, m.index));
-    const tok = m[0];
-    let el;
-    if (tok.startsWith("`")) el = h("code", { text: tok.slice(1, -1) });
-    else if (tok.startsWith("**")) el = h("strong", { text: tok.slice(2, -2) });
-    else if (tok.startsWith("~~")) el = h("s", { text: tok.slice(2, -2) });
-    else if (tok.startsWith("__")) el = h("u", { text: tok.slice(2, -2) });
-    else el = h("em", { text: tok.slice(1, -1) });
-    frag.append(el);
-    last = m.index + tok.length;
-  }
-  if (last < text.length) frag.append(text.slice(last));
-  return frag;
-}
+// texte Discord mis en forme (gras, italique, spoil…)
+const md = (text) => RichText.render(text);
 
 const MONTH_NAMES = ["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"];
 const WEEK_DAYS = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];

@@ -8,7 +8,7 @@ async function getGuild(guildId) {
 
   if (rows.length === 0) {
     await db.execute(
-      `INSERT INTO guild_settings (guildId, allowedRoles)
+      `INSERT IGNORE INTO guild_settings (guildId, allowedRoles)
        VALUES (?, ?)`,
       [guildId, JSON.stringify([])]
     );

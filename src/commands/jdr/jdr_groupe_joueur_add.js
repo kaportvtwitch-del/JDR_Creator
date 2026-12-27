@@ -35,8 +35,15 @@ module.exports = {
       const user = interaction.options.getUser("joueur");
 
       const [rows] = await db.execute(`SELECT 1 FROM jdr_players WHERE jdrId = ? AND userId = ?`, [jdr.id, user.id]);
+      // pas encore joueur du JDR : on l’y ajoute d’abord (rôle joueur + base)
+      let joined = "";
       if (!rows.length) {
-        return interaction.editReply(`❌ <@${user.id}> n’est pas joueur de **${jdr.name}** : ajoute-le d’abord avec \`/jdr_joueur_add\``);
+        const target = await interaction.guild.members.fetch(user.id).catch(() => null);
+        if (!target) return interaction.editReply("❌ Cette personne n’est pas sur le serveur");
+        const ok = await target.roles.add(jdr.playersRoleId).then(() => true, () => false);
+        if (!ok) return interaction.editReply("❌ Rôle joueur non donné : vérifie la permission « Gérer les rôles » du bot");
+        await db.execute(`INSERT INTO jdr_players (jdrId, userId) VALUES (?, ?) ON DUPLICATE KEY UPDATE userId = userId`, [jdr.id, user.id]);
+        joined = `\n🎲 Ajouté aussi aux joueurs de **${jdr.name}**`;
       }
 
       if (group.members.includes(user.id)) return interaction.editReply(`ℹ️ <@${user.id}> est déjà dans **${group.name}**`);
@@ -48,7 +55,7 @@ module.exports = {
 
       return interaction.editReply({
         content:
-          `✅ <@${user.id}> ajouté au groupe **${group.name}** (${jdr.name})` +
+          `✅ <@${user.id}> ajouté au groupe **${group.name}** (${jdr.name})` + joined +
           (given ? "\n🏷️ Rôle du groupe donné" : "\n⚠️ Rôle du groupe non donné (permission « Gérer les rôles » du bot ? joueur absent du serveur ?)"),
         allowedMentions: { parse: [] }
       });
@@ -58,3 +65,6 @@ module.exports = {
     }
   }
 };
+
+// fiche du forum (places, recrutement) à jour après la commande
+module.exports.execute = require("../../utils/recrutement").after(module.exports.execute);

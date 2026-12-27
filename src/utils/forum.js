@@ -112,7 +112,8 @@ async function syncJdrPost(guild, jdr) {
     if (!applied.length && requireTag) applied = [tags.a_venir || forum.availableTags[0]?.id].filter(Boolean);
 
     const embed = buildEmbed(jdr, profile, styles, coMjs);
-    const message = { embeds: [embed], allowedMentions: { parse: [] } };
+    const components = await require("./recrutement").decorate(embed, jdr, profile).catch(e => { console.log("[RECRUT]", e.message); return []; });
+    const message = { embeds: [embed], components, allowedMentions: { parse: [] } };
 
     let thread = profile?.forumThreadId ? await guild.client.channels.fetch(profile.forumThreadId).catch(() => null) : null;
     if (thread && thread.parentId !== forum.id) thread = null; // sujet d'un ancien forum
@@ -121,7 +122,10 @@ async function syncJdrPost(guild, jdr) {
       if (thread.archived) await thread.setArchived(false).catch(() => {});
       await thread.setAppliedTags(applied);
       const starter = await thread.fetchStarterMessage().catch(() => null);
-      if (starter) await starter.edit(message).catch(() => {});
+      if (starter) {
+        await starter.edit(message).catch(() => {});
+        await require("./recrutement").pin(starter);
+      }
       return { ok: true, created: false };
     }
 
@@ -132,6 +136,7 @@ async function syncJdrPost(guild, jdr) {
       reason: `Sujet du JDR « ${jdr.name} »`
     });
     await setForumThread(guild.id, jdr.id, created.id);
+    await require("./recrutement").pin(await created.fetchStarterMessage().catch(() => null));
     return { ok: true, created: true };
   } catch (err) {
     console.log("[FORUM] sujet impossible :", err.message);
