@@ -84,6 +84,7 @@ async function save(id, { title, summary, note, authorId }) {
   await sql("UPDATE jdr_journal SET title = ?, summary = ?, note = COALESCE(?, note), authorId = COALESCE(?, authorId) WHERE id = ?",
     [String(title || "").slice(0, 100), String(summary || "").slice(0, 3500), note ?? null, authorId ?? null, id]);
 }
+const setGroup = (id, groupId) => sql("UPDATE jdr_journal SET groupId = ? WHERE id = ?", [groupId, id]);
 async function create(guildId, jdrId) {
   return (await sql("INSERT INTO jdr_journal (guildId, jdrId, startTs, status) VALUES (?,?,?, 'pending')", [guildId, jdrId, Date.now()])).insertId;
 }
@@ -98,7 +99,7 @@ async function remove(guild, e) {
 // dernier résumé publié, ajouté au rappel 24 h si le MJ l'a activé
 async function addRecap(embed, session) {
   if (!(await config(session.jdrId)).reminder) return;
-  const [e] = await sql("SELECT summary FROM jdr_journal WHERE jdrId = ? AND status = 'published' AND (groupId <=> ?) ORDER BY startTs DESC LIMIT 1", [session.jdrId, session.groupId ?? null]);
+  const [e] = await sql("SELECT summary FROM jdr_journal WHERE jdrId = ? AND status = 'published' AND (groupId IS NULL OR groupId = ?) ORDER BY startTs DESC, id DESC LIMIT 1", [session.jdrId, session.groupId ?? null]);
   if (e) embed.addFields({ name: "📖 La dernière fois", value: e.summary.length > 1000 ? `${e.summary.slice(0, 1000)}…` : e.summary });
 }
 
@@ -164,4 +165,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { targets, setTargets, checkEnded, publish, save, create, remove, entry, entries, config, setConfig, addRecap, handle };
+module.exports = { setGroup, targets, setTargets, checkEnded, publish, save, create, remove, entry, entries, config, setConfig, addRecap, handle };

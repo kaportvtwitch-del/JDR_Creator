@@ -407,7 +407,11 @@ module.exports = function startWeb(client) {
     if (b.id && (!e || e.jdrId !== jdr.id)) return res.status(404).json({ error: "Résumé introuvable" });
     if (b.action === "delete" && e) { await journal.remove(req.guild, e); return res.json({ message: "✅ Résumé supprimé" }); }
     if (!String(b.title || "").trim() || !String(b.summary || "").trim()) return res.status(400).json({ error: "Titre et résumé obligatoires" });
+    // null : aucun choix proposé (JDR sans groupe) ; 0 : tous les joueurs
+    const groupId = Number(b.groupId) || null;
+    if (groupId && groupId !== e?.groupId && !(await listGroups(jdr.id)).some(g => g.id === groupId)) return res.status(400).json({ error: "Groupe introuvable" });
     const id = e ? e.id : await journal.create(req.guild.id, jdr.id);
+    if (b.groupId !== null && b.groupId !== undefined) await journal.setGroup(id, groupId);
     await journal.save(id, { title: b.title, summary: b.summary, note: String(b.note || "").slice(0, 1000), authorId: e?.authorId ? null : req.member.id });
     await journal.publish(req.guild, jdr, id);
     res.json({ message: "✅ Résumé publié" });

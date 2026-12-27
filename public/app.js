@@ -562,7 +562,8 @@ function recrutementView() {
         sub(s.open ? `Ouvert par ${s.openedBy}` : "Fermé"),
         h("div", { class: "recrut-line" }, h("span", { text: `🪑 Places · ${s.used} inscrit(s)` }), n)));
     }
-    box.append(sub("Mes notifications de candidature (pour les recrutements que j’ouvre) :"), where);
+    box.append(sub("Mes notifications de candidature (pour les recrutements que j’ouvre) :"), where,
+      sub("⚠️ Pour recevoir les MP du bot, autorise les messages privés des membres de ce serveur (réglages de confidentialité Discord)."));
     // rien n’est envoyé avant « Valider » ; les places partent d’abord pour que l’annonce soit juste
     const save = h("button", { class: "btn primary small", type: "button", onclick: async () => {
       const todo = inputs.filter(([s, n]) => n.value !== "" && Number(n.value) !== s.places)
@@ -594,7 +595,6 @@ function recrutementView() {
     const shown = current ? [current] : jdrs;
     card.replaceChildren(
       h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutement" }), h("span", { class: "grow" }),
-        sub("Pour les MP, autorise les messages privés des membres du serveur."),
         jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; pg = ""; draw(); }, "Tous mes JDR") : null,
         groups.length ? h("select", { class: "tb-select", onchange: (e) => { pg = e.target.value; draw(); } },
           h("option", { value: "" }, "Tous les groupes"),
@@ -661,8 +661,17 @@ function journalView() {
     const summary = h("textarea", { rows: 8, maxlength: 3500, placeholder: "Ce qui s’est passé…" });
     const note = h("textarea", { rows: 3, maxlength: 1000, placeholder: "Note privée MJ (jamais publiée)" });
     title.value = e?.title || ""; summary.value = e?.summary || ""; note.value = e?.note || "";
-    return h("div", {}, title, summary, note, h("button", { class: "btn primary small", type: "button",
-      onclick: () => post({ id: e?.id, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
+    // JDR à groupes : le résumé doit être rattaché à un groupe (ou à tous les joueurs)
+    const groups = (jdrs.find(x => x.id === pj)?.targets || []).filter(t => t.id);
+    const gone = e?.groupId && !groups.some(g => g.id === e.groupId);
+    const group = groups.length || gone ? h("select", {},
+      e ? null : h("option", { value: "" }, "— choisir le groupe —"),
+      h("option", { value: "0" }, "Tous les joueurs"),
+      groups.map(g => h("option", { value: String(g.id) }, `👥 ${g.name}`)),
+      gone ? h("option", { value: String(e.groupId) }, "Groupe supprimé") : null) : null;
+    if (group && e) group.value = String(e.groupId || 0);
+    return h("div", {}, group, title, summary, note, h("button", { class: "btn primary small", type: "button",
+      onclick: () => group && group.value === "" ? toast("Choisis le groupe du résumé", "err") : post({ id: e?.id, groupId: group ? Number(group.value) : null, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
   };
   const draw = () => {
     const j = jdrs.find(x => x.id === pj);
@@ -687,7 +696,7 @@ function journalView() {
       h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", notify: notify.value, channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),
       h("details", { class: "recrut-item" }, h("summary", { text: "➕ Écrire un résumé" }), editor()),
       ...j.entries.map(e => h("details", { class: "recrut-item" },
-        h("summary", { text: `${fmtDate(Number(e.startTs))} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
+        h("summary", { text: `${fmtDate(Number(e.startTs))}${e.groupId ? ` · ${j.targets.find(t => t.id === e.groupId)?.name || "groupe supprimé"}` : ""} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
         editor(e), rowBtn("🗑 Supprimer", () => { if (confirm("Supprimer ce résumé ?")) post({ id: e.id, action: "delete" }); }, "danger"))));
   };
   const load = () => api(`/guilds/${state.gid}/journal`).then((r) => { jdrs = r.jdrs; if (!pj && jdrs.length === 1) pj = jdrs[0].id; draw(); })

@@ -155,7 +155,8 @@ const HELP_SECTIONS = {
       "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (journal uniquement). Pour les MP, autorise les messages privés du serveur.",
       "**Interrupteurs** : active ou coupe le message privé pour le JDR, groupe par groupe (activé par défaut).",
       "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider.",
-      "Tu peux aussi écrire, corriger ou supprimer un résumé."
+      "Tu peux aussi écrire, corriger ou supprimer un résumé ; avec des groupes, choisis celui qu’il concerne.",
+      "Le rappel d’un groupe reprend son dernier résumé, ou un plus récent destiné à tous les joueurs."
     ],
     bon: ["Les MJ secondaires ont les mêmes accès.", "La note privée n’est jamais publiée.", "La visibilité des résumés dépend des permissions du salon choisi."]
   },
