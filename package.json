@@ -11,6 +11,6 @@
     "discord.js": "^14.16.3",
     "express": "^4.21.2",
     "mysql2": "^3.11.0",
-    "nodemailer": "10.6.4"
+    "nodemailer": "^11.4.1"
   }
 }

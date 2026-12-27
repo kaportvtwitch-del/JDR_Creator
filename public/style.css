@@ -304,6 +304,7 @@ input.recrut-num { width: 5rem; flex: none; }
 /* éditeur de messages */
 .rt-bar { display: flex; flex-wrap: wrap; gap: .4rem; margin: .8rem 0 .4rem; }
 .rt-bar .btn { min-width: 2.6rem; }
+.rt-bar .btn.on { background: var(--accent2); border-color: #fff; color: #fff; }
 .rt-b { font-weight: 800; } .rt-i { font-style: italic; } .rt-u { text-decoration: underline; } .rt-s { text-decoration: line-through; }
 .rt-editor { min-height: 10rem; max-height: 26rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: .7rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rt-editor:empty::before { content: attr(data-placeholder); opacity: .5; }

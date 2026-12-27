@@ -46,20 +46,32 @@ function rtWrite(root, runs) {
   }
 }
 
-// spoiler / encadré : entoure la sélection, ou retire le style si on y est déjà
+// élément spoiler / encadré qui contient la sélection (ou le curseur), sinon null
+function rtInside(editor, key) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return null;
+  for (let n = sel.getRangeAt(0).commonAncestorContainer; n && n !== editor; n = n.parentNode) if (n.dataset?.s === key) return n;
+  return null;
+}
+
+// spoiler / encadré : entoure la sélection, ou retire le style si on y est déjà ; le texte reste sélectionné
 function rtToggle(editor, key) {
   const sel = window.getSelection();
   if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return toast("Sélectionne d’abord du texte dans le message");
   const range = sel.getRangeAt(0);
-  for (let n = range.commonAncestorContainer; n && n !== editor; n = n.parentNode) {
-    if (n.dataset?.s === key) return n.replaceWith(...n.childNodes);
+  const inside = rtInside(editor, key);
+  if (inside) {
+    const nodes = [...inside.childNodes];
+    inside.replaceWith(...nodes);
+    if (nodes.length) { range.setStartBefore(nodes[0]); range.setEndAfter(nodes.at(-1)); sel.removeAllRanges(); sel.addRange(range); }
+    return;
   }
   if (range.collapsed) return toast("Sélectionne d’abord du texte");
   const span = document.createElement("span");
   span.dataset.s = key;
   span.append(range.extractContents());
   range.insertNode(span);
-  sel.removeAllRanges();
+  sel.selectAllChildren(span);
 }
 
 // éditeur complet : boutons, zone de texte et compteur. runs() = morceaux, value = markdown Discord
@@ -78,25 +90,46 @@ function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000 }
   editor.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
   editor.addEventListener("input", () => {
     if (!editor.textContent && editor.querySelectorAll("br").length < 2) editor.replaceChildren(); // de nouveau vide : l’indication revient
-    paint();
+    paint(); sync();
   });
-  const tool = (label, title, cls, run) => h("button", { type: "button", class: `btn small ${cls}`, title, "aria-label": title,
-    onmousedown: (e) => e.preventDefault(), onclick: () => { editor.focus(); run(); paint(); } }, label);
-  const cmd = (c) => () => document.execCommand(c);
+  // boutons allumés : styles du texte sélectionné, ou de ce qu’on va taper
+  const tools = [];
+  const sync = () => {
+    const here = document.activeElement === editor && editor.contains(window.getSelection().anchorNode);
+    for (const [button, isOn] of tools) {
+      const on = here && isOn();
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+  };
+  // Ctrl+B sans sélection, ou passage à un autre champ : la sélection ne bouge pas
+  for (const type of ["keyup", "focus", "blur"]) editor.addEventListener(type, sync);
+  const tool = (label, title, cls, run, isOn) => {
+    const button = h("button", { type: "button", class: `btn small ${cls}`, title, "aria-label": title, "aria-pressed": "false",
+      onmousedown: (e) => e.preventDefault(), onclick: () => { editor.focus(); run(); paint(); sync(); } }, label);
+    tools.push([button, isOn]);
+    return button;
+  };
+  const cmd = (c) => [() => document.execCommand(c), () => document.queryCommandState(c)];
+  const mark = (key) => [() => rtToggle(editor, key), () => !!rtInside(editor, key)];
   const box = h("div", { class: "rt-field" }, h("div", { class: "rt-bar" },
-    tool("G", "Gras", "rt-b", cmd("bold")), tool("I", "Italique", "rt-i", cmd("italic")),
-    tool("S", "Souligné", "rt-u", cmd("underline")), tool("ab", "Barré", "rt-s", cmd("strikeThrough")),
-    tool("Encadré", "Surligné sur fond gris", "", () => rtToggle(editor, "c")),
-    tool("👁 Spoil", "Texte masqué", "", () => rtToggle(editor, "p"))), editor, count);
+    tool("G", "Gras", "rt-b", ...cmd("bold")), tool("I", "Italique", "rt-i", ...cmd("italic")),
+    tool("S", "Souligné", "rt-u", ...cmd("underline")), tool("ab", "Barré", "rt-s", ...cmd("strikeThrough")),
+    tool("Encadré", "Surligné sur fond gris", "", ...mark("c")),
+    tool("👁 Spoil", "Texte masqué", "", ...mark("p"))), editor, count);
   paint();
   return Object.defineProperties(box, {
     value: { get: value },
     tooLong: { get: () => value().length > limit() },
     runs: { value: () => rtRead(editor) },
     setText: { value: (t) => { rtWrite(editor, RichText.fromMarkdown(t || "")); paint(); } },
-    refresh: { value: paint }
+    refresh: { value: paint },
+    sync: { value: sync }
   });
 }
+
+// curseur ou sélection déplacés : un seul écouteur pour tous les éditeurs de la page
+document.addEventListener("selectionchange", () => { for (const box of document.querySelectorAll(".rt-field")) box.sync(); });
 
 // texte enregistré, affiché mis en forme (lecture seule)
 function rtPreview(text) {
