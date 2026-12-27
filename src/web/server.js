@@ -1,5 +1,6 @@
 const sondage = require("../utils/sondage");
 const journal = require("../utils/journal");
+const notifyMj = require("../utils/notifyMj");
 const roleMessage = require("../utils/roleMessage");
 const recrut = require("../utils/recrutement");
 const mjPerms = require("../utils/mjPerms");
@@ -373,7 +374,7 @@ module.exports = function startWeb(client) {
   // journal de campagne (MJ et MJ secondaires)
   api.get("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
     res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
-      id: j.id, name: j.name, cfg: await journal.config(j.id), targets: await journal.targets(j.id), entries: await journal.entries(j.id),
+      id: j.id, name: j.name, cfg: await journal.config(j.id), targets: await journal.targets(j.id), notify: await notifyMj.getChannel(j.id, req.member.id), entries: await journal.entries(j.id),
       channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name }))
     }))) });
   }));
@@ -386,6 +387,8 @@ module.exports = function startWeb(client) {
       if (b.channelId && req.guild.channels.cache.get(b.channelId)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
       await journal.setConfig(jdr.id, b.channelId, b.reminder);
       if (Array.isArray(b.off)) await journal.setTargets(jdr.id, b.off);
+      if (b.notify && req.guild.channels.cache.get(b.notify)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      await notifyMj.setChannel(jdr.id, req.member.id, b.notify);
       return res.json({ message: "✅ Réglages enregistrés" });
     }
     let e = b.id ? await journal.entry(Number(b.id)) : null;

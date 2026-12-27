@@ -591,6 +591,7 @@ function recrutementView() {
     const shown = current ? [current] : jdrs;
     card.replaceChildren(
       h("div", { class: "tbl-head" }, h("h3", { text: "✋ Recrutement" }), h("span", { class: "grow" }),
+        sub("Candidatures reçues en MP (autorise les MP du serveur) ou dans un salon : réglage dans MJ › Journal."),
         jdrs.length > 1 ? jdrSelect(jdrs, pj, (v) => { pj = v; pg = ""; draw(); }, "Tous mes JDR") : null,
         groups.length ? h("select", { class: "tb-select", onchange: (e) => { pg = e.target.value; draw(); } },
           h("option", { value: "" }, "Tous les groupes"),
@@ -674,9 +675,13 @@ function journalView() {
       input.checked = t.on;
       return { id: t.id, input, row: h("label", { class: "recrut-line" }, t.id ? `👥 ${t.name}` : t.name, input) };
     });
-    card.replaceChildren(head, sub("Demander un résumé après la session (MP au MJ) :"), ...sends.map(x => x.row), sub("Publier les résumés dans :"), channel,
+    const notify = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
+    notify.value = j.notify || "";
+    card.replaceChildren(head, sub("Où recevoir MES messages (résumés et candidatures) pour ce JDR :"), notify,
+      sub("⚠️ Pour les MP : autorise les messages privés des membres de ce serveur. Un salon doit être réservé aux MJ, les candidatures y sont lisibles."),
+      sub("Demander un résumé après la session (MP au MJ) :"), ...sends.map(x => x.row), sub("Publier les résumés dans :"), channel,
       h("label", { class: "recrut-line" }, "Rappeler le dernier résumé 24 h avant", reminder),
-      h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),
+      h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", notify: notify.value, channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),
       h("details", { class: "recrut-item" }, h("summary", { text: "➕ Écrire un résumé" }), editor()),
       ...j.entries.map(e => h("details", { class: "recrut-item" },
         h("summary", { text: `${fmtDate(Number(e.startTs))} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),

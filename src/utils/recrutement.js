@@ -93,8 +93,7 @@ async function notifyMj(guild, jdr, c) {
   buttons.push(new Btn().setCustomId(`recrut:no:${c.id}`).setLabel("Refuser").setStyle(S.Danger));
   const content = `✋ **Candidature** pour **${jdr.name}** (${guild.name})\nDe <@${c.userId}>\n${list.map(slotText).join(" · ")}\n\n${c.message || "*Pas de message*"}`.slice(0, 2000);
   for (const id of new Set([jdr.ownerId, ...await getCoMjs(jdr.id)])) {
-    const user = id && await guild.client.users.fetch(id).catch(() => null);
-    await user?.send({ content, components: [new Row().addComponents(buttons)], allowedMentions: { parse: [] } }).catch(() => {});
+    if (id) await require("./notifyMj").send(guild.client, jdr.id, id, { content, components: [new Row().addComponents(buttons)] });
   }
 }
 

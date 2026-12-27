@@ -45,13 +45,6 @@ const sessionMj = async (jdr, sessionId) => {
 };
 const mjIds = async jdr => [...new Set([jdr.ownerId, ...await getCoMjs(jdr.id)])].filter(Boolean);
 
-async function dm(client, ids, payload) {
-  for (const id of ids) {
-    const user = await client.users.fetch(id).catch(() => null);
-    await user?.send({ ...payload, allowedMentions: { parse: [] } }).catch(() => {});
-  }
-}
-
 // sessions terminées depuis moins de 6 h : on propose le résumé au MJ (une seule fois)
 async function checkEnded(client) {
   await ensure();
@@ -63,10 +56,12 @@ async function checkEnded(client) {
     if ((await targets(jdr.id)).some(t => t.id === (s.groupId || 0) && !t.on)) continue;
     const r = await sql("INSERT IGNORE INTO jdr_journal (guildId, jdrId, sessionId, groupId, startTs, title) VALUES (?,?,?,?,?,?)", [s.guildId, s.jdrId, s.id, s.groupId, s.startTs, String(s.title).slice(0, 100)]);
     if (!r.affectedRows) continue;
-    await dm(client, [await sessionMj(jdr, s.id)], {
+    const sent = await require("./notifyMj").send(client, jdr.id, await sessionMj(jdr, s.id), {
       content: `📝 La session ${await label(jdr, { ...s })} est terminée. Qui écrit le résumé ?`,
       components: [new Row().addComponents(button("write", r.insertId, "Écrire le résumé"), button("ask", r.insertId, "Demander à un joueur", S.Secondary))]
     });
+    // MP refusé : on libère la demande pour réessayer à la minute suivante
+    if (!sent) await sql("DELETE FROM jdr_journal WHERE id = ?", [r.insertId]);
   }
 }
 
@@ -142,17 +137,19 @@ async function handle(interaction) {
     if (action === "pick") {
       const userId = interaction.values[0];
       await sql("UPDATE jdr_journal SET authorId = ? WHERE id = ?", [userId, e.id]);
-      const user = await interaction.client.users.fetch(userId);
-      const sent = await user.send({ content: `📝 Ton MJ t’a désigné pour résumer la session ${await label(jdr, e)}`,
-        components: [new Row().addComponents(button("write", e.id, "Écrire le résumé"))] }).then(() => true, () => false);
-      return reply(sent ? `✅ Demande envoyée à <@${userId}>` : "❌ Ce joueur n’accepte pas les messages privés");
+      // demande publiée dans le salon d’annonces du JDR : aucun MP nécessaire pour le joueur
+      const channel = await require("./sessionUtils").resolveAnnounceChannel(guild, jdr);
+      const sent = channel && await channel.send({ content: `📝 <@${userId}>, ton MJ t’a désigné pour résumer la session ${await label(jdr, e)}`,
+        components: [new Row().addComponents(button("write", e.id, "Écrire le résumé"))], allowedMentions: { users: [userId] } })
+        .then(() => true, err => { console.log("[JOURNAL]", err.message); return false; });
+      return reply(sent ? `✅ Demande publiée dans <#${channel.id}> pour <@${userId}>` : "❌ Salon d’annonces introuvable ou inaccessible au bot");
     }
     if (action === "send") {
       const f = k => interaction.fields.getTextInputValue(k);
       await save(e.id, { title: f("title"), summary: f("summary"), note: isMj ? f("note") : null, authorId: isMj ? null : interaction.user.id });
       if (isMj) { await publish(guild, jdr, e.id); return reply("✅ Résumé publié"); }
       await sql("UPDATE jdr_journal SET status = 'pending' WHERE id = ?", [e.id]);
-      await dm(interaction.client, [await sessionMj(jdr, e.sessionId)], {
+      await require("./notifyMj").send(interaction.client, jdr.id, await sessionMj(jdr, e.sessionId), {
         content: `📖 Résumé à valider pour ${await label(jdr, e)}, par <@${e.authorId}>\n\n**${f("title")}**\n${f("summary")}`.slice(0, 2000),
         components: [new Row().addComponents(button("publish", e.id, "Publier", S.Success), button("write", e.id, "Modifier", S.Secondary))]
       });

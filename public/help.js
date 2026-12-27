@@ -148,7 +148,9 @@ const HELP_SECTIONS = {
     but: "Garder la mémoire de la campagne : un résumé après chaque session.",
     actions: [
       "À la fin d’une session, le bot envoie un message privé au MJ qui l’a créée : **Écrire le résumé** ou **Demander à un joueur**.",
+      "**Demander à un joueur** publie la demande, avec une mention, dans le salon d’annonces du JDR.",
       "Un résumé écrit par un joueur t’est envoyé pour **Publier** ou **Modifier**.",
+      "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (résumés et candidatures). Pour les MP, autorise les messages privés du serveur.",
       "**Interrupteurs** : active ou coupe le message privé pour le JDR, groupe par groupe (activé par défaut).",
       "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider.",
       "Tu peux aussi écrire, corriger ou supprimer un résumé."
