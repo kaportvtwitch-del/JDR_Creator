@@ -55,7 +55,7 @@ module.exports = {
           "`/jdr_session_add` → Planifier une session (date, durée, description)\n" +
           "`/jdr_session_edit` → Modifier une session (avec son numéro `#id`)\n" +
           "`/jdr_session_del` → Supprimer une session\n" +
-          "`/jdr_session_list` → Voir tes sessions à venir (avec leur `#id`)\n\n" +
+          "`/jdr_session_list` → Voir tes sessions à venir (avec leur `#id`)\n✔ Le n° de session (« Session 48 ») suit tout seul ; corrige-le avec l’option `numero`\n\n" +
           "`/jdr_sondage_add` · `/jdr_sondage_valider` → Sonder les joueurs sur une date, puis créer la session\n" +
           "✔ Chaque ajout, modification ou annulation est annoncé aux joueurs\n" +
           "✔ Un conflit de créneau (joueur déjà pris) t’est signalé"

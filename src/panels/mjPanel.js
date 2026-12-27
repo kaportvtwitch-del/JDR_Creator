@@ -1,3 +1,4 @@
+const { sessionName, nextNumber } = require("../utils/sessionNumber");
 const { ChannelType } = require("discord.js");
 const { getStyles } = require("../utils/styles");
 const { isAllowed } = require("../utils/permissions");
@@ -49,7 +50,7 @@ const withSession = (fn) => async (interaction, args) => {
 const backToMenu = (jdr) => row(button(cid("j_menu", jdr.id), "⬅ Retour"));
 
 const sessionOption = (s) => ({
-  label: `${fmtDateShort(s.startTs)} ${fmtTime(s.startTs)} — ${s.title}`,
+  label: `${fmtDateShort(s.startTs)} ${fmtTime(s.startTs)} — ${sessionName(s)}`,
   value: String(s.id),
   description: `#${s.id} · ${fmtDuration(s.durationMin)}`
 });
@@ -60,12 +61,18 @@ async function upcomingOf(interaction, jdrId) {
     .slice(0, 25);
 }
 
+// saisie libre -> entier, null si vide (NaN est refusé par la commande)
+const toNumber = (t) => (t.trim() ? Number(t.trim()) : null);
+const numberField = (n) => ({ id: "numero", label: "N° de session (vide : numéro suivant)", value: n ?? null, required: false, max: 4 });
+const groupOf = (group) => (!group || group === "all" ? null : Number(group));
+
 // Formulaire d'une nouvelle session (le groupe, s'il y en a un, voyage dans l'identifiant)
-const sessionModal = (jdrId, group) =>
+const sessionModal = async (jdrId, group) =>
   modal(cid("j_sadd_m", group ? `${jdrId}:${group}` : jdrId), "Nouvelle session", [
     { id: "titre", label: "Titre de la session", max: 100 },
     { id: "date", label: "Début (JJ/MM/AAAA HH:mm, Paris)", placeholder: "20/12/2026 20:30", max: 16 },
     { id: "duree", label: "Durée estimée", placeholder: "3h, 2h30 ou 90min", max: 10 },
+    numberField(String(await nextNumber(jdrId, groupOf(group)))),
     { id: "description", label: "Description (teaser)", paragraph: true, max: 1500 }
   ]);
 
@@ -320,7 +327,7 @@ const actions = {
   // si le JDR a des groupes, on demande d'abord pour quel groupe
   j_sadd: withJdr(async (interaction, jdr) => {
     const groups = await listGroups(jdr.id);
-    if (!groups.length) return interaction.showModal(sessionModal(jdr.id));
+    if (!groups.length) return interaction.showModal(await sessionModal(jdr.id));
 
     return render(interaction, {
       embeds: [embed("➕ Nouvelle session", `JDR **${jdr.name}** : pour quel groupe ? 👇`, 0x57f287)],
@@ -334,7 +341,7 @@ const actions = {
     });
   }),
 
-  j_sadd_g: withJdr((interaction, jdr) => interaction.showModal(sessionModal(jdr.id, interaction.values[0]))),
+  j_sadd_g: withJdr(async (interaction, jdr) => interaction.showModal(await sessionModal(jdr.id, interaction.values[0]))),
 
   j_sadd_m: withJdr((interaction, jdr, [group]) =>
     runCommand(interaction, "jdr_session_add", {
@@ -343,6 +350,7 @@ const actions = {
       titre: interaction.fields.getTextInputValue("titre"),
       date: interaction.fields.getTextInputValue("date"),
       duree: interaction.fields.getTextInputValue("duree"),
+      numero: toNumber(interaction.fields.getTextInputValue("numero")),
       description: interaction.fields.getTextInputValue("description")
     }, { forcable: true })),
 
@@ -372,6 +380,7 @@ const actions = {
         { id: "titre", label: "Titre de la session", value: session.title, max: 100 },
         { id: "date", label: "Début (JJ/MM/AAAA HH:mm, Paris)", value: toInputDate(session.startTs), max: 16 },
         { id: "duree", label: "Durée estimée", value: fmtDuration(session.durationMin), max: 10 },
+        { ...numberField(session.num == null ? null : String(session.num)), label: "N° de session" },
         { id: "description", label: "Description (teaser)", paragraph: true, value: session.description, max: 1500 }
       ])
     );
@@ -385,6 +394,8 @@ const actions = {
     if (f("titre").trim() !== session.title) { changes.titre = f("titre").trim(); changed = true; }
     if (parseDateInput(f("date")) !== session.startTs) { changes.date = f("date"); changed = true; }
     if (parseDuration(f("duree")) !== session.durationMin) { changes.duree = f("duree"); changed = true; }
+    const num = toNumber(f("numero"));
+    if (num !== null && num !== session.num) { changes.numero = num; changed = true; }
     if (f("description").trim() !== (session.description || "").trim()) { changes.description = f("description"); changed = true; }
 
     if (!changed) return say(interaction, "ℹ️ Aucune modification");
@@ -416,7 +427,7 @@ const actions = {
     return render(interaction, {
       embeds: [embed(
         "🗑️ Confirmer la suppression",
-        `**${session.title}** (#${session.id})\n${fmtDateShort(session.startTs)} ${fmtTime(session.startTs)}\n\nLes joueurs seront prévenus de l’annulation.`,
+        `**${sessionName(session)}** (#${session.id})\n${fmtDateShort(session.startTs)} ${fmtTime(session.startTs)}\n\nLes joueurs seront prévenus de l’annulation.`,
         0xed4245
       )],
       components: [

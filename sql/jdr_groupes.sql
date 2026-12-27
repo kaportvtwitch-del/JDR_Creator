@@ -26,3 +26,6 @@ ALTER TABLE jdr_groups ADD COLUMN textChannelId VARCHAR(32) NULL, ADD COLUMN voi
 -- Groupe concerné par une session (NULL = tous les joueurs du JDR).
 -- À exécuter UNE seule fois (erreur « Duplicate column » si la colonne existe déjà : sans conséquence).
 ALTER TABLE jdr_sessions ADD COLUMN groupId INT NULL;
+
+-- Numéro de session choisi par le MJ (ajouté tout seul par le bot, comme les colonnes du même nom de jdr_polls et jdr_journal)
+ALTER TABLE jdr_sessions ADD COLUMN num INT NULL;

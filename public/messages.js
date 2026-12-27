@@ -1,4 +1,5 @@
-// Panel Admin › Messages du bot : éditeur à boutons (utilise h, api, toast, state, sub de app.js)
+// Éditeur de texte à boutons (messages du bot, message des rôles, profil, sessions, sondages, journal) et panel Admin › Messages du bot
+// (utilise h, api, toast, state, sub de app.js et RichText de richText.js)
 const RT_TAGS = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", STRIKE: "s", DEL: "s" };
 
 // contenu de l’éditeur -> morceaux de texte avec leur style
@@ -45,20 +46,96 @@ function rtWrite(root, runs) {
   }
 }
 
-// spoiler / encadré : entoure la sélection, ou retire le style si on y est déjà
+// élément spoiler / encadré qui contient la sélection (ou le curseur), sinon null
+function rtInside(editor, key) {
+  const sel = window.getSelection();
+  if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return null;
+  for (let n = sel.getRangeAt(0).commonAncestorContainer; n && n !== editor; n = n.parentNode) if (n.dataset?.s === key) return n;
+  return null;
+}
+
+// spoiler / encadré : entoure la sélection, ou retire le style si on y est déjà ; le texte reste sélectionné
 function rtToggle(editor, key) {
   const sel = window.getSelection();
   if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return toast("Sélectionne d’abord du texte dans le message");
   const range = sel.getRangeAt(0);
-  for (let n = range.commonAncestorContainer; n && n !== editor; n = n.parentNode) {
-    if (n.dataset?.s === key) return n.replaceWith(...n.childNodes);
+  const inside = rtInside(editor, key);
+  if (inside) {
+    const nodes = [...inside.childNodes];
+    inside.replaceWith(...nodes);
+    if (nodes.length) { range.setStartBefore(nodes[0]); range.setEndAfter(nodes.at(-1)); sel.removeAllRanges(); sel.addRange(range); }
+    return;
   }
   if (range.collapsed) return toast("Sélectionne d’abord du texte");
   const span = document.createElement("span");
   span.dataset.s = key;
   span.append(range.extractContents());
   range.insertNode(span);
-  sel.removeAllRanges();
+  sel.selectAllChildren(span);
+}
+
+// éditeur complet : boutons, zone de texte et compteur. runs() = morceaux, value = markdown Discord
+// max : nombre ou fonction ; les marques de mise en forme comptent, comme sur Discord
+function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000 }) {
+  const editor = h("div", { class: "rt-editor", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": placeholder, "data-placeholder": placeholder });
+  rtWrite(editor, runs || RichText.fromMarkdown(text || ""));
+  const count = h("div", { class: "rt-count" });
+  const value = () => RichText.toMarkdown(rtRead(editor)).trim();
+  const limit = () => (typeof max === "function" ? max() : max);
+  const paint = () => {
+    const n = value().length;
+    count.textContent = `${n} / ${limit()}`;
+    count.classList.toggle("over", n > limit());
+  };
+  editor.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
+  editor.addEventListener("input", () => {
+    if (!editor.textContent && editor.querySelectorAll("br").length < 2) editor.replaceChildren(); // de nouveau vide : l’indication revient
+    paint(); sync();
+  });
+  // boutons allumés : styles du texte sélectionné, ou de ce qu’on va taper
+  const tools = [];
+  const sync = () => {
+    const here = document.activeElement === editor && editor.contains(window.getSelection().anchorNode);
+    for (const [button, isOn] of tools) {
+      const on = here && isOn();
+      button.classList.toggle("on", on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+  };
+  // Ctrl+B sans sélection, ou passage à un autre champ : la sélection ne bouge pas
+  for (const type of ["keyup", "focus", "blur"]) editor.addEventListener(type, sync);
+  const tool = (label, title, cls, run, isOn) => {
+    const button = h("button", { type: "button", class: `btn small ${cls}`, title, "aria-label": title, "aria-pressed": "false",
+      onmousedown: (e) => e.preventDefault(), onclick: () => { editor.focus(); run(); paint(); sync(); } }, label);
+    tools.push([button, isOn]);
+    return button;
+  };
+  const cmd = (c) => [() => document.execCommand(c), () => document.queryCommandState(c)];
+  const mark = (key) => [() => rtToggle(editor, key), () => !!rtInside(editor, key)];
+  const box = h("div", { class: "rt-field" }, h("div", { class: "rt-bar" },
+    tool("G", "Gras", "rt-b", ...cmd("bold")), tool("I", "Italique", "rt-i", ...cmd("italic")),
+    tool("S", "Souligné", "rt-u", ...cmd("underline")), tool("ab", "Barré", "rt-s", ...cmd("strikeThrough")),
+    tool("Encadré", "Surligné sur fond gris", "", ...mark("c")),
+    tool("👁 Spoil", "Texte masqué", "", ...mark("p"))), editor, count);
+  paint();
+  return Object.defineProperties(box, {
+    value: { get: value },
+    tooLong: { get: () => value().length > limit() },
+    runs: { value: () => rtRead(editor) },
+    setText: { value: (t) => { rtWrite(editor, RichText.fromMarkdown(t || "")); paint(); } },
+    refresh: { value: paint },
+    sync: { value: sync }
+  });
+}
+
+// curseur ou sélection déplacés : un seul écouteur pour tous les éditeurs de la page
+document.addEventListener("selectionchange", () => { for (const box of document.querySelectorAll(".rt-field")) box.sync(); });
+
+// texte enregistré, affiché mis en forme (lecture seule)
+function rtPreview(text) {
+  const el = h("div", { class: "rt-view" });
+  rtWrite(el, RichText.fromMarkdown(text || ""));
+  return el;
 }
 
 function messagesView() {
@@ -73,6 +150,7 @@ function messagesView() {
     const links = d.links.map(l => ({ ...l }));
     const roles = new Set(d.roles);
     const roleLabels = { ...d.roleLabels };
+    const once = new Set(d.once); // rôles que le membre ne peut pas retirer
 
     const picker = h("select", { onchange: () => { current = Number(picker.value); draw(); } },
       h("option", { value: "0" }, "➕ Nouveau message"),
@@ -84,20 +162,9 @@ function messagesView() {
     channel.value = msg?.channelId || "";
     channel.disabled = !!msg?.published;
 
-    const editor = h("div", { class: "rt-editor", contenteditable: "true", role: "textbox", "aria-multiline": "true", "data-placeholder": "Ton message…" });
-    rtWrite(editor, d.runs);
-    editor.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
-    const tool = (label, title, cls, run) => h("button", { type: "button", class: `btn small ${cls}`, title,
-      onmousedown: (e) => e.preventDefault(), onclick: () => { editor.focus(); run(); } }, label);
-    const cmd = (c) => () => document.execCommand(c);
-    const bar = h("div", { class: "rt-bar" },
-      tool("G", "Gras", "rt-b", cmd("bold")), tool("I", "Italique", "rt-i", cmd("italic")),
-      tool("S", "Souligné", "rt-u", cmd("underline")), tool("ab", "Barré", "rt-s", cmd("strikeThrough")),
-      tool("Encadré", "Surligné sur fond gris", "", () => rtToggle(editor, "c")),
-      tool("👁 Spoil", "Texte masqué", "", () => rtToggle(editor, "p")));
-
-    const embed = h("input", { type: "checkbox", role: "switch", class: "switch", onchange: () => { embedBox.hidden = !embed.checked; } });
+    const embed = h("input", { type: "checkbox", role: "switch", class: "switch", onchange: () => { embedBox.hidden = !embed.checked; editor.refresh(); } });
     embed.checked = d.embed;
+    const editor = rtField({ runs: d.runs, max: () => (embed.checked ? 4096 : 2000) });
     const title = h("input", { type: "text", maxlength: 256, placeholder: "Titre de l’embed (facultatif)" });
     title.value = d.title;
     const color = h("input", { type: "color", value: d.color });
@@ -110,8 +177,12 @@ function messagesView() {
       const role = data.roles.find(r => r.id === id)?.name || "Rôle indisponible";
       const label = h("input", { type: "text", maxlength: 80, placeholder: role, oninput: () => { roleLabels[id] = label.value; } });
       label.value = roleLabels[id] || "";
-      return h("div", { class: "recrut-cand" }, sub(`Rôle : ${role} — texte du bouton`), label,
-        h("button", { type: "button", class: "btn small danger", onclick: () => { roles.delete(id); delete roleLabels[id]; paintRoles(); } }, "Retirer ce rôle"));
+      const mode = h("select", { "aria-label": `Fonctionnement du bouton ${role}`, onchange: () => { once[mode.value ? "add" : "delete"](id); } },
+        h("option", { value: "" }, "🔁 Classique : un clic donne le rôle, un autre le retire"),
+        h("option", { value: "1" }, "🔒 Rôle unique : donne le rôle, le membre ne peut pas le retirer"));
+      mode.value = once.has(id) ? "1" : "";
+      return h("div", { class: "recrut-cand" }, sub(`Rôle : ${role} — texte du bouton`), label, mode,
+        h("button", { type: "button", class: "btn small danger", onclick: () => { roles.delete(id); once.delete(id); delete roleLabels[id]; paintRoles(); } }, "Retirer ce rôle"));
     }));
     const rolePick = h("select", { onchange: () => { if (rolePick.value) roles.add(rolePick.value); rolePick.value = ""; paintRoles(); } },
       h("option", { value: "" }, "➕ Ajouter un bouton rôle…"), data.roles.map(r => h("option", { value: r.id }, r.name)));
@@ -131,7 +202,7 @@ function messagesView() {
       actions.querySelectorAll("button").forEach(b => { b.disabled = true; });
       try {
         const r = await api(`/guilds/${state.gid}/messages`, { method: "POST", body: { action, id: msg?.id, name: name.value, channelId: channel.value,
-          data: { runs: rtRead(editor), embed: embed.checked, title: title.value, color: color.value, links, roles: [...roles], roleLabels } } });
+          data: { runs: editor.runs(), embed: embed.checked, title: title.value, color: color.value, links, roles: [...roles], roleLabels, once: [...once] } } });
         const ok = r.message.startsWith("✅");
         toast(r.message, ok ? undefined : "err");
         // en cas d’erreur la saisie reste ; on retient seulement la sauvegarde créée
@@ -148,9 +219,9 @@ function messagesView() {
 
     paintRoles(); paintLinks();
     card.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "✉️ Messages du bot" })),
-      picker, name, channel, bar, editor,
+      picker, name, channel, editor,
       h("label", { class: "recrut-line" }, "Message en embed", embed), embedBox,
-      sub("Boutons rôle : un clic donne le rôle, un second le retire."), rolePick, roleList,
+      sub("Boutons rôle : choisis pour chacun « Classique » (notifications…) ou « Rôle unique » (règlement…)."), rolePick, roleList,
       linkList, addLink, actions);
   };
   load();

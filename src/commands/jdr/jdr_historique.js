@@ -1,3 +1,4 @@
+const { sessionName } = require("../../utils/sessionNumber");
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { getSessionsBetween } = require("../../database/jdrExtraRepository");
@@ -64,7 +65,7 @@ module.exports = {
         const isUpcoming = s.startTs + s.durationMin * 60000 > now;
         chunks.push(
           `${header}${fmtDateShort(s.startTs)} · ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)} — ` +
-          `${s.title} \`#${s.id}\`${isUpcoming ? " ⏳" : ""}`
+          `${sessionName(s)} \`#${s.id}\`${isUpcoming ? " ⏳" : ""}`
         );
       }
 

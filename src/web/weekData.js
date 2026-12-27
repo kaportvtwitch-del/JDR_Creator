@@ -1,3 +1,4 @@
+const { sessionName } = require("../utils/sessionNumber");
 const { getAllJdr } = require("../database/jdrRepository");
 const { findOverlapping } = require("../database/sessionRepository");
 const { isoWeekOf, weekRange } = require("../utils/sessionUtils");
@@ -34,7 +35,7 @@ async function getMonthSessions(guildId, year, month, ownIds = null) {
 
   const sessions = rows.map(s => ({
       id: s.id,
-      title: s.title,
+      title: sessionName(s),
       description: !ownIds || ownIds.has(s.jdrId) ? s.description : "",
       startTs: s.startTs,
       durationMin: s.durationMin,

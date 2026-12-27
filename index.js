@@ -9,6 +9,7 @@ const deployCommands = require("./src/utils/deployCommands");
 const { Client, GatewayIntentBits, Collection } = require("discord.js");
 const fs = require("fs");
 
+const { wrap } = require("./src/utils/logs");
 const { createLock, removeLock } = require("./src/utils/lock");
 
 createLock();
@@ -24,7 +25,7 @@ const commandFiles = fs.readdirSync("./src/commands/jdr");
 
 for (const file of commandFiles) {
   const command = require(`./src/commands/jdr/${file}`);
-  client.commands.set(command.data.name, command);
+  client.commands.set(command.data.name, wrap(command)); // wrap : actions notées dans le salon des logs
 }
 
 // Events
@@ -34,8 +35,9 @@ require("./src/utils/scheduler")(client);
 require("./src/web/server")(client); // panel web (actif si DISCORD_CLIENT_SECRET et WEB_SESSION_SECRET sont définis)
 
 (async () => {
-  await deployCommands();
+  // connexion d'abord : l'enregistrement des commandes peut être ralenti par Discord et n'a pas à retarder le bot
   await client.login(process.env.TOKEN);
+  await deployCommands();
 })();
 
 // LOGS START

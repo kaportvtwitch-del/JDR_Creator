@@ -1,8 +1,9 @@
 // Recrutement : places par JDR / groupe, candidatures (les surplus restent en liste d'attente), forum
+const { record } = require("./logs");
 const { ActionRowBuilder: Row, ButtonBuilder: Btn, ButtonStyle: S, ModalBuilder, TextInputBuilder, TextInputStyle } = require("discord.js");
 const db = require("../database/mysql");
 const { getJdr } = require("../database/jdrRepository");
-const { getProfile, setProfile } = require("../database/profileRepository");
+const { getProfile, getProfilesByGuild, setProfile } = require("../database/profileRepository");
 const { listGroups, addMember } = require("../database/groupRepository");
 const { getCoMjs } = require("../database/accessRepository");
 
@@ -125,12 +126,17 @@ async function apply(guild, jdr, wanted) {
 const openNow = async jdr => new Map((await state(jdr)).filter(s => s.open).map(s => [s.id, s.openedBy]));
 
 // ouvre ou ferme un seul groupe (0 = JDR sans groupe)
-async function setOpen(guild, jdr, groupId, open, userId) {
+async function setOpen(guild, jdr, groupId, open, userId, web = false) {
   const wanted = await openNow(jdr);
   if (open === wanted.has(groupId)) return;
   if (open) wanted.set(groupId, userId); else wanted.delete(groupId);
   await apply(guild, jdr, wanted);
+  record(guild, "profil", { title: `Recrutement ${open ? "ouvert" : "fermé"}`, text: `**${jdr.name}**${await slotName(jdr, groupId)}`, userId, web });
 }
+const slotName = async (jdr, id) => { const s = id && (await slots(jdr)).find(x => x.id === id); return s?.name ? ` (${s.name})` : ""; };
+// places modifiées par un MJ (Discord ou panel web)
+const logPlaces = (guild, jdr, slot, places, userId, web = false) => record(guild, "profil", {
+  title: "Nombre de places", text: `**${jdr.name}**${slot.name ? ` (${slot.name})` : ""} : ${places}`, userId, web });
 
 // enveloppe une commande : met le recrutement et la fiche du forum à jour
 const after = run => async interaction => {
@@ -180,7 +186,7 @@ async function notifyMj(guild, jdr, c) {
 }
 
 // accepte ou refuse ; renvoie le texte à afficher
-async function decide(guild, member, id, accept, groupId = 0) {
+async function decide(guild, member, id, accept, groupId = 0, web = false) {
   const [c] = await sql("SELECT * FROM jdr_candidatures WHERE id = ? AND guildId = ? AND status = 'attente'", [id, guild.id]);
   if (!c) return "ℹ️ Candidature déjà traitée";
   const jdr = await getJdr(guild.id, c.jdrId);
@@ -202,7 +208,49 @@ async function decide(guild, member, id, accept, groupId = 0) {
   await sql("UPDATE jdr_candidatures SET status = ? WHERE id = ?", [accept ? "acceptee" : "refusee", c.id]);
   await target?.send(accept ? `✅ Ta candidature pour **${jdr.name}** est acceptée !` : `❌ Ta candidature pour **${jdr.name}** n’a pas été retenue.`).catch(() => {});
   await require("./forum").syncJdrPost(guild, jdr);
+  record(guild, "joueurs", { title: accept ? "Candidature acceptée" : "Candidature refusée", text: `<@${c.userId}> pour **${jdr.name}**`, userId: member.id, web });
   return accept ? `✅ <@${c.userId}> a rejoint **${jdr.name}**` : "✅ Candidature refusée";
+}
+
+// fait déjà partie du groupe (ou du JDR sans groupe), ou en est le MJ propriétaire
+const isInside = (member, jdr, slot, groups) => jdr.ownerId === member.id || (slot.id
+  ? !!groups.find(g => g.id === slot.id)?.members.includes(member.id)
+  : member.roles.cache.has(jdr.playersRoleId));
+
+const sending = new Set(); // évite deux candidatures sur un double clic
+async function postulate(guild, member, jdr, slot, message, web = false) {
+  const key = `${jdr.id}:${slot.id}:${member.id}`;
+  if (sending.has(key)) return "ℹ️ Ta candidature est déjà en attente";
+  sending.add(key);
+  try {
+    if ((await pending(jdr.id)).some(c => c.userId === member.id && c.groupId === slot.id)) return "ℹ️ Ta candidature est déjà en attente";
+    const c = { userId: member.id, groupId: slot.id, message };
+    c.id = (await sql("INSERT INTO jdr_candidatures (guildId, jdrId, userId, message, groupId) VALUES (?,?,?,?,?)", [guild.id, jdr.id, c.userId, c.message, c.groupId])).insertId;
+    // déjà enregistrée : le MJ la voit dans le panel même si la notification échoue
+    await notifyMj(guild, jdr, c).catch(e => console.log("[RECRUT] notification impossible :", e.message));
+    record(guild, "joueurs", { title: "Nouvelle candidature", text: `Pour **${jdr.name}**${slot.name ? ` (${slot.name})` : ""}`, userId: c.userId, web });
+    return slot.free === 0 ? "✅ Complet : tu es sur la liste d’attente" : "✅ Candidature envoyée au MJ";
+  } finally { sending.delete(key); }
+}
+
+// recrutements ouverts du serveur, vus par un membre (panel web) ou par personne en particulier (liste publique)
+async function openFor(guild, member, jdrs) {
+  const byId = await getProfilesByGuild(guild.id);
+  const list = await Promise.all(jdrs.filter(j => byId.get(j.id)?.recruitment === "ouvert").map(async jdr => {
+    const [all, wait, groups] = await Promise.all([state(jdr), pending(jdr.id), listGroups(jdr.id)]);
+    return { jdr, profile: byId.get(jdr.id), slots: all.filter(s => s.open).map(s => ({
+      id: s.id, name: s.name, places: s.places, used: s.used, free: s.free,
+      mine: !member ? null : isInside(member, jdr, s, groups) ? "membre" : wait.some(c => c.userId === member.id && c.groupId === s.id) ? "attente" : null })) };
+  }));
+  return list.filter(x => x.slots.length);
+}
+
+// candidature depuis le panel web
+async function applyWeb(guild, member, jdr, groupId, message) {
+  const slot = (await state(jdr)).find(s => s.open && s.id === groupId);
+  if (!slot) return { error: "Le recrutement est fermé" };
+  if (isInside(member, jdr, slot, await listGroups(jdr.id))) return { error: "Tu en fais déjà partie" };
+  return { text: await postulate(guild, member, jdr, slot, message, true) };
 }
 
 async function handle(interaction) {
@@ -214,20 +262,13 @@ async function handle(interaction) {
       // ancien bouton sans groupe : accepté seulement s’il n’y a qu’un groupe ouvert
       const slot = groupId === undefined ? (open.length === 1 ? open[0] : null) : open.find(s => s.id === Number(groupId));
       if (!slot) return interaction.reply({ content: "❌ Recrutement fermé ou bouton périmé : utilise un bouton de la fiche du JDR", ephemeral: true });
-      const inside = slot.id
-        ? (await listGroups(jdr.id)).find(g => g.id === slot.id)?.members.includes(interaction.user.id)
-        : interaction.member.roles.cache.has(jdr.playersRoleId);
-      if (inside || jdr.ownerId === interaction.user.id) return interaction.reply({ content: "ℹ️ Tu en fais déjà partie", ephemeral: true });
+      if (isInside(interaction.member, jdr, slot, slot.id ? await listGroups(jdr.id) : [])) return interaction.reply({ content: "ℹ️ Tu en fais déjà partie", ephemeral: true });
       if (action === "apply") {
         return interaction.showModal(new ModalBuilder().setCustomId(`recrut:send:${id}:${slot.id}`).setTitle(`Je postule${slot.name ? ` · ${slot.name}` : ""}`.slice(0, 45)).addComponents(new Row().addComponents(
           new TextInputBuilder().setCustomId("msg").setLabel("Message de présentation (facultatif)").setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(false))));
       }
       await interaction.deferReply({ ephemeral: true });
-      if ((await pending(id)).some(c => c.userId === interaction.user.id && c.groupId === slot.id)) return interaction.editReply("ℹ️ Ta candidature est déjà en attente");
-      const c = { userId: interaction.user.id, groupId: slot.id, message: interaction.fields.getTextInputValue("msg") };
-      c.id = (await sql("INSERT INTO jdr_candidatures (guildId, jdrId, userId, message, groupId) VALUES (?,?,?,?,?)", [interaction.guild.id, id, c.userId, c.message, c.groupId])).insertId;
-      await notifyMj(interaction.guild, jdr, c);
-      return interaction.editReply(slot.free === 0 ? "✅ Complet : tu es sur la liste d’attente" : "✅ Candidature envoyée au MJ");
+      return interaction.editReply(await postulate(interaction.guild, interaction.member, jdr, slot, interaction.fields.getTextInputValue("msg")));
     }
     await interaction.deferReply({ ephemeral: true });
     // boutons reçus en MP : le serveur vient de la candidature
@@ -242,4 +283,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { state, setOpen, pin, getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };
+module.exports = { openFor, applyWeb, logPlaces, state, setOpen, pin, getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };

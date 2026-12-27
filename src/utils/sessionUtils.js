@@ -1,3 +1,4 @@
+const { sessionName } = require("./sessionNumber");
 const { ChannelType, EmbedBuilder } = require("discord.js");
 const { isAllowed } = require("./permissions");
 const { canManageJdr, canRunJdr, sessionMjId } = require("./jdrRights");
@@ -160,7 +161,7 @@ function formatConflicts(conflicts) {
     const end = c.session.startTs + c.session.durationMin * 60000;
     return (
       `• ${c.userIds.map(u => `<@${u}>`).join(", ")} déjà pris sur ` +
-      `**${c.session.title}** (${c.jdr.name}, #${c.session.id}) — ` +
+      `**${sessionName(c.session)}** (${c.jdr.name}, #${c.session.id}) — ` +
       `${fmtDateTime(c.session.startTs)} → ${fmtTime(end)}`
     );
   });
@@ -221,7 +222,7 @@ async function sendAnnouncement(guild, jdr, session, kind) {
   const endUnix = Math.floor((session.startTs + session.durationMin * 60000) / 1000);
 
   const embed = new EmbedBuilder()
-    .setTitle(`${style.title} — ${session.title}`)
+    .setTitle(`${style.title} — ${sessionName(session)}`.slice(0, 256))
     .setColor(style.color)
     .setDescription(session.description)
     .addFields(
@@ -231,7 +232,7 @@ async function sendAnnouncement(guild, jdr, session, kind) {
       { name: "📅 Début", value: `<t:${startUnix}:F>\n(<t:${startUnix}:R>)` },
       { name: "🏁 Fin estimée", value: `<t:${endUnix}:t>`, inline: true }
     )
-    .setFooter({ text: `Session #${session.id}` });
+    .setFooter({ text: `Référence #${session.id}` });
 
   const gField = await groupField(session);
   if (gField) embed.spliceFields(1, 0, gField);
@@ -242,7 +243,8 @@ async function sendAnnouncement(guild, jdr, session, kind) {
   try {
     // groupe : on mentionne directement les joueurs du groupe ; sinon le rôle de tout le JDR
     const mention = await mentionFor(session, jdr, guild);
-    await channel.send({ ...mention, embeds: [embed], components });
+    const sent = await channel.send({ ...mention, embeds: [embed], components });
+    if (components.length) await require("./presence").track(session.id, sent).catch(err => console.log("[PRESENCE]", err.message));
     return true;
   } catch (err) {
     console.log("[SESSION] annonce impossible :", err.message);

@@ -48,13 +48,15 @@ const HELP_SECTIONS = {
     bon: ["Changer de forum supprime les sujets créés par le bot dans l’ancien.", "Les tags ajoutés à la main sont conservés."]
   },
   "admin/calendrier": {
-    but: "Publier sur Discord le calendrier des sessions et la liste des JDR, et afficher le calendrier sur un site.",
+    but: "Publier sur Discord le calendrier des sessions et la liste des JDR, et afficher le calendrier et les JDR sur un site.",
     actions: [
       "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
-      "**Intégrer sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics)."
+      "**Calendrier sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics).",
+      "**Liste des JDR sur un site** : tous les JDR ; un clic ouvre la fiche avec le statut, la description et les sessions jouées.",
+      "**JDR qui recrutent sur un site** : seulement les recrutements ouverts ; « Je postule » mène à la connexion Discord puis à la page des recrutements."
     ],
-    bon: ["Les messages se mettent à jour tout seuls.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
+    bon: ["Les messages se mettent à jour tout seuls.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les deux listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
   },
   "admin/planning": {
     but: "Publier automatiquement le planning des sessions dans un salon, une fois par semaine.",
@@ -70,7 +72,7 @@ const HELP_SECTIONS = {
     actions: [
       "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
       "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement.",
-      "**Message des rôles** : choisis un salon, rédige le message, coche les rôles puis Envoyer. Les membres prennent ou retirent un rôle avec les boutons ; les rôles à pouvoirs (modération, gestion) sont exclus.",
+      "**Message des rôles** : choisis un salon, rédige le message (gras, italique… avec les boutons), coche les rôles puis Envoyer. Les membres prennent ou retirent un rôle avec les boutons ; les rôles à pouvoirs (modération, gestion) sont exclus.",
       "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
     ],
     bon: ["Sans salon défini, aucune de ces annonces n’est envoyée.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
@@ -81,9 +83,15 @@ const HELP_SECTIONS = {
       "Choisis **Nouveau message** ou une sauvegarde, donne un nom et un salon.",
       "Sélectionne du texte puis clique : gras, italique, souligné, barré, encadré ou spoil.",
       "Active l’**embed** si besoin, ajoute des boutons **rôle** et des boutons **lien**, avec le texte de ton choix (sans texte, un bouton rôle affiche le nom du rôle).",
+      "Pour chaque bouton rôle : **Classique** (un clic donne le rôle, un autre le retire, idéal pour les notifications) ou **Rôle unique** (le rôle est donné et le membre ne peut pas le retirer, idéal pour un règlement).",
       "**Enregistrer** garde le brouillon ; **Envoyer** publie ; **Mettre à jour** modifie le message déjà publié."
     ],
     bon: ["2000 caractères maximum, 4096 en embed.", "Les rôles à pouvoirs sont exclus ; le rôle du bot doit être au-dessus des rôles proposés.", "**Retirer de Discord** garde la sauvegarde, **Supprimer** efface les deux."]
+  },
+  "admin/logs": {
+    but: "Garder une trace de ce qui est fait avec le bot : qui, quoi et quand.",
+    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
+    bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
   },
   "staff/jdr": {
     but: "Voir, créer et supprimer les JDR du serveur.",
@@ -98,7 +106,7 @@ const HELP_SECTIONS = {
   "staff/sessions": {
     but: "Planifier et corriger les sessions de tous les JDR.",
     actions: ["Filtre par JDR.", "Ajoute, modifie ou supprime une session.",
-      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
+      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord ou dans le panel (Joueur, Mes sessions).",
       "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
     ],
     bon: ["Chaque changement est annoncé aux joueurs.", "Si un joueur est déjà pris, le conflit est signalé et un bouton permet de forcer.", "Les annonces ont des boutons Présent, Absent, Peut-être, avec la liste des réponses ; décoche la case à la création pour les retirer.", "Changer la date d’une session remet les réponses à zéro.", "Les votes d’un sondage ne comptent pas comme présences."]
@@ -116,10 +124,11 @@ const HELP_SECTIONS = {
   "mj/sessions": {
     but: "Planifier les parties de tes JDR.",
     actions: [
-      "**Ajouter** : titre, date (heure de Paris), durée de 15 min à 24 h et description.",
-      "**Modifier ou supprimer** avec les boutons de la ligne.",
+      "**Ajouter** : titre, date (heure de Paris), durée de 1 h à 24 h (par quart d’heure) et description (gras, italique, spoil… avec les boutons).",
+      "**N° de session** : proposé automatiquement, à la suite du dernier (un compteur par JDR, ou par groupe s’il y en a). Pour un JDR déjà commencé, saisis le bon numéro la première fois, par exemple 47 : les suivantes partiront de là.",
+      "**Modifier ou supprimer** avec les boutons de la ligne ; le n° se corrige aussi ici.",
       "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs ».",
-      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
+      "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord ou dans le panel (Joueur, Mes sessions).",
       "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
     ],
     bon: ["L’annonce part dans le salon d’annonces du JDR.", "Si un joueur est déjà pris, le conflit est signalé et un bouton permet de forcer.", "Les annonces ont des boutons Présent, Absent, Peut-être, avec la liste des réponses ; décoche la case à la création pour les retirer.", "Changer la date d’une session remet les réponses à zéro.", "Les votes d’un sondage ne comptent pas comme présences."]
@@ -159,8 +168,8 @@ const HELP_SECTIONS = {
       "Un résumé écrit par un joueur t’est envoyé pour **Publier** ou **Modifier**.",
       "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (journal uniquement). Pour les MP, autorise les messages privés du serveur.",
       "**Interrupteurs** : active ou coupe le message privé pour le JDR, groupe par groupe (activé par défaut).",
-      "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider.",
-      "Tu peux aussi écrire, corriger ou supprimer un résumé ; avec des groupes, choisis celui qu’il concerne.",
+      "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider. Le résumé se met en forme avec les boutons (gras, italique, spoil…).",
+      "Tu peux aussi écrire, corriger ou supprimer un résumé ; avec des groupes, choisis celui qu’il concerne. Le **n° de session** proposé est celui de la dernière partie jouée, tu peux le changer.",
       "Le rappel d’un groupe reprend son dernier résumé, ou un plus récent destiné à tous les joueurs."
     ],
     bon: ["Les MJ secondaires ont les mêmes accès.", "La note privée n’est jamais publiée.", "La visibilité des résumés dépend des permissions du salon choisi."]
@@ -172,13 +181,23 @@ const HELP_SECTIONS = {
   },
   "mj/profil": {
     but: "La fiche de présentation de ton JDR, reprise dans la liste des JDR et le forum.",
-    actions: ["**Style** et **description**.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
-    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes)."]
+    actions: ["**Style** et **description** : sélectionne du texte puis clique sur gras, italique, souligné, barré, encadré ou spoil.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
+    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes).", "La description est limitée à 400 caractères, mise en forme comprise (le compteur le montre).", "**Sessions déjà jouées** : calculé d’après le n° de la dernière session terminée, par groupe s’il y en a."]
   },
   "mj/rappels": {
     but: "Prévenir tes joueurs avant les sessions.",
     actions: ["Active ou coupe les rappels envoyés 24 h et 1 h avant.", "Choisis le salon d’annonces du JDR."],
     bon: ["Les rappels sont activés par défaut.", "Sans salon choisi, le bot en cherche un dont le nom contient « annonces » dans la catégorie du JDR.", "Un MJ choisit un salon de sa catégorie ; un gestionnaire, n’importe lequel."]
+  },
+  "semaine/mes_sessions": {
+    but: "Répondre aux sessions et aux sondages de tes JDR.",
+    actions: ["**Sessions** : choisis Présent, Absent ou Peut-être.", "**Sondages de date** : clique sur toutes les dates qui te conviennent, reclique pour retirer."],
+    bon: ["Une seule réponse par personne : celle donnée sur Discord s’affiche ici, et la changer met à jour l’annonce sur Discord.", "Si le MJ déplace une session, les réponses repartent de zéro."]
+  },
+  "recrut/ouverts": {
+    but: "Voir les JDR qui recrutent et postuler.",
+    actions: ["Clique sur **Je postule** et présente-toi si tu veux.", "Le MJ accepte ou refuse, et le bot te prévient en message privé."],
+    bon: ["S’il n’y a plus de place, ta candidature passe en liste d’attente.", "Visible par les spectateurs, les joueurs, l’équipe et les membres qui voient le forum des JDR ; par tous les membres si la liste est affichée sur un site.", "Autorise les messages privés du serveur pour recevoir la réponse."]
   },
   "semaine/journal_joueur": {
     but: "Relire les résumés des parties.",
@@ -211,7 +230,8 @@ const HELP_PAGES = {
       "**MJ** : les JDR dont il est propriétaire ou dont il a le rôle MJ.",
       "**MJ secondaire** : joueurs, groupes et sessions du JDR.",
       "**CM** : le planning, en lecture seule.",
-      "**Joueur** : ses prochaines sessions, les salons de son JDR et l’aide."
+      "**Joueur** : ses sessions et sondages (avec ses réponses), le planning, les résumés et les salons de son JDR.",
+      "**Spectateur** : les salons des JDR en lecture et les recrutements ouverts, pour y postuler."
     ]], ["Si un menu manque", ["Le panel n’affiche que ce que tes rôles permettent. Demande le bon rôle à un administrateur, puis recharge la page."]]]
   },
   "bot/automatique": {
@@ -296,6 +316,8 @@ function helpView(key, ctx) {
           h("ul", {}, m.sections.map(s => h("li", {}, h("a", { href: helpLink(s.key) }, `${s.icon} ${s.label}`))))))));
     }
   }
+
+  main.append(siteFooter());
 
   const header = h("header", {},
     h("button", { class: "btn small", id: "burger", "aria-label": "Rubriques", onclick: () => nav.classList.toggle("open") }, "☰"),

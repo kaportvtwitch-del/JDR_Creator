@@ -2,6 +2,9 @@ const { getAllJdr } = require("../database/jdrRepository");
 const { getCoMjJdrIds } = require("../database/accessRepository");
 const { isAdmin, isAllowed } = require("../utils/permissions");
 const { getCmRoles } = require("../database/sessionRepository");
+const { getSpecRoles } = require("../database/specRepository");
+const { getGuildSettings } = require("../database/guildSettingsRepository");
+const { getList } = require("../database/siteListRepository");
 const { MENUS } = require("./menus");
 
 // Les fonctions de permissions du bot lisent interaction.guild / member / user :
@@ -12,11 +15,14 @@ async function getAccess(guild, member) {
   const ctx = asInteraction(guild, member);
 
   const admin = isAdmin(ctx);
-  const [staff, cmRoles, jdrs, co] = await Promise.all([
+  const [staff, cmRoles, jdrs, co, specRoles, settings, publicRecrut] = await Promise.all([
     isAllowed(ctx),
     getCmRoles(guild.id),
     getAllJdr(guild.id),
-    getCoMjJdrIds(guild.id, member.id)
+    getCoMjJdrIds(guild.id, member.id),
+    getSpecRoles(guild.id),
+    getGuildSettings(guild.id),
+    getList(guild.id, "recrut")
   ]);
   const cm = staff || cmRoles.some(id => member.roles.cache.has(id)); // même règle que canViewWeek
   const isFull = (j) => j.ownerId === member.id || member.roles.cache.has(j.mjRoleId);
@@ -34,9 +40,13 @@ async function getAccess(guild, member) {
   // planning de la semaine : gestionnaires, CM et MJ (un MJ n'est pas forcément CM, et inversement)
   const player = jdrs.filter(j => member.roles.cache.has(j.playersRoleId));
   const week = cm || mj || player.length > 0;
+  // recrutements ouverts : spectateurs, joueurs, équipe, toute personne qui voit le forum des JDR (elle peut déjà y postuler),
+  // et tous les membres si la liste est affichée sur un site
+  const forum = settings.forumChannelId && guild.channels.cache.get(settings.forumChannelId);
+  const recrut = week || !!publicRecrut?.enabled || specRoles.some(id => member.roles.cache.has(id)) || !!forum?.permissionsFor(member)?.has("ViewChannel");
   const ownIds = new Set([...manageable, ...player].map(j => j.id)); // descriptifs visibles hors CM
 
-  return { admin, staff, cm, mj, mjfull, mjowner, week, ownIds, jdrs, manageable, full, owned, all: true };
+  return { admin, staff, cm, mj, mjfull, mjowner, week, recrut, player: player.length > 0, players: player, ownIds, jdrs, manageable, full, owned, all: true };
 }
 
 const visibleMenus = (access) =>

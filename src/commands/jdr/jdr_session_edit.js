@@ -18,13 +18,15 @@ const {
 } = require("../../utils/sessionUtils");
 const { updateCalendar } = require("../../utils/calendar");
 const { makeAutocomplete, resolveGroup } = require("../../utils/groups");
+const { isValid, INVALID, nextNumber, sessionName } = require("../../utils/sessionNumber");
+const { syncJdrPost } = require("../../utils/forum");
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("jdr_session_edit")
     .setDescription("Modifier une session (laisse vide ce que tu ne changes pas)")
     .addIntegerOption(o =>
-      o.setName("id").setDescription("Numéro de la session (voir /jdr_session_list)").setRequired(true).setMinValue(1)
+      o.setName("id").setDescription("Référence # de la session (voir /jdr_session_list)").setRequired(true).setMinValue(1)
     )
     .addStringOption(o =>
       o.setName("titre").setDescription("Nouveau titre").setMaxLength(100)
@@ -33,13 +35,16 @@ module.exports = {
       o.setName("date").setDescription("Nouveau début : JJ/MM/AAAA HH:mm (heure de Paris)")
     )
     .addStringOption(o =>
-      o.setName("duree").setDescription("Nouvelle durée : 3h, 2h30, 90min")
+      o.setName("duree").setDescription("Nouvelle durée : 3h, 2h30, 90min").setAutocomplete(true)
     )
     .addStringOption(o =>
       o.setName("description").setDescription("Nouvelle description").setMaxLength(1500)
     )
     .addStringOption(o =>
       o.setName("groupe").setDescription("Nouveau groupe (ou « Tous les joueurs »)").setAutocomplete(true)
+    )
+    .addIntegerOption(o =>
+      o.setName("numero").setDescription("N° de session corrigé").setMinValue(0).setMaxValue(9999)
     )
     .addBooleanOption(o =>
       o.setName("forcer").setDescription("Valider malgré un conflit de créneau")
@@ -73,8 +78,11 @@ module.exports = {
       const optDesc = interaction.options.getString("description");
       const optGroupe = interaction.options.getString("groupe");
 
-      if (!optTitre && !optDate && !optDuree && !optDesc && !optGroupe) {
-        return interaction.editReply("ℹ️ Rien à modifier : renseigne au moins une option (titre, date, duree, description, groupe)");
+      const optNum = interaction.options.getInteger("numero");
+      if (optNum !== null && !isValid(optNum)) return interaction.editReply(INVALID);
+
+      if (!optTitre && !optDate && !optDuree && !optDesc && !optGroupe && optNum === null) {
+        return interaction.editReply("ℹ️ Rien à modifier : renseigne au moins une option (titre, date, duree, description, groupe, numero)");
       }
 
       let groupId = session.groupId ?? null;
@@ -124,7 +132,12 @@ module.exports = {
         }
       }
 
+      // autre groupe sans numéro précisé : la session prend la suite de ce groupe
+      const moved = groupId !== (session.groupId ?? null);
+      const num = optNum ?? (moved ? await nextNumber(jdr.id, groupId) : session.num ?? null);
+
       const updated = {
+        num,
         title: optTitre ? optTitre.trim() : session.title,
         description: optDesc ? optDesc.replace(/\\n/g, "\n").trim() : session.description,
         startTs,
@@ -142,9 +155,10 @@ module.exports = {
 
       const announced = await sendAnnouncement(guild, jdr, { ...session, ...updated, groupName }, "updated");
       await updateCalendar(interaction.client, guild.id);
+      await syncJdrPost(guild, jdr); // sessions jouées affichées sur la fiche
 
       let reply =
-        `✅ Session #${session.id} modifiée (**${updated.title}**)\n` +
+        `✅ **${sessionName(updated)}** modifiée (#${session.id})\n` +
         `📅 ${fmtDateTime(startTs)} · ⏱ ${fmtDuration(durationMin)}`;
 
       if (optGroupe) reply += groupId === null ? "\n👥 Groupe : tous les joueurs" : `\n👥 Groupe : **${groupName}**`;

@@ -1,9 +1,11 @@
 const sondage = require("../utils/sondage");
+const presence = require("../utils/presence");
 const journal = require("../utils/journal");
 const notifyMj = require("../utils/notifyMj");
 const roleMessage = require("../utils/roleMessage");
 const messages = require("../utils/messages");
 const recrut = require("../utils/recrutement");
+const logs = require("../utils/logs");
 const mjPerms = require("../utils/mjPerms");
 const path = require("path");
 const crypto = require("crypto");
@@ -15,6 +17,10 @@ const { MENUS, META, FIELDS } = require("./menus");
 const { getAccess, visibleMenus, allowedCommands } = require("./access");
 const G = require("./gateway");
 const embed = require("./embed");
+const siteLists = require("./siteLists");
+const { getList } = require("../database/siteListRepository");
+const contactRoute = require("./contact");
+const { sessionName, nextNumber, played, isValid, INVALID } = require("../utils/sessionNumber");
 const { getUpcomingSessions, getSession } = require("../database/sessionRepository");
 const { getProfile } = require("../database/profileRepository");
 const { getMonthSessions } = require("./weekData");
@@ -65,12 +71,12 @@ function jdrIdsFor(access, command) {
   return new Set(list.map(j => j.id));
 }
 
-// petits limiteurs en mémoire, par minute : un simple compteur par clé, vidé à chaque nouvelle minute
-function limiter(max) {
+// petits limiteurs en mémoire : un simple compteur par clé, vidé à chaque nouvelle période (une minute par défaut)
+function limiter(max, period = 60000) {
   let minute = 0;
   const hits = new Map();
   return (key) => {
-    const now = Math.floor(Date.now() / 60000);
+    const now = Math.floor(Date.now() / period);
     if (now !== minute) { minute = now; hits.clear(); }
     const n = (hits.get(key) || 0) + 1;
     hits.set(key, n);
@@ -81,6 +87,15 @@ const rateLimited = limiter(60);    // écritures, par personne
 const readLimited = limiter(240);   // lectures du panel, par personne
 const publicLimited = limiter(300); // connexion et calendrier public, par adresse IP
 
+// le panel ouvre avant que le bot soit connecté à Discord : on patiente quelques secondes plutôt que d'afficher « aucun serveur »
+async function botReady(client, res) {
+  for (let i = 0; i < 60 && !client.isReady(); i++) await new Promise(r => setTimeout(r, 250));
+  if (client.isReady()) return true;
+  res.status(503).json({ error: "Le bot démarre, réessaie dans quelques secondes" });
+  return false;
+}
+
+const PANEL_PAGE = /^#\/\d{1,20}(\/[\w-]{1,40}){0,3}$/; // seulement une page du panel : jamais un autre site
 const IMAGE = /\.(png|jpe?g|webp|gif|svg|ico)$/i;
 
 module.exports = function startWeb(client) {
@@ -107,11 +122,15 @@ module.exports = function startWeb(client) {
     next();
   });
 
-  app.use(["/auth", "/embed"], (req, res, next) =>
+  app.use(["/auth", "/embed", "/liste"], (req, res, next) =>
     publicLimited(req.ip) ? res.status(429).send("Trop de requêtes, patiente un instant") : next());
+
+  app.use(["/embed/:token/:data", "/liste/:token/:data"], async (req, res, next) => { if (await botReady(client, res)) next(); });
 
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
+  siteLists.publicRoutes(app, client);
+  contactRoute(app, { limiter, baseUrl: CFG.BASE_URL });
 
   // ---------- structure du panel pour la page d'aide (publique : aucune donnée de serveur) ----------
   app.get("/help.json", (req, res) => {
@@ -130,6 +149,7 @@ module.exports = function startWeb(client) {
 
   app.use(express.static(path.join(__dirname, "..", "..", "public"), {
     index: "index.html",
+    extensions: ["html"], // /conditions, /confidentialite et /contact
     maxAge: 0,
     // les images changent rarement : une journée en cache ; le reste est revérifié à chaque visite
     setHeaders: (res, file) => { if (IMAGE.test(file)) res.set("Cache-Control", "public, max-age=86400"); }
@@ -143,6 +163,9 @@ module.exports = function startWeb(client) {
   app.get("/auth/login", (req, res) => {
     const state = crypto.randomBytes(16).toString("hex");
     S.setCookie(res, "jdr_oauth", state, 600);
+    // page du panel à rouvrir après la connexion (lien « Je postule » d'un site)
+    const next = String(req.query.vers || "");
+    if (PANEL_PAGE.test(next)) S.setCookie(res, "jdr_next", next, 600); else S.clearCookie(res, "jdr_next");
 
     const url = new URL("https://discord.com/oauth2/authorize");
     url.search = new URLSearchParams({
@@ -160,10 +183,13 @@ module.exports = function startWeb(client) {
   app.get("/auth/callback", async (req, res) => {
     const { code, state, error } = req.query;
     const expected = S.cookies(req).jdr_oauth;
+    const saved = S.cookies(req).jdr_next || "";
+    const next = PANEL_PAGE.test(saved) ? saved : "";
     S.clearCookie(res, "jdr_oauth");
+    S.clearCookie(res, "jdr_next");
 
-    if (error) return res.redirect("/?erreur=refuse");
-    if (!code || !state || !expected || state !== expected) return res.redirect("/?erreur=etat");
+    if (error) return res.redirect(`/?erreur=refuse${next}`);
+    if (!code || !state || !expected || state !== expected) return res.redirect(`/?erreur=etat${next}`);
 
     try {
       const tokenRes = await fetch(`${DISCORD_API}/oauth2/token`, {
@@ -186,10 +212,10 @@ module.exports = function startWeb(client) {
 
       // le jeton Discord n'est pas conservé : seule l'identité sert, les droits viennent du bot
       S.startSession(res, { id: me.id, name: me.global_name || me.username, avatar: avatarUrl(me) });
-      return res.redirect("/");
+      return res.redirect(`/${next}`);
     } catch (err) {
       console.log("[WEB] connexion impossible :", err.message);
-      return res.redirect("/?erreur=connexion");
+      return res.redirect(`/?erreur=connexion${next}`);
     }
   });
 
@@ -199,7 +225,7 @@ module.exports = function startWeb(client) {
   const api = express.Router();
 
   // session obligatoire + protection CSRF (en-tête personnalisé + origine) sur les écritures
-  api.use((req, res, next) => {
+  api.use(async (req, res, next) => {
     res.set("Cache-Control", "no-store"); // données personnelles : jamais gardées en cache
     const session = S.readSession(req);
     if (!session) return res.status(401).json({ error: "Non connecté" });
@@ -214,7 +240,7 @@ module.exports = function startWeb(client) {
     }
 
     req.session = session;
-    next();
+    if (await botReady(client, res)) next();
   });
 
   const wrap = (fn) => async (req, res, next) => {
@@ -233,7 +259,11 @@ module.exports = function startWeb(client) {
     if (!guild) return res.status(404).json({ error: "Serveur introuvable (le bot n’y est pas)" });
 
     const member = guild.members.cache.get(req.session.uid) || (await guild.members.fetch(req.session.uid).catch(() => null));
-    if (!member) return res.status(403).json({ error: "Tu n’es pas membre de ce serveur" });
+    if (!member) {
+      // arrivé par « Je postule » depuis un site : on lui dit quel serveur rejoindre
+      const site = await getList(guild.id, "recrut");
+      return res.status(403).json({ error: "Tu n’es pas membre de ce serveur", join: site?.enabled ? { name: guild.name, invite: site.invite } : undefined });
+    }
 
     req.guild = guild;
     req.member = member;
@@ -301,7 +331,7 @@ module.exports = function startWeb(client) {
     const upcoming = await getUpcomingSessions(guild.id, Date.now());
     await attachGroups(upcoming);
     const shape = (s, jdr) => ({
-      id: s.id, title: s.title, description: s.description, startTs: s.startTs, durationMin: s.durationMin,
+      id: s.id, title: sessionName(s), description: s.description, startTs: s.startTs, durationMin: s.durationMin,
       jdrId: s.jdrId, jdrName: jdr?.name || "JDR supprimé", groupName: s.groupName || null
     });
 
@@ -347,6 +377,66 @@ module.exports = function startWeb(client) {
     res.json({ messages: await G.runCommand({ client, guild: req.guild, member: req.member, name: "jdr_mj_perms", input: {} }) });
   }));
 
+  // joueur : ses sessions à venir (présence) et ses sondages de date
+  api.get("/guilds/:gid/mes-sessions", guildCtx, wrap(async (req, res) => {
+    const { guild, member, access } = req;
+    if (!access.player) return res.status(403).json({ error: "Réservé aux joueurs" });
+    const jdrs = new Map(access.players.map(j => [j.id, j]));
+    const groups = await getGroupsByJdr(guild.id);
+    const concerned = (x) => presence.canAnswer(member, jdrs.get(x.jdrId), x.groupId, groups.get(x.jdrId) || []);
+    const groupName = (x) => (groups.get(x.jdrId) || []).find(g => g.id === Number(x.groupId))?.name || null;
+    const name = async (id) => (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName || "Membre parti";
+    const names = (ids) => Promise.all(ids.map(name));
+
+    const sessions = (await getUpcomingSessions(guild.id, Date.now())).filter(s => jdrs.has(s.jdrId) && concerned(s)).slice(0, 30);
+    const answers = await presence.answers(sessions.map(s => s.id));
+    const polls = (await Promise.all(access.players.map(j => sondage.listOpen(guild.id, j.id)))).flat().filter(concerned);
+    const shape = (x) => ({ id: x.id, title: sessionName(x), description: x.description, durationMin: x.durationMin, jdrName: jdrs.get(x.jdrId).name, groupName: groupName(x) });
+
+    res.json({
+      sessions: await Promise.all(sessions.map(async s => {
+        const rows = answers.get(s.id); // absent = réponses désactivées par le MJ
+        return { ...shape(s), startTs: s.startTs, mine: rows?.find(r => r.userId === member.id)?.status || null,
+          choices: rows ? await Promise.all(presence.CHOICES.map(async ([key, icon, label]) => ({ key, icon, label, names: await names(rows.filter(r => r.status === key).map(r => r.userId)) }))) : null };
+      })),
+      polls: await Promise.all(polls.map(async p => ({ ...shape(p),
+        dates: await Promise.all(p.dates.map(async d => ({ ts: d.ts, mine: d.users.includes(member.id), names: await names(d.users) }))) })))
+    });
+  }));
+  api.post("/guilds/:gid/mes-sessions", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const { action, id, status, idx, on } = req.body || {};
+    if (!Number.isInteger(id) || !["presence", "vote"].includes(action) || (action === "vote" && typeof on !== "boolean")) return res.status(400).json({ error: "Demande invalide" });
+    const r = action === "presence" ? await presence.answer(req.guild, req.member, id, status) : await sondage.vote(req.guild, req.member, id, idx, on);
+    if (r.error) return res.status(400).json({ error: r.error });
+    // le message Discord suit, sans faire attendre le panel
+    (action === "presence" ? presence.refreshMessages : sondage.refreshMessage)(req.guild, id);
+    res.json({ message: r.text });
+  }));
+
+  // recrutements ouverts : voir et postuler
+  api.get("/guilds/:gid/recrutements", guildCtx, wrap(async (req, res) => {
+    if (!req.access.recrut) return res.status(403).json({ error: "Accès refusé" });
+    const styles = await getStyles(req.guild.id);
+    const list = await recrut.openFor(req.guild, req.member, req.access.jdrs);
+    res.json({ jdrs: await Promise.all(list.map(async ({ jdr, profile, slots }) => {
+      const style = styles.find(x => x.key === profile.style);
+      return { id: jdr.id, name: jdr.name, description: await G.humanize(req.guild, profile.description || ""), style: style ? `${style.emoji} ${style.label}` : null,
+        mj: (await req.guild.members.fetch(jdr.ownerId).catch(() => null))?.displayName || null, slots };
+    })) });
+  }));
+  api.post("/guilds/:gid/recrutements", guildCtx, wrap(async (req, res) => {
+    if (!req.access.recrut) return res.status(403).json({ error: "Accès refusé" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const { groupId, message } = req.body || {};
+    const jdr = req.access.jdrs.find(j => j.id === req.body?.jdr);
+    if (!jdr || !Number.isInteger(groupId)) return res.status(400).json({ error: "JDR introuvable" });
+    if (typeof message !== "string" || message.length > 1000) return res.status(400).json({ error: "Message trop long (1000 caractères maximum)" });
+    const r = await recrut.applyWeb(req.guild, req.member, jdr, groupId, message.trim());
+    if (r.error) return res.status(400).json({ error: r.error });
+    res.json({ message: r.text });
+  }));
+
   // recrutement (MJ et MJ secondaires)
   api.get("/guilds/:gid/recrutement", guildCtx, wrap(async (req, res) => {
     const full = new Set(req.access.full.map(j => j.id));
@@ -375,18 +465,19 @@ module.exports = function startWeb(client) {
       const slot = (await recrut.state(jdr)).find(s => s.id === Number(groupId));
       if (!slot) return res.status(400).json({ error: "Groupe introuvable" });
       if (!slot.id && !req.access.full.some(j => j.id === jdr.id)) return res.status(403).json({ error: "Réservé au MJ principal" });
-      await recrut.setOpen(req.guild, jdr, slot.id, !!open, req.member.id);
+      await recrut.setOpen(req.guild, jdr, slot.id, !!open, req.member.id, true);
       return res.json({ messages: [{ content: "✅ Recrutement mis à jour" }] });
     }
     if (action === "places") {
       const slot = (await recrut.slots(jdr)).find(s => s.id === Number(groupId));
       if (!slot || !Number.isInteger(places) || places < 0 || places > 99) return res.status(400).json({ error: "Nombre invalide (0 à 99)" });
       await recrut.setPlaces(jdr.id, slot.id, places);
+      recrut.logPlaces(req.guild, jdr, slot, places, req.member.id, true);
       await require("../utils/forum").syncJdrPost(req.guild, jdr);
       return res.json({ messages: [{ content: "✅ Places enregistrées" }] });
     }
     if (!(await recrut.pending(jdr.id)).some(c => c.id === id)) return res.status(404).json({ error: "Candidature déjà traitée" });
-    res.json({ messages: [{ content: await recrut.decide(req.guild, req.member, id, action === "ok", groupId) }] });
+    res.json({ messages: [{ content: await recrut.decide(req.guild, req.member, id, action === "ok", groupId, true) }] });
   }));
 
   // message des rôles à boutons (admin)
@@ -399,13 +490,15 @@ module.exports = function startWeb(client) {
     if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
     const action = req.body?.action;
     if (!["send", "edit", "delete"].includes(action)) return res.status(400).json({ error: "Action inconnue" });
-    res.json({ message: action === "delete" ? await roleMessage.remove(req.guild) : await roleMessage.publish(req.guild, action, req.body) });
+    const message = action === "delete" ? await roleMessage.remove(req.guild) : await roleMessage.publish(req.guild, action, req.body);
+    if (message.startsWith("✅")) logs.record(req.guild, "messages", { title: "Message des rôles", text: message, userId: req.member.id, web: true });
+    res.json({ message });
   }));
 
   // journal de campagne (MJ et MJ secondaires)
   api.get("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
     res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
-      id: j.id, name: j.name, cfg: await journal.config(j.id), targets: await journal.targets(j.id), notify: await notifyMj.getChannel(j.id, req.member.id), entries: await journal.entries(j.id),
+      id: j.id, name: j.name, cfg: await journal.config(j.id), targets: await journal.targets(j.id), notify: await notifyMj.getChannel(j.id, req.member.id), entries: (await journal.entries(j.id)).map(e => ({ ...e, name: sessionName(e) })), played: await played(j.id),
       channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name }))
     }))) });
   }));
@@ -420,19 +513,24 @@ module.exports = function startWeb(client) {
       await journal.setConfig(jdr.id, b.channelId, b.reminder);
       if (Array.isArray(b.off)) await journal.setTargets(jdr.id, b.off);
       await notifyMj.setChannel(jdr.id, req.member.id, b.notify);
+      journal.log(req.guild, jdr, null, "Réglages du journal", req.member.id, true);
       return res.json({ message: "✅ Réglages enregistrés" });
     }
     let e = b.id ? await journal.entry(Number(b.id)) : null;
     if (b.id && (!e || e.jdrId !== jdr.id)) return res.status(404).json({ error: "Résumé introuvable" });
-    if (b.action === "delete" && e) { await journal.remove(req.guild, e); return res.json({ message: "✅ Résumé supprimé" }); }
+    if (b.action === "delete" && e) { await journal.remove(req.guild, e); journal.log(req.guild, jdr, e, "Résumé supprimé", req.member.id, true); return res.json({ message: "✅ Résumé supprimé" }); }
     if (!String(b.title || "").trim() || !String(b.summary || "").trim()) return res.status(400).json({ error: "Titre et résumé obligatoires" });
     // null : aucun choix proposé (JDR sans groupe) ; 0 : tous les joueurs
     const groupId = Number(b.groupId) || null;
     if (groupId && groupId !== e?.groupId && !(await listGroups(jdr.id)).some(g => g.id === groupId)) return res.status(400).json({ error: "Groupe introuvable" });
-    const id = e ? e.id : await journal.create(req.guild.id, jdr.id);
+    const num = b.num === "" || b.num === null || b.num === undefined ? null : Number(b.num);
+    if (num !== null && !isValid(num)) return res.status(400).json({ error: INVALID.slice(2) });
+    const id = e ? e.id : await journal.create(req.guild.id, jdr.id, groupId, num);
+    await journal.setNum(id, num);
     if (b.groupId !== null && b.groupId !== undefined) await journal.setGroup(id, groupId);
     await journal.save(id, { title: b.title, summary: b.summary, note: String(b.note || "").slice(0, 1000), authorId: e?.authorId ? null : req.member.id });
     await journal.publish(req.guild, jdr, id);
+    journal.log(req.guild, jdr, await journal.entry(id), e ? "Résumé modifié" : "Résumé publié", req.member.id, true);
     res.json({ message: "✅ Résumé publié" });
   }));
 
@@ -449,7 +547,7 @@ module.exports = function startWeb(client) {
       const entries = (await journal.entries(j.id)).filter(e => e.status === "published" &&
         (full || !e.groupId || groups.some(g => g.id === e.groupId && g.members.includes(req.member.id))));
       list.push({ id: j.id, name: j.name, entries: entries.map(e => ({
-        title: e.title, summary: e.summary, startTs: Number(e.startTs), group: groups.find(g => g.id === e.groupId)?.name || null })) });
+        title: sessionName(e), summary: e.summary, startTs: Number(e.startTs), group: groups.find(g => g.id === e.groupId)?.name || null })) });
     }
     res.json({ jdrs: list });
   }));
@@ -466,9 +564,23 @@ module.exports = function startWeb(client) {
     const b = req.body || {};
     if (!["save", "send", "unpublish", "delete"].includes(b.action)) return res.status(400).json({ error: "Action inconnue" });
     console.log(`[MESSAGE] ${b.action} par ${req.member.id} (${req.guild.id})`);
-    if (b.action === "save") return res.json(await messages.save(req.guild, b));
-    if (b.action === "send") return res.json(await messages.send(req.guild, b));
-    res.json(await messages.remove(req.guild, b.id, b.action === "delete"));
+    const name = String(b.name || "").trim().slice(0, 80) || `#${Number(b.id) || 0}`;
+    const r = b.action === "save" ? await messages.save(req.guild, b)
+      : b.action === "send" ? await messages.send(req.guild, b)
+        : await messages.remove(req.guild, b.id, b.action === "delete");
+    if (r.message.startsWith("✅")) logs.record(req.guild, "messages", { title: "Message du bot", text: `**${name}**\n${r.message}`, userId: req.member.id, web: true });
+    res.json(r);
+  }));
+
+  // logs : salon et rubriques (admin)
+  api.get("/guilds/:gid/logs", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    res.json(await logs.state(req.guild));
+  }));
+  api.post("/guilds/:gid/logs", guildCtx, wrap(async (req, res) => {
+    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    res.json({ message: await logs.save(req.guild, req.member.id, req.body || {}) });
   }));
 
   // ---------- lancer une commande ----------
@@ -507,12 +619,12 @@ module.exports = function startWeb(client) {
       const manageable = new Map(req.access.manageable.map(j => [j.id, j]));
       const found = (await getUpcomingSessions(req.guild.id, Date.now()))
         .filter(s => manageable.has(s.jdrId))
-        .filter(s => !q || `${s.id} ${s.title} ${manageable.get(s.jdrId).name}`.toLowerCase().includes(q.toLowerCase()))
+        .filter(s => !q || `${s.id} ${sessionName(s)} ${manageable.get(s.jdrId).name}`.toLowerCase().includes(q.toLowerCase()))
         .slice(0, 25);
       await attachGroups(found);
 
       const list = found.map(s => ({
-        name: `#${s.id} · ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(s.startTs))} · ${s.title} (${manageable.get(s.jdrId).name}${s.groupName ? ` · ${s.groupName}` : ""})`.slice(0, 100),
+        name: `#${s.id} · ${new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }).format(new Date(s.startTs))} · ${sessionName(s)} (${manageable.get(s.jdrId).name}${s.groupName ? ` · ${s.groupName}` : ""})`.slice(0, 100),
         value: String(s.id)
       }));
       return res.json({ choices: list });
@@ -574,6 +686,7 @@ module.exports = function startWeb(client) {
       return res.json({
         values: {
           titre: session.title || "",
+          numero: session.num ?? "",
           date: toDatetimeInput(session.startTs),
           duree: toDurationInput(session.durationMin),
           description: session.description || "",
@@ -583,6 +696,15 @@ module.exports = function startWeb(client) {
     }
 
     res.json({ values: {} });
+  }));
+
+  // ---------- n° proposé pour la prochaine session (null : il faut d'abord choisir le groupe) ----------
+  api.get("/guilds/:gid/next-number", guildCtx, wrap(async (req, res) => {
+    const jdr = req.access.manageable.find(j => String(j.id) === String(req.query.jdr));
+    if (!jdr) return res.status(404).json({ error: "JDR introuvable ou accès refusé" });
+    const groups = await listGroups(jdr.id), group = String(req.query.group || "");
+    if (groups.length && group !== "all" && !groups.some(g => String(g.id) === group)) return res.json({ next: null });
+    res.json({ next: await nextNumber(jdr.id, groups.length && group !== "all" ? Number(group) : null) });
   }));
 
   // ---------- listes affichées en tableaux (joueurs d'un JDR, styles, rôles, streamers) ----------
@@ -627,7 +749,7 @@ module.exports = function startWeb(client) {
       const nameOf = async (id) => (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName || "Membre parti";
       const polls = await sondage.listOpen(guild.id, jdr.id);
       return res.json({ rows: await Promise.all(polls.map(async p => ({
-        id: p.id, title: p.title, durationMin: p.durationMin,
+        id: p.id, title: sessionName(p), durationMin: p.durationMin,
         groupName: groups.find(g => g.id === Number(p.groupId))?.name || null,
         dates: await Promise.all(p.dates.map(async d => ({ ts: d.ts, names: await Promise.all(d.users.map(nameOf)) })))
       }))) });
@@ -740,6 +862,7 @@ module.exports = function startWeb(client) {
       description: profile?.description || "",
       etat: !settings || Number(settings.reminderEnabled) !== 0 ? "on" : "off",
       salon: settings?.announceChannelId || "",
+      played: (await played(jdr.id)).map(({ name, n }) => ({ name, n })),
       styles: (await getStyles(guild.id)).map(s => ({ value: s.key, label: `${s.emoji} ${s.label}` })),
       // un MJ ne peut choisir qu'un salon de la catégorie de son JDR
       salons: [...guild.channels.cache.values()]
@@ -750,6 +873,7 @@ module.exports = function startWeb(client) {
   }));
 
   embed.apiRoutes(api, guildCtx, wrap);
+  siteLists.apiRoutes(api, guildCtx, wrap, rateLimited);
 
   app.use("/api", api);
   app.use("/api", (req, res) => res.status(404).json({ error: "Introuvable" }));

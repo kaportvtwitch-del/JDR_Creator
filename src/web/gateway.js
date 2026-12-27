@@ -222,6 +222,7 @@ async function runCommand({ client, guild, member, name, input }) {
     member,
     user: member.user,
     commandName: name,
+    fromWeb: true, // pour les logs
     options,
     channel: null,
     get replied() { return replied; },

@@ -1,3 +1,5 @@
+const { sessionName } = require("./sessionNumber");
+const { cut } = require("./richText");
 const { EmbedBuilder } = require("discord.js");
 const { getJdr } = require("../database/jdrRepository");
 const {
@@ -7,7 +9,7 @@ const {
   getSettings
 } = require("../database/sessionRepository");
 const { resolveAnnounceChannel, fmtDuration } = require("./sessionUtils");
-const { findStartedSessions } = require("../database/jdrExtraRepository");
+const { findStartedSessions, findEndedSessions } = require("../database/jdrExtraRepository");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { mentionFor, groupField } = require("./groups");
 const { sessionMjId } = require("./jdrRights");
@@ -34,19 +36,19 @@ async function sendReminder(client, session, k) {
 
   const startUnix = Math.floor(session.startTs / 1000);
   let desc = session.description || "";
-  if (desc.length > 500) desc = desc.slice(0, 500) + "…";
+  desc = cut(desc, 500);
 
   const embed = new EmbedBuilder()
     .setTitle(`⏰ Rappel — session dans ${k.label}`)
     .setColor(k.color)
-    .setDescription(`**${session.title}**\n${desc}`)
+    .setDescription(`**${sessionName(session)}**\n${desc}`)
     .addFields(
       { name: "🎭 JDR", value: jdr.name, inline: true },
       { name: "🎙️ MJ", value: `<@${await sessionMjId(jdr, session.createdBy)}>`, inline: true },
       { name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true },
       { name: "📅 Début", value: `<t:${startUnix}:F>\n(<t:${startUnix}:R>)` }
     )
-    .setFooter({ text: `Session #${session.id}` });
+    .setFooter({ text: `Référence #${session.id}` });
 
   const gField = await groupField(session);
   if (gField) embed.spliceFields(1, 0, gField);
@@ -58,10 +60,23 @@ async function sendReminder(client, session, k) {
   await channel.send({ ...mention, embeds: [embed] });
 }
 
+// session terminée : « sessions déjà jouées » mis à jour sur la fiche du JDR (une seule fois par session)
+async function countEnded(client, now) {
+  const jdrs = new Map();
+  for (const s of await findEndedSessions(now, 24 * 3600000)) {
+    if (client.guilds.cache.has(s.guildId) && await claimReminder(s.id, "end")) jdrs.set(s.jdrId, s.guildId);
+  }
+  for (const [jdrId, guildId] of jdrs) {
+    const jdr = await getJdr(guildId, jdrId);
+    if (jdr) await require("./forum").syncJdrPost(client.guilds.cache.get(guildId), jdr);
+  }
+}
+
 async function checkReminders(client) {
   await require("./journal").checkEnded(client).catch(e => console.log("[JOURNAL]", e.message));
 
   const now = Date.now();
+  await countEnded(client, now).catch(e => console.log("[SESSION] fiche non mise à jour :", e.message));
 
   for (const k of REMINDER_KINDS) {
     const due = await findDueSessions(k.kind, now + k.offset - GRACE_MS, now + k.offset);
@@ -94,17 +109,17 @@ async function sendStartAnnouncement(client, session, channelId, roleId = null) 
   if (!channel || !channel.isTextBased()) return;
 
   let desc = session.description || "";
-  if (desc.length > 1500) desc = desc.slice(0, 1500) + "…";
+  desc = cut(desc, 1500);
 
   const embed = new EmbedBuilder()
     .setTitle("🎲 Session en cours !")
     .setColor(0x57f287)
-    .setDescription(`**${jdr.name}** — ${session.title}\n\n${desc}`)
+    .setDescription(`**${jdr.name}** — ${sessionName(session)}\n\n${desc}`)
     .addFields(
       { name: "🎙️ MJ", value: `<@${await sessionMjId(jdr, session.createdBy)}>`, inline: true },
       { name: "⏱ Durée estimée", value: fmtDuration(session.durationMin), inline: true }
     )
-    .setFooter({ text: `Session #${session.id}` });
+    .setFooter({ text: `Référence #${session.id}` });
 
   const gField = await groupField(session);
   if (gField) embed.addFields(gField);

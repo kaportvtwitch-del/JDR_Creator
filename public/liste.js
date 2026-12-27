@@ -1,0 +1,91 @@
+"use strict";
+// listes publiques en lecture seule : tous les JDR (avec leur fiche), ou ceux qui recrutent
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "text") el.textContent = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+
+const root = document.getElementById("liste");
+const token = location.pathname.split("/")[2];
+let data = null, error = "", filter = "", last = "";
+
+const md = (text) => RichText.render(text);
+const tag = (x) => x ? h("span", { class: `site-tag ${x.key}`, text: `${x.emoji} ${x.label}` }) : null;
+const tags = (j) => h("div", { class: "site-tags" }, tag(j.status), tag(j.recruitment), j.style ? h("span", { class: "site-tag", text: j.style }) : null);
+const mj = (j) => j.mj.length ? h("div", { class: "sub", text: `🎙️ MJ : ${j.mj.join(", ")}` }) : null;
+const places = (s) => s.places === null ? `${s.used} joueur(s)` : s.free ? `${s.free} place(s) libre(s) sur ${s.places}` : "Complet : liste d’attente";
+const empty = (text) => h("div", { class: "card empty-state", text });
+
+function sheet(j) {
+  return h("article", { class: "card site-sheet" },
+    h("a", { class: "btn small", href: "#" }, "← Tous les JDR"),
+    h("h2", { text: j.name }), tags(j), mj(j),
+    h("div", { class: "msg" }, j.description ? md(j.description) : "Pas encore de description."),
+    j.played.some(p => p.n) ? h("div", {}, h("h3", { text: "🎲 Sessions déjà jouées" }),
+      j.played.map(p => h("div", { text: p.name ? `${p.name} : ${p.n}` : String(p.n) }))) : null);
+}
+
+function listJdr() {
+  const known = [...new Map(data.jdrs.filter(j => j.status).map(j => [j.status.key, j.status])).values()];
+  if (!known.some(s => s.key === filter)) filter = "";
+  const pick = (key, label) => h("button", { class: `btn small${filter === key ? " primary" : ""}`, type: "button", "aria-pressed": String(filter === key), onclick: () => { filter = key; draw(); } }, label);
+  const shown = data.jdrs.filter(j => !filter || j.status?.key === filter);
+  return [
+    known.length > 1 ? h("div", { class: "site-filters" }, pick("", "Tous"), known.map(s => pick(s.key, `${s.emoji} ${s.label}`))) : null,
+    h("div", { class: "site-grid" }, shown.map(j => h("a", { class: "card site-card", href: `#${encodeURIComponent(j.id)}` }, h("h3", { text: j.name }), tags(j), mj(j), h("span", { class: "site-more", text: "Voir la fiche →" }))))
+  ];
+}
+
+function listRecrut() {
+  return [h("div", { class: "site-grid" }, data.jdrs.map(j => h("article", { class: "card site-card" },
+    h("h3", { text: j.name }), tags(j), mj(j),
+    j.description ? h("div", { class: "msg" }, md(j.description)) : null,
+    j.slots.map(s => h("div", { class: "sub", text: `${s.name ? `👥 ${s.name} · ` : ""}🪑 ${places(s)}` })),
+    // nouvel onglet : Discord refuse la connexion à l'intérieur d'un autre site
+    h("a", { class: "btn primary", href: j.apply, target: "_blank", rel: "noopener" }, "✋ Je postule")))),
+  data.invite ? h("p", { class: "sub site-invite" }, "Pour postuler, il faut être membre du serveur Discord. ", h("a", { href: data.invite, target: "_blank", rel: "noopener noreferrer" }, "Rejoindre le serveur")) : null];
+}
+
+function draw() {
+  let content;
+  if (error) content = [empty(error)];
+  else if (!data.jdrs.length) content = [empty(data.kind === "recrut" ? "Aucun JDR ne recrute pour l’instant." : "Aucun JDR pour l’instant.")];
+  else if (data.kind === "recrut") content = listRecrut();
+  else {
+    let id = ""; try { id = decodeURIComponent(location.hash.slice(1)); } catch {}
+    const j = id && data.jdrs.find(x => x.id === id);
+    content = j ? [sheet(j)] : listJdr();
+  }
+  root.replaceChildren(...content.filter(Boolean));
+}
+
+async function load() {
+  try {
+    const res = await fetch(`/liste/${token}/data`);
+    const text = await res.text();
+    if (text === last) return; // rien de neuf : on ne dérange pas la lecture
+    const next = JSON.parse(text);
+    error = res.ok ? "" : next.error;
+    if (res.ok) data = next;
+    last = text;
+  } catch {
+    if (data) return; // coupure passagère : la dernière liste reste affichée
+    error = "Liste momentanément indisponible";
+  }
+  draw();
+}
+
+window.addEventListener("hashchange", () => { if (data) { draw(); window.scrollTo(0, 0); } });
+load();
+setInterval(() => { if (!document.hidden) load(); }, 300e3); // page laissée ouverte : actualisée toutes les 5 minutes

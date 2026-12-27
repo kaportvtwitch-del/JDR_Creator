@@ -1,7 +1,7 @@
 // ==================================================
 // Menus du panel web : chaque commande du bot est rangée dans un menu et un sous-menu.
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
-// « week » = planning de la semaine : gestionnaires, CM et MJ
+// « week » = planning de la semaine : gestionnaires, CM, MJ et joueurs ; « player » = joueurs d’un JDR ; « recrut » = spectateurs, week, membres qui voient le forum, ou tous si la liste est sur un site
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
 // Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers) et calendrier de la semaine.
 // Les commandes qui restent dans la liste servent aux boutons de ces tableaux (droits) : le panel n'en affiche plus le formulaire.
@@ -16,7 +16,8 @@ const MENUS = [
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
       { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
       { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "__rolemsg", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
-      { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] }
+      { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
+      { id: "logs", label: "Logs", icon: "📋", commands: ["__logs"] }
     ]
   },
   {
@@ -47,8 +48,15 @@ const MENUS = [
   {
     id: "semaine", label: "Joueur", icon: "🎭", level: "week",
     sections: [
+      { id: "mes_sessions", label: "Mes sessions", icon: "🎲", level: "player", commands: ["__mes_sessions"] },
       { id: "semaine", label: "Sessions de la semaine", icon: "📆", commands: ["__semaine"] },
       { id: "journal_joueur", label: "Journal des parties", icon: "📖", commands: ["__journal_lecture"] }
+    ]
+  },
+  {
+    id: "recrut", label: "Rejoindre un JDR", icon: "🔎", level: "recrut",
+    sections: [
+      { id: "ouverts", label: "Recrutements ouverts", icon: "✋", commands: ["__recrut_ouverts"] }
     ]
   },
   {
@@ -148,7 +156,7 @@ const FIELDS = {
   jdr_delete: { id: { kind: "autocomplete" } },
   jdr_sondage_add: { dates: { kind: "datelist" } },
   jdr_sondage_valider: { autre_date: { kind: "datetime" } },
-  "*": { date: { kind: "datetime" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
+  "*": { date: { kind: "datetime" }, duree: { kind: "duration" }, description: { kind: "textarea" }, message: { kind: "textarea" } }
 };
 
 

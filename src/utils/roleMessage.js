@@ -5,6 +5,7 @@ const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getRole } = require("./recrutement");
 const { getAccessRoleIds } = require("./accessRoles");
 const { getCmRoles } = require("../database/sessionRepository");
+const { record } = require("./logs");
 const { getAllJdr } = require("../database/jdrRepository");
 
 let ready = null;
@@ -94,6 +95,9 @@ async function publish(guild, action, body) {
   return action === "edit" ? "✅ Message mis à jour" : "✅ Message envoyé";
 }
 
+const logRole = (interaction, role, removed) => record(interaction.guild, "boutons", {
+  title: removed ? "Rôle retiré" : "Rôle pris", text: `${removed ? "➖" : "➕"} <@&${role.id}>`, userId: interaction.user.id });
+
 async function handle(interaction) {
   try {
     await interaction.deferReply({ ephemeral: true });
@@ -102,7 +106,9 @@ async function handle(interaction) {
     const role = interaction.guild.roles.cache.get(id);
     if (saved?.messageId !== interaction.message.id || !saved.ids.includes(id) || !(await safeFor(interaction.guild))(role)) return interaction.editReply("❌ Ce rôle n’est plus disponible");
     const has = interaction.member.roles.cache.has(id);
+    if (has && await require("./messages").isOnce(interaction.guild.id, id)) return interaction.editReply(`🔒 Le rôle **${role.name}** ne peut pas être retiré`);
     await interaction.member.roles[has ? "remove" : "add"](role);
+    logRole(interaction, role, has);
     return interaction.editReply(has ? `➖ Rôle **${role.name}** retiré` : `➕ Rôle **${role.name}** ajouté`);
   } catch (e) {
     console.log("[ROLES]", e);
@@ -110,4 +116,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { safeFor, state, publish, remove, handle };
+module.exports = { logRole, safeFor, state, publish, remove, handle };

@@ -1,3 +1,4 @@
+const { sessionName } = require("../../utils/sessionNumber");
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { getSession, deleteSession } = require("../../database/sessionRepository");
@@ -9,7 +10,7 @@ module.exports = {
     .setName("jdr_session_del")
     .setDescription("Supprimer une session")
     .addIntegerOption(o =>
-      o.setName("id").setDescription("Numéro de la session (voir /jdr_session_list)").setRequired(true).setMinValue(1)
+      o.setName("id").setDescription("Référence # de la session (voir /jdr_session_list)").setRequired(true).setMinValue(1)
     ),
 
   async execute(interaction) {
@@ -45,8 +46,9 @@ module.exports = {
       if (jdr) announced = await sendAnnouncement(guild, jdr, session, "cancelled");
 
       await updateCalendar(interaction.client, guild.id);
+      if (jdr) await require("../../utils/forum").syncJdrPost(guild, jdr); // sessions jouées affichées sur la fiche
 
-      let reply = `🗑️ Session **${session.title}** (#${session.id}) supprimée`;
+      let reply = `🗑️ **${sessionName(session)}** (#${session.id}) supprimée`;
       if (!announced) reply += "\n⚠️ Annonce d’annulation non envoyée (salon « annonces » introuvable ou accès refusé)";
 
       return interaction.editReply(reply);

@@ -11,6 +11,7 @@ async function purgeJdrData(jdrId) {
   // tables créées au premier usage de chaque fonction : absentes si elle n'a jamais servi
   const purge = (sql, p = [jdrId]) => db.execute(sql, p).catch(err => { if (err.code !== "ER_NO_SUCH_TABLE") throw err; });
   await purge(`DELETE FROM jdr_presence WHERE sessionId IN (SELECT id FROM jdr_sessions WHERE jdrId = ?)`);
+  await purge(`DELETE FROM jdr_presence_msg WHERE sessionId IN (SELECT id FROM jdr_sessions WHERE jdrId = ?)`);
   await purge(`DELETE FROM jdr_presence_off WHERE sessionId IN (SELECT id FROM jdr_sessions WHERE jdrId = ?)`);
   await purge(`DELETE FROM jdr_poll_votes WHERE pollId IN (SELECT id FROM jdr_polls WHERE jdrId = ?)`);
   for (const table of ["jdr_polls", "jdr_players", "jdr_candidatures", "jdr_places", "jdr_recrut_open", "jdr_recrut_msg",
@@ -57,4 +58,17 @@ async function findStartedSessions(nowTs, graceMs) {
   return rows.map(r => ({ ...r, id: Number(r.id), startTs: Number(r.startTs), durationMin: Number(r.durationMin) }));
 }
 
-module.exports = { purgeJdrData, setJdrOwner, getSessionsBetween, findStartedSessions };
+// Sessions terminées dans les `sinceMs` passées et pas encore comptées sur la fiche du JDR
+async function findEndedSessions(nowTs, sinceMs) {
+  const [rows] = await db.execute(
+    `SELECT s.id, s.guildId, s.jdrId FROM jdr_sessions s
+     WHERE s.startTs + s.durationMin * 60000 <= ? AND s.startTs + s.durationMin * 60000 > ?
+       AND NOT EXISTS (
+         SELECT 1 FROM jdr_session_reminders r WHERE r.sessionId = s.id AND r.kind = 'end'
+       )`,
+    [nowTs, nowTs - sinceMs]
+  );
+  return rows;
+}
+
+module.exports = { findEndedSessions, purgeJdrData, setJdrOwner, getSessionsBetween, findStartedSessions };

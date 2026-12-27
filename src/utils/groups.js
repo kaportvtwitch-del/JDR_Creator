@@ -68,10 +68,30 @@ async function respondGroups(interaction, { withAll = false } = {}) {
   return interaction.respond(list.filter(c => match(c.name, q)).slice(0, 25));
 }
 
-// autocomplete d'une commande qui a les options « jdr » et « groupe »
+// Durées proposées pendant la frappe ; la saisie libre reste possible (« 90min », « 2h20 »…)
+const COMMON_DURATIONS = [120, 150, 180, 210, 240, 270, 300, 360, 480, 60, 90];
+
+function durationChoices(input) {
+  const { parseDuration, fmtDuration } = require("./sessionUtils"); // ici : les deux fichiers dépendent l'un de l'autre
+  const q = String(input || "").toLowerCase().replace(/\s+/g, "");
+  let list = COMMON_DURATIONS;
+
+  if (q) {
+    // de 1 h à 24 h par quart d'heure, dont le texte commence par la saisie
+    const quarters = Array.from({ length: 93 }, (_, i) => 60 + i * 15).filter(min => fmtDuration(min).startsWith(q));
+    // saisie déjà valable, ou nombre seul trop grand pour des heures : « 90 » = 90 min
+    // (« 2h3 » est une saisie en cours vers 2h30, pas 2h03)
+    const typed = /h\d$/.test(q) ? null : parseDuration(q) ?? (Number(q) > 24 ? parseDuration(`${q}min`) : null);
+    list = [...new Set([...(typed ? [typed] : []), ...quarters])];
+  }
+  return list.slice(0, 25).map(min => ({ name: fmtDuration(min), value: fmtDuration(min) }));
+}
+
+// autocomplete d'une commande qui a les options « jdr », « groupe » et « duree »
 function makeAutocomplete({ withAll = false } = {}) {
   return async (interaction) => {
     const focused = interaction.options.getFocused(true);
+    if (focused?.name === "duree") return interaction.respond(durationChoices(focused.value));
     if (focused?.name === "groupe") return respondGroups(interaction, { withAll });
 
     const { respondJdr } = require("./autocomplete");

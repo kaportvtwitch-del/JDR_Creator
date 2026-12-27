@@ -12,12 +12,12 @@ function normalize(row) {
   };
 }
 
-async function createSession({ guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId = null }) {
-  await ensureGroupSchema(); // colonne groupId
+async function createSession({ guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId = null, num = null }) {
+  await ensureGroupSchema(); // colonnes groupId et num
   const [res] = await db.execute(
-    `INSERT INTO jdr_sessions (guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    [guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId]
+    `INSERT INTO jdr_sessions (guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId, num)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [guildId, jdrId, title, description, startTs, durationMin, createdBy, groupId, num]
   );
   return res.insertId;
 }
@@ -30,7 +30,7 @@ async function getSession(guildId, id) {
   return normalize(rows[0]);
 }
 
-async function updateSession(guildId, id, { title, description, startTs, durationMin, groupId }) {
+async function updateSession(guildId, id, { title, description, startTs, durationMin, groupId, num }) {
   await require("../utils/presence").resetIfMoved(guildId, id, startTs);
   await db.execute(
     `UPDATE jdr_sessions
@@ -43,6 +43,10 @@ async function updateSession(guildId, id, { title, description, startTs, duratio
   if (groupId !== undefined) {
     await ensureGroupSchema();
     await db.execute(`UPDATE jdr_sessions SET groupId = ? WHERE guildId = ? AND id = ?`, [groupId, guildId, id]);
+  }
+  if (num !== undefined) {
+    await ensureGroupSchema();
+    await db.execute(`UPDATE jdr_sessions SET num = ? WHERE guildId = ? AND id = ?`, [num, guildId, id]);
   }
 }
 

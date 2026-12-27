@@ -36,6 +36,10 @@ function ensureGroupSchema() {
 
       const [cols] = await db.query(`SHOW COLUMNS FROM jdr_sessions LIKE 'groupId'`);
       if (!cols.length) await db.query(`ALTER TABLE jdr_sessions ADD COLUMN groupId INT NULL`);
+
+      // numéro de session choisi par le MJ (voir utils/sessionNumber.js)
+      const [numCols] = await db.query(`SHOW COLUMNS FROM jdr_sessions LIKE 'num'`);
+      if (!numCols.length) await db.query(`ALTER TABLE jdr_sessions ADD COLUMN num INT NULL`);
     })().catch((err) => {
       ready = null; // on réessaiera au prochain appel
       throw err;
