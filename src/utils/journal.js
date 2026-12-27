@@ -10,6 +10,7 @@ let ready = null;
 function ensure() {
   if (!ready) ready = (async () => {
     await db.query("CREATE TABLE IF NOT EXISTS jdr_journal (id INT AUTO_INCREMENT PRIMARY KEY, guildId VARCHAR(32), jdrId VARCHAR(32), sessionId INT NULL UNIQUE, groupId INT NULL, startTs BIGINT, authorId VARCHAR(32), title VARCHAR(100), summary TEXT, note TEXT, status VARCHAR(10) DEFAULT 'asked', channelId VARCHAR(32), messageId VARCHAR(32)) DEFAULT CHARSET=utf8mb4");
+    await db.query("CREATE TABLE IF NOT EXISTS jdr_journal_off (jdrId VARCHAR(32), groupId INT, PRIMARY KEY (jdrId, groupId))");
     await db.query("CREATE TABLE IF NOT EXISTS jdr_journal_cfg (jdrId VARCHAR(32) PRIMARY KEY, channelId VARCHAR(32), reminder TINYINT DEFAULT 0)");
   })().catch(e => { ready = null; throw e; });
   return ready;
@@ -20,6 +21,17 @@ const entry = async id => (await sql("SELECT * FROM jdr_journal WHERE id = ?", [
 const entries = jdrId => sql("SELECT * FROM jdr_journal WHERE jdrId = ? AND status IN ('pending','published') ORDER BY startTs DESC LIMIT 50", [jdrId]);
 const config = async jdrId => (await sql("SELECT * FROM jdr_journal_cfg WHERE jdrId = ?", [jdrId]))[0] || { channelId: null, reminder: 0 };
 const setConfig = (jdrId, channelId, reminder) => sql("REPLACE INTO jdr_journal_cfg VALUES (?, ?, ?)", [jdrId, channelId || null, reminder ? 1 : 0]);
+// envoi du MP, activable par groupe (0 = sessions de tous les joueurs) ; activé par défaut
+async function targets(jdrId) {
+  const off = new Set((await sql("SELECT groupId FROM jdr_journal_off WHERE jdrId = ?", [jdrId])).map(r => r.groupId));
+  const groups = await listGroups(jdrId);
+  return [{ id: 0, name: groups.length ? "Sessions de tous les joueurs" : "Sessions du JDR" }, ...groups].map(g => ({ id: g.id, name: g.name, on: !off.has(g.id) }));
+}
+async function setTargets(jdrId, offIds) {
+  const valid = (await targets(jdrId)).map(t => t.id);
+  await sql("DELETE FROM jdr_journal_off WHERE jdrId = ?", [jdrId]);
+  for (const id of valid.filter(v => offIds.includes(v))) await sql("INSERT INTO jdr_journal_off VALUES (?, ?)", [jdrId, id]);
+}
 const date = ts => new Date(Number(ts)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
 const label = async (jdr, e) => {
   const group = e.groupId ? (await listGroups(jdr.id)).find(g => g.id === e.groupId) : null;
@@ -48,6 +60,7 @@ async function checkEnded(client) {
   for (const s of rows) {
     const jdr = await getJdr(s.guildId, s.jdrId);
     if (!jdr) continue;
+    if ((await targets(jdr.id)).some(t => t.id === (s.groupId || 0) && !t.on)) continue;
     const r = await sql("INSERT IGNORE INTO jdr_journal (guildId, jdrId, sessionId, groupId, startTs, title) VALUES (?,?,?,?,?,?)", [s.guildId, s.jdrId, s.id, s.groupId, s.startTs, String(s.title).slice(0, 100)]);
     if (!r.affectedRows) continue;
     await dm(client, [await sessionMj(jdr, s.id)], {
@@ -154,4 +167,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { checkEnded, publish, save, create, remove, entry, entries, config, setConfig, addRecap, handle };
+module.exports = { targets, setTargets, checkEnded, publish, save, create, remove, entry, entries, config, setConfig, addRecap, handle };

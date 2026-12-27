@@ -669,9 +669,14 @@ function journalView() {
     channel.value = j.cfg.channelId || "";
     const reminder = h("input", { type: "checkbox", role: "switch", class: "switch" });
     reminder.checked = !!j.cfg.reminder;
-    card.replaceChildren(head, sub("Publier les résumés dans :"), channel,
+    const sends = j.targets.map(t => {
+      const input = h("input", { type: "checkbox", role: "switch", class: "switch" });
+      input.checked = t.on;
+      return { id: t.id, input, row: h("label", { class: "recrut-line" }, t.id ? `👥 ${t.name}` : t.name, input) };
+    });
+    card.replaceChildren(head, sub("Demander un résumé après la session (MP au MJ) :"), ...sends.map(x => x.row), sub("Publier les résumés dans :"), channel,
       h("label", { class: "recrut-line" }, "Rappeler le dernier résumé 24 h avant", reminder),
-      h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", channelId: channel.value, reminder: reminder.checked }) }, "Valider"),
+      h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),
       h("details", { class: "recrut-item" }, h("summary", { text: "➕ Écrire un résumé" }), editor()),
       ...j.entries.map(e => h("details", { class: "recrut-item" },
         h("summary", { text: `${fmtDate(Number(e.startTs))} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
