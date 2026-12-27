@@ -1,13 +1,13 @@
 // ==================================================
 // Formulaire de contact : envoie un mail (rien n'est enregistré en base)
-//   SMTP_USER  : adresse mail qui envoie (ex. une adresse Gmail)
-//   SMTP_PASS  : son mot de passe d'application
-//   CONTACT_TO : adresse qui reçoit les messages (défaut : SMTP_USER)
-//   SMTP_HOST / SMTP_PORT : défaut smtp.gmail.com / 465
+//   SMTP_USER  : adresse mail du bot (envoie et reçoit les messages)
+//   SMTP_PASS  : son mot de passe
+//   CONTACT_TO : pour recevoir sur une autre adresse (défaut : SMTP_USER)
+//   SMTP_HOST / SMTP_PORT : défaut smtp.hostinger.com / 465
 // Sans SMTP_USER et SMTP_PASS, le formulaire répond qu'il n'est pas disponible ; le reste fonctionne.
 // ==================================================
 const { SMTP_USER, SMTP_PASS } = process.env;
-const HOST = process.env.SMTP_HOST || "smtp.gmail.com";
+const HOST = process.env.SMTP_HOST || "smtp.hostinger.com";
 const PORT = Number(process.env.SMTP_PORT) || 465;
 const TO = process.env.CONTACT_TO || SMTP_USER;
 

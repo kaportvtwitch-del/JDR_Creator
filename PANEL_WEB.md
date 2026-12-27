@@ -29,10 +29,10 @@ Accessibles sans connexion, avec un lien en bas de toutes les pages :
 
 Variables d'environnement du formulaire :
 
-- `SMTP_USER` : adresse mail qui envoie
-- `SMTP_PASS` : son mot de passe d'application (Gmail : validation en deux étapes activée, puis https://myaccount.google.com/apppasswords)
-- `CONTACT_TO` : adresse qui reçoit les messages (par défaut, `SMTP_USER`)
-- `SMTP_HOST` / `SMTP_PORT` : seulement si ce n'est pas Gmail (par défaut `smtp.gmail.com` / `465`)
+- `SMTP_USER` : adresse mail du bot, en entier (envoie et reçoit les messages)
+- `SMTP_PASS` : le mot de passe de cette adresse
+- `CONTACT_TO` : seulement pour recevoir sur une autre adresse
+- `SMTP_HOST` / `SMTP_PORT` : seulement si l'adresse n'est pas chez Hostinger (par défaut `smtp.hostinger.com` / `465`)
 
 L'envoi de mails demande Node.js 20 ou plus récent. Sans ces variables, seul le formulaire est inactif.
 
