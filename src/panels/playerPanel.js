@@ -1,3 +1,4 @@
+const { sessionName } = require("../utils/sessionNumber");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getCoMjJdrIds } = require("../database/accessRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
@@ -34,7 +35,7 @@ const actions = {
 
       const block =
         `**${fmtDateShort(s.startTs)}** · ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)}\n` +
-        `↳ **${s.title}** — *${mine.get(s.jdrId).name}*${desc ? `\n${desc}` : ""}\n\n`;
+        `↳ **${sessionName(s)}** — *${mine.get(s.jdrId).name}*${desc ? `\n${desc}` : ""}\n\n`;
 
       if (text.length + block.length > 3800) break;
       text += block;

@@ -1,4 +1,5 @@
 const { removeJdr } = require("../utils/deleteJdr");
+const { record } = require("../utils/logs");
 const {
   ActionRowBuilder,
   ButtonBuilder,
@@ -198,6 +199,7 @@ module.exports = (client) => {
         await interaction.deferUpdate();
 
         const warning = await removeJdr(guild, jdr);
+        record(guild, "jdr", { title: "Supprimer un JDR", text: `🗑️ JDR **${jdr.name}** supprimé`, userId: member.id, web: false });
 
         return interaction.editReply({
           content: `🗑️ JDR supprimé${warning}`,

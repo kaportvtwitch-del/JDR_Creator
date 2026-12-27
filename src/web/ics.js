@@ -1,4 +1,5 @@
 // export .ics du calendrier public : ?s=jdrId,jdrId.groupeId (vide = tout)
+const { sessionName } = require("../utils/sessionNumber");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
 const { getGroupsByJdr } = require("../database/groupRepository");
@@ -39,7 +40,7 @@ async function calendar(guild, selection, showDescriptions, ownIds = null) {
     const name = names.get(String(s.jdrId)) + (s.groupName ? ` (${s.groupName})` : "");
     lines.push("BEGIN:VEVENT", `UID:session-${s.id}@jdrchitecte`, `DTSTAMP:${stamp(Date.now())}`,
       `DTSTART:${stamp(s.startTs)}`, `DTEND:${stamp(s.startTs + s.durationMin * 60000)}`,
-      `SUMMARY:${esc(`${name} : ${await humanize(guild, s.title)}`)}`);
+      `SUMMARY:${esc(`${name} : ${await humanize(guild, sessionName(s))}`)}`);
     if (showDescriptions && (!ownIds || ownIds.has(s.jdrId))) lines.push(`DESCRIPTION:${esc(await humanize(guild, plain(s.description)))}`);
     lines.push("END:VEVENT");
   }

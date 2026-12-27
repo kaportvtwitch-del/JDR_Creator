@@ -1,3 +1,4 @@
+const { sessionName } = require("../../utils/sessionNumber");
 const { SlashCommandBuilder, EmbedBuilder } = require("discord.js");
 const { getAllJdr } = require("../../database/jdrRepository");
 const { getUpcomingSessions } = require("../../database/sessionRepository");
@@ -51,7 +52,7 @@ module.exports = {
 
       const lines = sessions.map(s =>
         `\`#${s.id}\` **${fmtDateShort(s.startTs)}** ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)}\n` +
-        `↳ ${s.title} — *${visible.get(s.jdrId).name}*${s.groupName ? ` · 👥 ${s.groupName}` : ""}`
+        `↳ ${sessionName(s)} — *${visible.get(s.jdrId).name}*${s.groupName ? ` · 👥 ${s.groupName}` : ""}`
       );
 
       let text = "";

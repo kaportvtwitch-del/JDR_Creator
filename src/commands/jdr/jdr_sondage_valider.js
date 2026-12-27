@@ -1,3 +1,4 @@
+const { sessionName } = require("../../utils/sessionNumber");
 const { SlashCommandBuilder } = require("discord.js");
 const { getJdr } = require("../../database/jdrRepository");
 const { canRunJdr, fmtDateTime } = require("../../utils/sessionUtils");
@@ -26,7 +27,7 @@ module.exports = {
     const id = o.getInteger("sondage");
     if (!id) {
       const list = await sondage.openPolls(guild.id, jdr.id);
-      return say(list.map(p => `#${p.id} — ${p.title}`).join("\n") || "Aucun sondage en cours");
+      return say(list.map(p => `#${p.id} — ${sessionName(p)}`).join("\n") || "Aucun sondage en cours");
     }
     const poll = await sondage.get(guild.id, id);
     if (!poll || poll.closed || String(poll.jdrId) !== String(jdr.id)) return say("❌ Sondage introuvable ou terminé");
@@ -41,7 +42,7 @@ module.exports = {
     if (!autre && !poll.dates[choix - 1]) return say("❌ Ce choix n’existe pas");
 
     const values = {
-      jdr: String(jdr.id), titre: poll.title, description: poll.description,
+      jdr: String(jdr.id), titre: poll.title, numero: poll.num ?? null, description: poll.description,
       date: autre || fmtParis(poll.dates[choix - 1]), duree: `${poll.durationMin}min`,
       groupe: poll.groupId ? String(poll.groupId) : "all",
       presence: !!poll.presence, forcer: o.getBoolean("forcer") === true
@@ -50,7 +51,7 @@ module.exports = {
     let created = false;
     const get = n => values[n] ?? null;
     const proxy = Object.create(interaction, {
-      options: { value: { getString: get, getBoolean: get } },
+      options: { value: { getString: get, getInteger: get, getBoolean: get } },
       editReply: { value: payload => {
         const text = typeof payload === "string" ? payload : payload.content || "";
         if (text.startsWith("✅")) created = true;

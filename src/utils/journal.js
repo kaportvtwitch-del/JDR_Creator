@@ -2,6 +2,8 @@
 const { ActionRowBuilder: Row, ButtonBuilder: Btn, ButtonStyle: S, StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, EmbedBuilder } = require("discord.js");
 const db = require("../database/mysql");
 const { cut } = require("./richText");
+const { record } = require("./logs");
+const { sessionName, findByNumber } = require("./sessionNumber");
 const { getJdr } = require("../database/jdrRepository");
 const { getProfile } = require("../database/profileRepository");
 const { listGroups } = require("../database/groupRepository");
@@ -13,6 +15,7 @@ function ensure() {
     await db.query("CREATE TABLE IF NOT EXISTS jdr_journal (id INT AUTO_INCREMENT PRIMARY KEY, guildId VARCHAR(32), jdrId VARCHAR(32), sessionId INT NULL UNIQUE, groupId INT NULL, startTs BIGINT, authorId VARCHAR(32), title VARCHAR(100), summary TEXT, note TEXT, status VARCHAR(10) DEFAULT 'asked', channelId VARCHAR(32), messageId VARCHAR(32)) DEFAULT CHARSET=utf8mb4");
     await db.query("CREATE TABLE IF NOT EXISTS jdr_journal_off (jdrId VARCHAR(32), groupId INT, PRIMARY KEY (jdrId, groupId))");
     await db.query("CREATE TABLE IF NOT EXISTS jdr_journal_cfg (jdrId VARCHAR(32) PRIMARY KEY, channelId VARCHAR(32), reminder TINYINT DEFAULT 0)");
+    await db.query("ALTER TABLE jdr_journal ADD COLUMN num INT NULL").catch(e => { if (e.code !== "ER_DUP_FIELDNAME") throw e; });
   })().catch(e => { ready = null; throw e; });
   return ready;
 }
@@ -36,7 +39,7 @@ async function setTargets(jdrId, offIds) {
 const date = ts => new Date(Number(ts)).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris" });
 const label = async (jdr, e) => {
   const group = e.groupId ? (await listGroups(jdr.id)).find(g => g.id === e.groupId) : null;
-  return `**${jdr.name}**${group ? ` (${group.name})` : ""} du ${date(e.startTs)}`;
+  return `**${jdr.name}**${group ? ` (${group.name})` : ""}${e.num != null ? ` n° ${e.num}` : ""} du ${date(e.startTs)}`;
 };
 const button = (action, id, text, style = S.Primary) => new Btn().setCustomId(`journal:${action}:${id}`).setLabel(text).setStyle(style);
 // MP au seul MJ de la session : celui qui l’a créée (sinon le MJ principal)
@@ -55,7 +58,7 @@ async function checkEnded(client) {
     const jdr = await getJdr(s.guildId, s.jdrId);
     if (!jdr) continue;
     if ((await targets(jdr.id)).some(t => t.id === (s.groupId || 0) && !t.on)) continue;
-    const r = await sql("INSERT IGNORE INTO jdr_journal (guildId, jdrId, sessionId, groupId, startTs, title) VALUES (?,?,?,?,?,?)", [s.guildId, s.jdrId, s.id, s.groupId, s.startTs, String(s.title).slice(0, 100)]);
+    const r = await sql("INSERT IGNORE INTO jdr_journal (guildId, jdrId, sessionId, groupId, startTs, title, num) VALUES (?,?,?,?,?,?,?)", [s.guildId, s.jdrId, s.id, s.groupId, s.startTs, String(s.title).slice(0, 100), s.num ?? null]);
     if (!r.affectedRows) continue;
     const sent = await require("./notifyMj").send(client, jdr.id, await sessionMj(jdr, s.id), {
       content: `📝 La session ${await label(jdr, { ...s })} est terminée. Qui écrit le résumé ?`,
@@ -72,7 +75,7 @@ async function publish(guild, jdr, id) {
   const target = cfg.channelId || (await getProfile(jdr.id))?.forumThreadId;
   const channel = target && await guild.client.channels.fetch(target).catch(() => null);
   if (!channel) throw new Error("Aucun salon : choisis-en un dans Journal, ou définis le forum des JDR");
-  const embed = new EmbedBuilder().setTitle(`📖 ${e.title || "Résumé"}`.slice(0, 256)).setColor(0xc9a227)
+  const embed = new EmbedBuilder().setTitle(`📖 ${sessionName(e) || "Résumé"}`.slice(0, 256)).setColor(0xc9a227)
     .setDescription(`${await label(jdr, e)}\n\n${e.summary}`.slice(0, 4096));
   if (e.authorId) embed.addFields({ name: "✍️ Écrit par", value: `<@${e.authorId}>` });
   const payload = { embeds: [embed], allowedMentions: { parse: [] } };
@@ -81,12 +84,27 @@ async function publish(guild, jdr, id) {
   await sql("UPDATE jdr_journal SET status = 'published', channelId = ?, messageId = ? WHERE id = ?", [channel.id, message.id, id]);
 }
 
+// titre seulement : le texte du résumé reste dans son salon
+const log = (guild, jdr, e, title, userId, web = false) => record(guild, "journal", { title, text: `**${jdr.name}**${e ? ` : ${sessionName(e) || "Résumé"}` : ""}`, userId, web });
+
 async function save(id, { title, summary, note, authorId }) {
   await sql("UPDATE jdr_journal SET title = ?, summary = ?, note = COALESCE(?, note), authorId = COALESCE(?, authorId) WHERE id = ?",
     [String(title || "").slice(0, 100), String(summary || "").slice(0, 3500), note ?? null, authorId ?? null, id]);
 }
+const setNum = (id, num) => sql("UPDATE jdr_journal SET num = ? WHERE id = ?", [num, id]);
 const setGroup = (id, groupId) => sql("UPDATE jdr_journal SET groupId = ? WHERE id = ?", [groupId, id]);
-async function create(guildId, jdrId) {
+// résumé écrit depuis le panel ; si une session porte ce numéro il lui est rattaché : bonne date, et le bot ne le redemande pas
+async function create(guildId, jdrId, groupId = null, num = null) {
+  const session = num === null ? null : await findByNumber(jdrId, groupId, num);
+  if (session) {
+    const [old] = await sql("SELECT id, status FROM jdr_journal WHERE sessionId = ?", [session.id]);
+    if (old && ["asked", "ignored"].includes(old.status)) { // demandé par le bot mais pas encore écrit, ou supprimé
+      await sql("UPDATE jdr_journal SET status = 'pending', groupId = ? WHERE id = ?", [groupId, old.id]);
+      return old.id;
+    }
+    return (await sql("INSERT INTO jdr_journal (guildId, jdrId, sessionId, startTs, status) VALUES (?,?,?,?, 'pending')",
+      [guildId, jdrId, old ? null : session.id, session.startTs])).insertId;
+  }
   return (await sql("INSERT INTO jdr_journal (guildId, jdrId, startTs, status) VALUES (?,?,?, 'pending')", [guildId, jdrId, Date.now()])).insertId;
 }
 async function remove(guild, e) {
@@ -100,8 +118,8 @@ async function remove(guild, e) {
 // dernier résumé publié, ajouté au rappel 24 h si le MJ l'a activé
 async function addRecap(embed, session) {
   if (!(await config(session.jdrId)).reminder) return;
-  const [e] = await sql("SELECT summary FROM jdr_journal WHERE jdrId = ? AND status = 'published' AND (groupId IS NULL OR groupId = ?) ORDER BY startTs DESC, id DESC LIMIT 1", [session.jdrId, session.groupId ?? null]);
-  if (e) embed.addFields({ name: "📖 La dernière fois", value: cut(e.summary, 1000) });
+  const [e] = await sql("SELECT summary, num FROM jdr_journal WHERE jdrId = ? AND status = 'published' AND (groupId IS NULL OR groupId = ?) ORDER BY startTs DESC, id DESC LIMIT 1", [session.jdrId, session.groupId ?? null]);
+  if (e) embed.addFields({ name: `📖 La dernière fois${e.num != null ? ` (session ${e.num})` : ""}`, value: cut(e.summary, 1000) });
 }
 
 async function handle(interaction) {
@@ -151,7 +169,7 @@ async function handle(interaction) {
     if (action === "send") {
       const f = k => interaction.fields.getTextInputValue(k);
       await save(e.id, { title: f("title"), summary: f("summary"), note: isMj ? f("note") : null, authorId: isMj ? null : interaction.user.id });
-      if (isMj) { await publish(guild, jdr, e.id); return reply("✅ Résumé publié"); }
+      if (isMj) { await publish(guild, jdr, e.id); log(guild, jdr, await entry(e.id), "Résumé publié", interaction.user.id); return reply("✅ Résumé publié"); }
       await sql("UPDATE jdr_journal SET status = 'pending' WHERE id = ?", [e.id]);
       await require("./notifyMj").send(interaction.client, jdr.id, await sessionMj(jdr, e.sessionId), {
         content: `📖 Résumé à valider pour ${await label(jdr, e)}, par <@${e.authorId}>\n\n**${f("title")}**\n${cut(f("summary"), 1700)}`.slice(0, 2000),
@@ -161,6 +179,7 @@ async function handle(interaction) {
     }
     if (!e.summary) return reply("❌ Résumé vide");
     await publish(guild, jdr, e.id);
+    log(guild, jdr, e, "Résumé publié", interaction.user.id);
     return reply("✅ Résumé publié");
   } catch (err) {
     console.log("[JOURNAL]", err.message);
@@ -168,4 +187,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { setGroup, targets, setTargets, checkEnded, publish, save, create, remove, entry, entries, config, setConfig, addRecap, handle };
+module.exports = { log, setNum, setGroup, targets, setTargets, checkEnded, publish, save, create, remove, entry, entries, config, setConfig, addRecap, handle };

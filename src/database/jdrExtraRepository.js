@@ -57,4 +57,17 @@ async function findStartedSessions(nowTs, graceMs) {
   return rows.map(r => ({ ...r, id: Number(r.id), startTs: Number(r.startTs), durationMin: Number(r.durationMin) }));
 }
 
-module.exports = { purgeJdrData, setJdrOwner, getSessionsBetween, findStartedSessions };
+// Sessions terminées dans les `sinceMs` passées et pas encore comptées sur la fiche du JDR
+async function findEndedSessions(nowTs, sinceMs) {
+  const [rows] = await db.execute(
+    `SELECT s.id, s.guildId, s.jdrId FROM jdr_sessions s
+     WHERE s.startTs + s.durationMin * 60000 <= ? AND s.startTs + s.durationMin * 60000 > ?
+       AND NOT EXISTS (
+         SELECT 1 FROM jdr_session_reminders r WHERE r.sessionId = s.id AND r.kind = 'end'
+       )`,
+    [nowTs, nowTs - sinceMs]
+  );
+  return rows;
+}
+
+module.exports = { findEndedSessions, purgeJdrData, setJdrOwner, getSessionsBetween, findStartedSessions };

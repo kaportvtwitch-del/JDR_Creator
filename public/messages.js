@@ -150,6 +150,7 @@ function messagesView() {
     const links = d.links.map(l => ({ ...l }));
     const roles = new Set(d.roles);
     const roleLabels = { ...d.roleLabels };
+    const once = new Set(d.once); // rôles que le membre ne peut pas retirer
 
     const picker = h("select", { onchange: () => { current = Number(picker.value); draw(); } },
       h("option", { value: "0" }, "➕ Nouveau message"),
@@ -176,8 +177,12 @@ function messagesView() {
       const role = data.roles.find(r => r.id === id)?.name || "Rôle indisponible";
       const label = h("input", { type: "text", maxlength: 80, placeholder: role, oninput: () => { roleLabels[id] = label.value; } });
       label.value = roleLabels[id] || "";
-      return h("div", { class: "recrut-cand" }, sub(`Rôle : ${role} — texte du bouton`), label,
-        h("button", { type: "button", class: "btn small danger", onclick: () => { roles.delete(id); delete roleLabels[id]; paintRoles(); } }, "Retirer ce rôle"));
+      const mode = h("select", { "aria-label": `Fonctionnement du bouton ${role}`, onchange: () => { once[mode.value ? "add" : "delete"](id); } },
+        h("option", { value: "" }, "🔁 Classique : un clic donne le rôle, un autre le retire"),
+        h("option", { value: "1" }, "🔒 Rôle unique : donne le rôle, le membre ne peut pas le retirer"));
+      mode.value = once.has(id) ? "1" : "";
+      return h("div", { class: "recrut-cand" }, sub(`Rôle : ${role} — texte du bouton`), label, mode,
+        h("button", { type: "button", class: "btn small danger", onclick: () => { roles.delete(id); once.delete(id); delete roleLabels[id]; paintRoles(); } }, "Retirer ce rôle"));
     }));
     const rolePick = h("select", { onchange: () => { if (rolePick.value) roles.add(rolePick.value); rolePick.value = ""; paintRoles(); } },
       h("option", { value: "" }, "➕ Ajouter un bouton rôle…"), data.roles.map(r => h("option", { value: r.id }, r.name)));
@@ -197,7 +202,7 @@ function messagesView() {
       actions.querySelectorAll("button").forEach(b => { b.disabled = true; });
       try {
         const r = await api(`/guilds/${state.gid}/messages`, { method: "POST", body: { action, id: msg?.id, name: name.value, channelId: channel.value,
-          data: { runs: editor.runs(), embed: embed.checked, title: title.value, color: color.value, links, roles: [...roles], roleLabels } } });
+          data: { runs: editor.runs(), embed: embed.checked, title: title.value, color: color.value, links, roles: [...roles], roleLabels, once: [...once] } } });
         const ok = r.message.startsWith("✅");
         toast(r.message, ok ? undefined : "err");
         // en cas d’erreur la saisie reste ; on retient seulement la sauvegarde créée
@@ -216,7 +221,7 @@ function messagesView() {
     card.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "✉️ Messages du bot" })),
       picker, name, channel, editor,
       h("label", { class: "recrut-line" }, "Message en embed", embed), embedBox,
-      sub("Boutons rôle : un clic donne le rôle, un second le retire."), rolePick, roleList,
+      sub("Boutons rôle : choisis pour chacun « Classique » (notifications…) ou « Rôle unique » (règlement…)."), rolePick, roleList,
       linkList, addLink, actions);
   };
   load();

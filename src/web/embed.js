@@ -5,6 +5,7 @@ const { humanize } = require("./gateway");
 const { getMonthSessions } = require("./weekData");
 const repo = require("../database/embedRepository");
 const ics = require("./ics");
+const { record } = require("../utils/logs");
 
 const TTL = 3600e3; // 1 heure
 const cache = new Map();
@@ -121,6 +122,7 @@ function apiRoutes(api, guildCtx, wrap) {
       await repo.saveEmbed(req.guild.id, token, showDescriptions === true);
     }
     cache.clear();
+    record(req.guild, "config", { title: "Calendrier public", text: disable ? "🔕 Lien désactivé" : regenerate ? "✅ Nouveau lien créé" : "✅ Réglage enregistré", userId: req.member.id, web: true });
     res.json(shape(await repo.getEmbed(req.guild.id)));
   }));
 }

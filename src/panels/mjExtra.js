@@ -2,6 +2,7 @@
 const { cid, button, row, embed, stringSelect, modal, render, say, runCommand, ButtonStyle } = require("./panelCore");
 const { listGroups } = require("../database/groupRepository");
 const { canManageJdr } = require("../utils/sessionUtils");
+const { sessionName, nextNumber } = require("../utils/sessionNumber");
 const sondage = require("../utils/sondage");
 const recrut = require("../utils/recrutement");
 
@@ -9,9 +10,10 @@ module.exports = (withJdr) => {
   const back = jdr => row(button(cid("j_menu", jdr.id), "⬅ Retour"));
   const screen = (i, title, text, components) => render(i, { embeds: [embed(title, text.slice(0, 4000), 0x57f287)], components });
 
-  const pollModal = (i, jdr, group) => i.showModal(modal(cid("j_poll_m", `${jdr.id}:${group}`), "Nouveau sondage de date", [
+  const pollModal = async (i, jdr, group) => i.showModal(modal(cid("j_poll_m", `${jdr.id}:${group}`), "Nouveau sondage de date", [
     { id: "titre", label: "Titre de la session", max: 100 },
     { id: "duree", label: "Durée (3h, 2h30…)", max: 10 },
+    { id: "numero", label: "N° de session (vide : numéro suivant)", required: false, max: 4, value: String(await nextNumber(jdr.id, group === "all" ? null : Number(group))) },
     { id: "dates", label: "Dates JJ/MM/AAAA HH:mm (une par ligne)", paragraph: true, max: 300 },
     { id: "description", label: "Description", paragraph: true, max: 1500 }
   ]));
@@ -36,7 +38,7 @@ module.exports = (withJdr) => {
     j_poll: withJdr(async (i, jdr) => {
       const polls = await sondage.openPolls(i.guild.id, jdr.id);
       return screen(i, "🗳️ Sondages de date", `**${jdr.name}** : ${polls.length} sondage(s) en cours`, [
-        ...(polls.length ? [stringSelect(cid("j_poll_sel", jdr.id), "Voir les votes / valider", polls.slice(0, 25).map(p => ({ label: `#${p.id} ${p.title}`.slice(0, 100), value: String(p.id) })))] : []),
+        ...(polls.length ? [stringSelect(cid("j_poll_sel", jdr.id), "Voir les votes / valider", polls.slice(0, 25).map(p => ({ label: `#${p.id} ${sessionName(p)}`.slice(0, 100), value: String(p.id) })))] : []),
         row(button(cid("j_poll_new", jdr.id), "➕ Sondage", ButtonStyle.Success), button(cid("j_menu", jdr.id), "⬅ Retour"))
       ]);
     }),
@@ -49,7 +51,7 @@ module.exports = (withJdr) => {
     j_poll_g: withJdr((i, jdr) => pollModal(i, jdr, i.values[0])),
     j_poll_m: withJdr((i, jdr, [group]) => {
       const f = id => i.fields.getTextInputValue(id);
-      return runCommand(i, "jdr_sondage_add", { jdr: jdr.id, groupe: group, titre: f("titre"), duree: f("duree"), dates: f("dates").replace(/\n+/g, ";"), description: f("description") });
+      return runCommand(i, "jdr_sondage_add", { jdr: jdr.id, groupe: group, titre: f("titre"), duree: f("duree"), numero: f("numero").trim() ? Number(f("numero").trim()) : null, dates: f("dates").replace(/\n+/g, ";"), description: f("description") });
     }),
     j_poll_sel: withJdr(async (i, jdr) => {
       const poll = await sondage.get(i.guild.id, Number(i.values[0]));
@@ -79,6 +81,7 @@ module.exports = (withJdr) => {
       const slot = (await recrut.slots(jdr)).find(s => s.id === Number(groupId));
       if (!slot || !Number.isInteger(n) || n < 0 || n > 99) return say(i, "❌ Nombre invalide (0 à 99)");
       await recrut.setPlaces(jdr.id, slot.id, n);
+      recrut.logPlaces(i.guild, jdr, slot, n, i.user.id);
       await require("../utils/forum").syncJdrPost(i.guild, jdr);
       return say(i, "✅ Places enregistrées");
     }),

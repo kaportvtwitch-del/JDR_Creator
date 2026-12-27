@@ -253,7 +253,8 @@ function buildField(f, cmdName) {
     }
   }
 
-  const label = f.kind === "datelist" ? "Dates proposées (heure de Paris)" : f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.kind === "duration" ? "Durée estimée" : f.label;
+  const label = f.kind === "datelist" ? "Dates proposées (heure de Paris)" : f.kind === "datetime" ? "Date et heure (heure de Paris)" : f.kind === "duration" ? "Durée estimée"
+    : f.name === "numero" ? (cmdName === "jdr_session_edit" ? "N° de session" : "N° de session (proposé automatiquement, tu peux le corriger)") : f.label;
   const el = h("div", { class: "field" }, h("label", {}, label, f.required ? h("span", { class: "req" }, " *") : null), control);
   return { el, getValue, reset, setValue, name: f.name, control };
 }
@@ -264,7 +265,7 @@ function buildField(f, cmdName) {
 //   clear   : valeur envoyée à la commande quand tu vides un champ pour l'effacer
 const PREFILL = {
   jdr_profil: { trigger: "jdr", fields: ["style", "description"], clear: { description: "-" } },
-  jdr_session_edit: { trigger: "id", fields: ["titre", "date", "duree", "description", "groupe"] }
+  jdr_session_edit: { trigger: "id", fields: ["titre", "numero", "date", "duree", "description", "groupe"] }
 };
 
 function commandCard(name, opts = {}) {
@@ -281,7 +282,23 @@ function commandCard(name, opts = {}) {
     groupField.control.getCtx = () =>
       `&ctx_jdr=${encodeURIComponent(fieldNamed("jdr")?.getValue() || "")}&ctx_id=${encodeURIComponent(fieldNamed("id")?.getValue() || "")}`;
     const jdrField = fieldNamed("jdr");
-    if (jdrField) jdrField.control.onPick = () => groupField.reset(); // autre JDR : autres groupes
+    if (jdrField) jdrField.control.onPick = () => { groupField.reset(); typedNumber = false; suggestNumber(); }; // autre JDR : autres groupes
+    groupField.control.onPick = () => suggestNumber();
+  }
+
+  // création (session, sondage) : numéro suivant du JDR ou du groupe, sauf si la personne en a saisi un
+  const numberField = PREFILL[name] ? null : fieldNamed("numero");
+  let typedNumber = false, numberSeq = 0;
+  if (numberField) numberField.control.addEventListener("input", () => { typedNumber = numberField.getValue() !== ""; });
+  async function suggestNumber() {
+    if (!numberField || typedNumber) return;
+    const mine = ++numberSeq, jdr = fieldNamed("jdr").getValue();
+    numberField.reset();
+    if (!jdr) return;
+    try {
+      const { next } = await api(`/guilds/${state.gid}/next-number?jdr=${encodeURIComponent(jdr)}&group=${encodeURIComponent(groupField?.getValue() || "")}`);
+      if (mine === numberSeq && !typedNumber) numberField.setValue(next);
+    } catch {} // sans proposition, le bot numérote lui-même
   }
 
   const pre = PREFILL[name];
@@ -348,6 +365,7 @@ function commandCard(name, opts = {}) {
       } else if (!cmd.auto && !messages.some(m => /^(❌|⛔|⚠️|ℹ️)/.test(m.content || ""))) {
         // le formulaire n'est vidé qu'en cas de réussite : après une erreur ou un conflit, la saisie reste
         fields.filter(f => f.el.style.display !== "none").forEach(f => f.reset()); // les champs imposés (JDR…) restent
+        typedNumber = false; suggestNumber();
       }
       refreshOverview();
     } catch (err) {
@@ -367,6 +385,7 @@ function commandCard(name, opts = {}) {
     f.el.style.display = "none";
     if (pre && k === pre.trigger) loadPrefill(val);
   }
+  suggestNumber();
 
   submit.addEventListener("click", () => run());
   const card = h("div", { class: "card cmd" },
@@ -550,6 +569,34 @@ function permmjView() {
   return card;
 }
 
+// logs : salon, puis un interrupteur par rubrique
+function logsView() {
+  const card = h("div", { class: "card cmd" }, h("h3", { text: "📋 Logs du bot" }));
+  api(`/guilds/${state.gid}/logs`).then((d) => {
+    const channel = h("select", { "aria-label": "Salon des logs" }, h("option", { value: "" }, "— Logs désactivés —"),
+      channelOptions(state.ctx.channels.filter(c => [0, 5].includes(c.type))));
+    channel.value = d.channelId;
+    const boxes = d.kinds.map(k => {
+      const input = h("input", { type: "checkbox", role: "switch", class: "switch" });
+      input.checked = k.on;
+      return { key: k.key, input, row: h("label", { class: "recrut-line" }, h("span", {}, h("strong", { text: k.label }), sub(k.help)), input) };
+    });
+    const all = (on) => h("button", { class: "btn small", type: "button", onclick: () => boxes.forEach(b => { b.input.checked = on; }) }, on ? "Tout activer" : "Tout couper");
+    const save = h("button", { class: "btn primary", type: "button" }, "Enregistrer");
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      try {
+        const { message } = await api(`/guilds/${state.gid}/logs`, { method: "POST", body: { channelId: channel.value, kinds: boxes.filter(b => b.input.checked).map(b => b.key) } });
+        toast(message, message.startsWith("✅") ? undefined : "err");
+      } catch (err) { toast(err.message, "err"); }
+      save.disabled = false;
+    });
+    card.append(sub("Le bot note dans ce salon qui a fait quoi, depuis Discord ou le panel. Choisis un salon réservé à ton équipe."), channel,
+      h("div", { class: "recrut-actions" }, all(true), all(false)), ...boxes.map(b => b.row), h("div", { class: "actions" }, save));
+  }).catch(err => { if (err.code === 401) return render(); card.append(sub(err.message)); });
+  return card;
+}
+
 // même présentation que Sessions : une carte, les sélecteurs en tête, le contenu empilé
 function recrutementView() {
   const card = h("div", { class: "card cmd tablecard" });
@@ -687,9 +734,20 @@ function journalView() {
       groups.map(g => h("option", { value: String(g.id) }, `👥 ${g.name}`)),
       gone ? h("option", { value: String(e.groupId) }, "Groupe supprimé") : null) : null;
     if (group && e) group.value = String(e.groupId || 0);
-    return h("div", {}, group, title, summary, note, h("button", { class: "btn primary small", type: "button",
+    // n° de session : celui de la dernière partie jouée, modifiable
+    const num = h("input", { type: "number", min: 0, max: 9999, "aria-label": "N° de session" });
+    let typed = !!e;
+    const suggest = () => {
+      if (typed) return;
+      const id = group ? group.value : "0";
+      num.value = id === "" ? "" : (jdrs.find(x => x.id === pj)?.played.find(p => p.id === Number(id))?.n ?? "");
+    };
+    if (e) num.value = e.num ?? ""; else suggest();
+    num.addEventListener("input", () => { typed = num.value !== ""; });
+    if (group) group.addEventListener("change", suggest);
+    return h("div", {}, group, h("label", { class: "recrut-line" }, "N° de session", num), title, summary, note, h("button", { class: "btn primary small", type: "button",
       onclick: () => group && group.value === "" ? toast("Choisis le groupe du résumé", "err")
-        : summary.tooLong ? toast("Résumé trop long : la mise en forme compte aussi", "err") : post({ id: e?.id, groupId: group ? Number(group.value) : null, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
+        : summary.tooLong ? toast("Résumé trop long : la mise en forme compte aussi", "err") : post({ id: e?.id, groupId: group ? Number(group.value) : null, num: num.value, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
   };
   const draw = () => {
     const j = jdrs.find(x => x.id === pj);
@@ -714,7 +772,7 @@ function journalView() {
       h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", notify: notify.value, channelId: channel.value, reminder: reminder.checked, off: sends.filter(x => !x.input.checked).map(x => x.id) }) }, "Valider"),
       h("details", { class: "recrut-item" }, h("summary", { text: "➕ Écrire un résumé" }), editor()),
       ...j.entries.map(e => h("details", { class: "recrut-item" },
-        h("summary", { text: `${fmtDate(Number(e.startTs))}${e.groupId ? ` · ${j.targets.find(t => t.id === e.groupId)?.name || "groupe supprimé"}` : ""} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
+        h("summary", { text: `${fmtDate(Number(e.startTs))}${e.groupId ? ` · ${j.targets.find(t => t.id === e.groupId)?.name || "groupe supprimé"}` : ""} · ${e.name || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
         editor(e), rowBtn("🗑 Supprimer", () => { if (confirm("Supprimer ce résumé ?")) post({ id: e.id, action: "delete" }); }, "danger"))));
   };
   const load = () => api(`/guilds/${state.gid}/journal`).then((r) => { jdrs = r.jdrs; if (!pj && jdrs.length === 1) pj = jdrs[0].id; draw(); })
@@ -957,7 +1015,7 @@ const notifsView = () => settingsCard("🔔 Réglages des notifications", [
 
 // même tableau « Réglage / Actuel / Modifier », pour un JDR choisi dans la liste
 // single : un seul bouton « Enregistrer » pour tout le tableau (seuls les champs modifiés sont envoyés)
-function jdrSettingsCard(title, defs, { single = false } = {}) {
+function jdrSettingsCard(title, defs, { single = false, played = false } = {}) {
   const root = h("div", { class: "card cmd tablecard" });
   let seq = 0;
 
@@ -1023,7 +1081,8 @@ function jdrSettingsCard(title, defs, { single = false } = {}) {
       if (!Object.keys(values).length) return toast("Aucune modification à enregistrer", "err");
       quickRun(defs[0].cmd, { jdr: s.jdr, ...values }, "Profil enregistré", load);
     };
-    root.replaceChildren(head, table, ...(single ? [h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: saveAll }, "Enregistrer"))] : []));
+    const count = played ? h("p", {}, "🎲 Sessions déjà jouées : ", s.played.map((p, k) => [k ? " · " : "", p.name ? `${p.name} : ` : "", h("strong", { text: p.n })])) : null;
+    root.replaceChildren(head, ...(count ? [count] : []), table, ...(single ? [h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: saveAll }, "Enregistrer"))] : []));
   }
 
   root.append(h("h3", { text: title }), "Chargement…");
@@ -1038,7 +1097,7 @@ const profilView = () => jdrSettingsCard("📖 Profil du JDR", [
   { key: "statut", label: "Statut", cmd: "jdr_profil", options: fixed(["en_cours", "🟢 En cours"], ["a_venir", "🔜 À venir"], ["none", "Aucun statut"]) },
   { key: "recrutement", label: "Recrutement", cmd: "jdr_profil", options: fixed(["ouvert", "📣 Recrutement ouvert"], ["ferme", "🚫 Recrutement fermé"], ["none", "Aucun statut de recrutement"]) },
   { key: "description", label: "Description", cmd: "jdr_profil" }
-], { single: true });
+], { single: true, played: true });
 
 const rappelsView = () => jdrSettingsCard("⏰ Rappels & annonces", [
   { key: "etat", label: "Rappels (24 h et 1 h avant)", cmd: "jdr_rappel", options: fixed(["on", "🔔 Activés"], ["off", "🔕 Désactivés"]) },
@@ -1120,7 +1179,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

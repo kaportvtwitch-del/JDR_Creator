@@ -9,6 +9,7 @@ const deployCommands = require("./src/utils/deployCommands");
 const { Client, GatewayIntentBits, Collection } = require("discord.js");
 const fs = require("fs");
 
+const { wrap } = require("./src/utils/logs");
 const { createLock, removeLock } = require("./src/utils/lock");
 
 createLock();
@@ -24,7 +25,7 @@ const commandFiles = fs.readdirSync("./src/commands/jdr");
 
 for (const file of commandFiles) {
   const command = require(`./src/commands/jdr/${file}`);
-  client.commands.set(command.data.name, command);
+  client.commands.set(command.data.name, wrap(command)); // wrap : actions notées dans le salon des logs
 }
 
 // Events

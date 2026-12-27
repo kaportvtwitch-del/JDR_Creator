@@ -1,7 +1,7 @@
 // Messages du bot composés dans le panel : mise en forme, embed, boutons rôle / lien, sauvegarde et mise à jour
 const { ActionRowBuilder: Row, ButtonBuilder: Btn, ButtonStyle: S, EmbedBuilder, PermissionFlagsBits: P } = require("discord.js");
 const db = require("../database/mysql");
-const { safeFor } = require("./roleMessage");
+const { safeFor, logRole } = require("./roleMessage");
 const { toMarkdown } = require("./richText");
 
 let ready = null;
@@ -22,7 +22,8 @@ function clean(d = {}) {
     color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : "#5865f2",
     links: (Array.isArray(d.links) ? d.links : []).slice(0, 5).map(l => ({ label: String(l?.label || "").trim().slice(0, 80), url: String(l?.url || "").trim().slice(0, 512) })),
     roles,
-    roleLabels: Object.fromEntries(roles.map(id => [id, String(d.roleLabels?.[id] || "").trim().slice(0, 80)]))
+    roleLabels: Object.fromEntries(roles.map(id => [id, String(d.roleLabels?.[id] || "").trim().slice(0, 80)])),
+    once: roles.filter(id => Array.isArray(d.once) && d.once.includes(id)) // « rôle unique » : donné, jamais retiré par le membre
   };
 }
 
@@ -122,6 +123,9 @@ async function remove(guild, id, erase) {
   return { id: erase ? null : row.id, message: erase ? "✅ Message supprimé" : "✅ Retiré de Discord (la sauvegarde reste)" };
 }
 
+// rôle réglé en « rôle unique » dans un message publié : aucun bouton du serveur ne permet au membre de le retirer
+const isOnce = async (guildId, roleId) => (await list(guildId)).some(m => m.published && m.data.once?.includes(roleId));
+
 async function handle(interaction) {
   try {
     await interaction.deferReply({ ephemeral: true });
@@ -130,7 +134,9 @@ async function handle(interaction) {
     const role = interaction.guild.roles.cache.get(roleId);
     if (row?.messageId !== interaction.message.id || !JSON.parse(row.data).roles.includes(roleId) || !(await safeFor(interaction.guild))(role)) return interaction.editReply("❌ Ce rôle n’est plus disponible");
     const has = interaction.member.roles.cache.has(roleId);
+    if (has && await isOnce(interaction.guild.id, roleId)) return interaction.editReply(`✅ Tu as déjà le rôle **${role.name}**`);
     await interaction.member.roles[has ? "remove" : "add"](role);
+    logRole(interaction, role, has);
     return interaction.editReply(has ? `➖ Rôle **${role.name}** retiré` : `➕ Rôle **${role.name}** ajouté`);
   } catch (e) {
     console.log("[MESSAGE]", e);
@@ -138,4 +144,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { list, save, send, remove, handle };
+module.exports = { isOnce, list, save, send, remove, handle };

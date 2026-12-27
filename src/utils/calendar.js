@@ -1,3 +1,4 @@
+const { sessionName } = require("./sessionNumber");
 const { EmbedBuilder } = require("discord.js");
 const { getAllJdr } = require("../database/jdrRepository");
 const {
@@ -59,7 +60,7 @@ function buildMonthDescription(y, m, sessions, jdrMap) {
     const jdrName = jdrMap.get(s.jdrId)?.name || "?";
     return (
       `**${fmtDateShort(s.startTs)}** · ${fmtTime(s.startTs)} · ${fmtDuration(s.durationMin)}\n` +
-      `↳ ${s.title} — *${jdrName}* \`#${s.id}\``
+      `↳ ${sessionName(s)} — *${jdrName}* \`#${s.id}\``
     );
   });
 
@@ -195,7 +196,7 @@ function buildWeekChunks(sessions, jdrMap) {
 
       return (
         `**${FULL_DAYS[wd]} ${pad(p.d)}/${pad(p.m)} · ${fmtTime(s.startTs)} → ${fmtTime(endTs)}${nextDay}**\n` +
-        `**${s.title}** — *${jdrName}*${s.groupName ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\`\n` +
+        `**${sessionName(s)}** — *${jdrName}*${s.groupName ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\`\n` +
         s.description
       );
     });

@@ -81,9 +81,15 @@ const HELP_SECTIONS = {
       "Choisis **Nouveau message** ou une sauvegarde, donne un nom et un salon.",
       "Sélectionne du texte puis clique : gras, italique, souligné, barré, encadré ou spoil.",
       "Active l’**embed** si besoin, ajoute des boutons **rôle** et des boutons **lien**, avec le texte de ton choix (sans texte, un bouton rôle affiche le nom du rôle).",
+      "Pour chaque bouton rôle : **Classique** (un clic donne le rôle, un autre le retire, idéal pour les notifications) ou **Rôle unique** (le rôle est donné et le membre ne peut pas le retirer, idéal pour un règlement).",
       "**Enregistrer** garde le brouillon ; **Envoyer** publie ; **Mettre à jour** modifie le message déjà publié."
     ],
     bon: ["2000 caractères maximum, 4096 en embed.", "Les rôles à pouvoirs sont exclus ; le rôle du bot doit être au-dessus des rôles proposés.", "**Retirer de Discord** garde la sauvegarde, **Supprimer** efface les deux."]
+  },
+  "admin/logs": {
+    but: "Garder une trace de ce qui est fait avec le bot : qui, quoi et quand.",
+    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
+    bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
   },
   "staff/jdr": {
     but: "Voir, créer et supprimer les JDR du serveur.",
@@ -117,7 +123,8 @@ const HELP_SECTIONS = {
     but: "Planifier les parties de tes JDR.",
     actions: [
       "**Ajouter** : titre, date (heure de Paris), durée de 1 h à 24 h (par quart d’heure) et description (gras, italique, spoil… avec les boutons).",
-      "**Modifier ou supprimer** avec les boutons de la ligne.",
+      "**N° de session** : proposé automatiquement, à la suite du dernier (un compteur par JDR, ou par groupe s’il y en a). Pour un JDR déjà commencé, saisis le bon numéro la première fois, par exemple 47 : les suivantes partiront de là.",
+      "**Modifier ou supprimer** avec les boutons de la ligne ; le n° se corrige aussi ici.",
       "Si le JDR a des groupes, choisis le groupe concerné ou « Tous les joueurs ».",
       "**Sondage de date** : titre, description, durée et 2 à 10 dates ajoutées une à une (✕ pour en retirer une). Les joueurs votent sur Discord.",
       "**Valider un sondage** : ✅ à côté d’une date, puis Confirmer, crée la session. « Autre date » permet d’en choisir une hors sondage, « Annuler » ferme le sondage.",
@@ -160,7 +167,7 @@ const HELP_SECTIONS = {
       "**Où recevoir mes messages** : MP ou salon de la catégorie, choisi par chaque MJ pour chaque JDR (journal uniquement). Pour les MP, autorise les messages privés du serveur.",
       "**Interrupteurs** : active ou coupe le message privé pour le JDR, groupe par groupe (activé par défaut).",
       "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider. Le résumé se met en forme avec les boutons (gras, italique, spoil…).",
-      "Tu peux aussi écrire, corriger ou supprimer un résumé ; avec des groupes, choisis celui qu’il concerne.",
+      "Tu peux aussi écrire, corriger ou supprimer un résumé ; avec des groupes, choisis celui qu’il concerne. Le **n° de session** proposé est celui de la dernière partie jouée, tu peux le changer.",
       "Le rappel d’un groupe reprend son dernier résumé, ou un plus récent destiné à tous les joueurs."
     ],
     bon: ["Les MJ secondaires ont les mêmes accès.", "La note privée n’est jamais publiée.", "La visibilité des résumés dépend des permissions du salon choisi."]
@@ -173,7 +180,7 @@ const HELP_SECTIONS = {
   "mj/profil": {
     but: "La fiche de présentation de ton JDR, reprise dans la liste des JDR et le forum.",
     actions: ["**Style** et **description** : sélectionne du texte puis clique sur gras, italique, souligné, barré, encadré ou spoil.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
-    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes).", "La description est limitée à 400 caractères, mise en forme comprise (le compteur le montre)."]
+    bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes).", "La description est limitée à 400 caractères, mise en forme comprise (le compteur le montre).", "**Sessions déjà jouées** : calculé d’après le n° de la dernière session terminée, par groupe s’il y en a."]
   },
   "mj/rappels": {
     but: "Prévenir tes joueurs avant les sessions.",

@@ -1,4 +1,5 @@
 // Recrutement : places par JDR / groupe, candidatures (les surplus restent en liste d'attente), forum
+const { record } = require("./logs");
 const { ActionRowBuilder: Row, ButtonBuilder: Btn, ButtonStyle: S, ModalBuilder, TextInputBuilder, TextInputStyle } = require("discord.js");
 const db = require("../database/mysql");
 const { getJdr } = require("../database/jdrRepository");
@@ -125,12 +126,17 @@ async function apply(guild, jdr, wanted) {
 const openNow = async jdr => new Map((await state(jdr)).filter(s => s.open).map(s => [s.id, s.openedBy]));
 
 // ouvre ou ferme un seul groupe (0 = JDR sans groupe)
-async function setOpen(guild, jdr, groupId, open, userId) {
+async function setOpen(guild, jdr, groupId, open, userId, web = false) {
   const wanted = await openNow(jdr);
   if (open === wanted.has(groupId)) return;
   if (open) wanted.set(groupId, userId); else wanted.delete(groupId);
   await apply(guild, jdr, wanted);
+  record(guild, "profil", { title: `Recrutement ${open ? "ouvert" : "fermé"}`, text: `**${jdr.name}**${await slotName(jdr, groupId)}`, userId, web });
 }
+const slotName = async (jdr, id) => { const s = id && (await slots(jdr)).find(x => x.id === id); return s?.name ? ` (${s.name})` : ""; };
+// places modifiées par un MJ (Discord ou panel web)
+const logPlaces = (guild, jdr, slot, places, userId, web = false) => record(guild, "profil", {
+  title: "Nombre de places", text: `**${jdr.name}**${slot.name ? ` (${slot.name})` : ""} : ${places}`, userId, web });
 
 // enveloppe une commande : met le recrutement et la fiche du forum à jour
 const after = run => async interaction => {
@@ -180,7 +186,7 @@ async function notifyMj(guild, jdr, c) {
 }
 
 // accepte ou refuse ; renvoie le texte à afficher
-async function decide(guild, member, id, accept, groupId = 0) {
+async function decide(guild, member, id, accept, groupId = 0, web = false) {
   const [c] = await sql("SELECT * FROM jdr_candidatures WHERE id = ? AND guildId = ? AND status = 'attente'", [id, guild.id]);
   if (!c) return "ℹ️ Candidature déjà traitée";
   const jdr = await getJdr(guild.id, c.jdrId);
@@ -202,6 +208,7 @@ async function decide(guild, member, id, accept, groupId = 0) {
   await sql("UPDATE jdr_candidatures SET status = ? WHERE id = ?", [accept ? "acceptee" : "refusee", c.id]);
   await target?.send(accept ? `✅ Ta candidature pour **${jdr.name}** est acceptée !` : `❌ Ta candidature pour **${jdr.name}** n’a pas été retenue.`).catch(() => {});
   await require("./forum").syncJdrPost(guild, jdr);
+  record(guild, "joueurs", { title: accept ? "Candidature acceptée" : "Candidature refusée", text: `<@${c.userId}> pour **${jdr.name}**`, userId: member.id, web });
   return accept ? `✅ <@${c.userId}> a rejoint **${jdr.name}**` : "✅ Candidature refusée";
 }
 
@@ -227,6 +234,7 @@ async function handle(interaction) {
       const c = { userId: interaction.user.id, groupId: slot.id, message: interaction.fields.getTextInputValue("msg") };
       c.id = (await sql("INSERT INTO jdr_candidatures (guildId, jdrId, userId, message, groupId) VALUES (?,?,?,?,?)", [interaction.guild.id, id, c.userId, c.message, c.groupId])).insertId;
       await notifyMj(interaction.guild, jdr, c);
+      record(interaction.guild, "joueurs", { title: "Nouvelle candidature", text: `Pour **${jdr.name}**${slot.name ? ` (${slot.name})` : ""}`, userId: c.userId, web: false });
       return interaction.editReply(slot.free === 0 ? "✅ Complet : tu es sur la liste d’attente" : "✅ Candidature envoyée au MJ");
     }
     await interaction.deferReply({ ephemeral: true });
@@ -242,4 +250,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { state, setOpen, pin, getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };
+module.exports = { logPlaces, state, setOpen, pin, getRole, setRole, setPlaces, slots, pending, decorate, after, decide, handle };
