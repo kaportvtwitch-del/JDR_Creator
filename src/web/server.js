@@ -1,4 +1,5 @@
 const sondage = require("../utils/sondage");
+const journal = require("../utils/journal");
 const roleMessage = require("../utils/roleMessage");
 const recrut = require("../utils/recrutement");
 const mjPerms = require("../utils/mjPerms");
@@ -367,6 +368,33 @@ module.exports = function startWeb(client) {
     const action = req.body?.action;
     if (!["send", "edit", "delete"].includes(action)) return res.status(400).json({ error: "Action inconnue" });
     res.json({ message: action === "delete" ? await roleMessage.remove(req.guild) : await roleMessage.publish(req.guild, action, req.body) });
+  }));
+
+  // journal de campagne (MJ et MJ secondaires)
+  api.get("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
+    res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
+      id: j.id, name: j.name, cfg: await journal.config(j.id), entries: await journal.entries(j.id),
+      channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name }))
+    }))) });
+  }));
+  api.post("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
+    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
+    const b = req.body || {};
+    const jdr = req.access.manageable.find(j => j.id === b.jdr);
+    if (!jdr) return res.status(403).json({ error: "Accès refusé" });
+    if (b.action === "cfg") {
+      if (b.channelId && req.guild.channels.cache.get(b.channelId)?.parentId !== jdr.categoryId) return res.status(400).json({ error: "Salon hors de la catégorie du JDR" });
+      await journal.setConfig(jdr.id, b.channelId, b.reminder);
+      return res.json({ message: "✅ Réglages enregistrés" });
+    }
+    let e = b.id ? await journal.entry(Number(b.id)) : null;
+    if (b.id && (!e || e.jdrId !== jdr.id)) return res.status(404).json({ error: "Résumé introuvable" });
+    if (b.action === "delete" && e) { await journal.remove(req.guild, e); return res.json({ message: "✅ Résumé supprimé" }); }
+    if (!String(b.title || "").trim() || !String(b.summary || "").trim()) return res.status(400).json({ error: "Titre et résumé obligatoires" });
+    const id = e ? e.id : await journal.create(req.guild.id, jdr.id);
+    await journal.save(id, { title: b.title, summary: b.summary, note: String(b.note || "").slice(0, 1000), authorId: e?.authorId ? null : req.member.id });
+    await journal.publish(req.guild, jdr, id);
+    res.json({ message: "✅ Résumé publié" });
   }));
 
   // ---------- lancer une commande ----------

@@ -643,6 +643,46 @@ function rolemsgView() {
   return card;
 }
 
+function journalView() {
+  const card = h("div", { class: "card cmd tablecard" });
+  let jdrs = [], pj = "";
+  const post = async (body) => {
+    try {
+      const { message } = await api(`/guilds/${state.gid}/journal`, { method: "POST", body: { jdr: pj, ...body } });
+      toast(message); load();
+    } catch (err) { toast(err.message, "err"); }
+  };
+  const editor = (e) => {
+    const title = h("input", { type: "text", maxlength: 100, placeholder: "Titre" });
+    const summary = h("textarea", { rows: 8, maxlength: 3500, placeholder: "Ce qui s’est passé…" });
+    const note = h("textarea", { rows: 3, maxlength: 1000, placeholder: "Note privée MJ (jamais publiée)" });
+    title.value = e?.title || ""; summary.value = e?.summary || ""; note.value = e?.note || "";
+    return h("div", {}, title, summary, note, h("button", { class: "btn primary small", type: "button",
+      onclick: () => post({ id: e?.id, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
+  };
+  const draw = () => {
+    const j = jdrs.find(x => x.id === pj);
+    const head = h("div", { class: "tbl-head" }, h("h3", { text: "📖 Journal" }), h("span", { class: "grow" }),
+      jdrSelect(jdrs, pj, (v) => { pj = v; draw(); }));
+    if (!j) return card.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR" }));
+    const channel = h("select", {}, h("option", { value: "" }, "Sujet du forum"), j.channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
+    channel.value = j.cfg.channelId || "";
+    const reminder = h("input", { type: "checkbox", role: "switch", class: "switch" });
+    reminder.checked = !!j.cfg.reminder;
+    card.replaceChildren(head, sub("Publier les résumés dans :"), channel,
+      h("label", { class: "recrut-line" }, "Rappeler le dernier résumé 24 h avant", reminder),
+      h("button", { class: "btn small", type: "button", onclick: () => post({ action: "cfg", channelId: channel.value, reminder: reminder.checked }) }, "Valider"),
+      h("details", { class: "recrut-item" }, h("summary", { text: "➕ Écrire un résumé" }), editor()),
+      ...j.entries.map(e => h("details", { class: "recrut-item" },
+        h("summary", { text: `${fmtDate(Number(e.startTs))} · ${e.title || "Sans titre"}${e.status === "pending" ? " (à valider)" : ""}` }),
+        editor(e), rowBtn("🗑 Supprimer", () => { if (confirm("Supprimer ce résumé ?")) post({ id: e.id, action: "delete" }); }, "danger"))));
+  };
+  const load = () => api(`/guilds/${state.gid}/journal`).then((r) => { jdrs = r.jdrs; if (!pj && jdrs.length === 1) pj = jdrs[0].id; draw(); })
+    .catch(err => card.replaceChildren(sub(err.message)));
+  load();
+  return card;
+}
+
 function sondagesView() {
   let jdrs = [], pj = "";
   const preset = (p) => ({ jdr: { value: pj, label: jdrs.find(j => String(j.id) === pj)?.name }, ...(p ? { sondage: p.id } : {}) });
@@ -1017,7 +1057,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __journal: journalView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

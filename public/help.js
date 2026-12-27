@@ -144,6 +144,16 @@ const HELP_SECTIONS = {
       "Le forum des JDR doit être défini, et le bot doit pouvoir y épingler des messages."
     ]
   },
+  "mj/journal": {
+    but: "Garder la mémoire de la campagne : un résumé après chaque session.",
+    actions: [
+      "À la fin d’une session, le bot envoie un message privé au MJ qui l’a créée : **Écrire le résumé** ou **Demander à un joueur**.",
+      "Un résumé écrit par un joueur t’est envoyé pour **Publier** ou **Modifier**.",
+      "Ici : choisis le salon (sujet du forum ou salon de la catégorie), active le rappel, puis Valider.",
+      "Tu peux aussi écrire, corriger ou supprimer un résumé."
+    ],
+    bon: ["Les MJ secondaires ont les mêmes accès.", "La note privée n’est jamais publiée.", "La visibilité des résumés dépend des permissions du salon choisi."]
+  },
   "mj/mj2": {
     but: "Te faire aider par un autre MJ.",
     actions: ["Ajoute ou retire un MJ secondaire."],

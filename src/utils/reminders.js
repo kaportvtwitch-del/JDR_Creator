@@ -51,12 +51,16 @@ async function sendReminder(client, session, k) {
   const gField = await groupField(session);
   if (gField) embed.spliceFields(1, 0, gField);
 
+  if (k.offset === 24 * 3600000) await require("./journal").addRecap(embed, session).catch(e => console.log("[JOURNAL]", e.message));
+
   // groupe : mention directe des joueurs du groupe ; sinon le rôle de tout le JDR
   const mention = await mentionFor(session, jdr, guild);
   await channel.send({ ...mention, embeds: [embed] });
 }
 
 async function checkReminders(client) {
+  await require("./journal").checkEnded(client).catch(e => console.log("[JOURNAL]", e.message));
+
   const now = Date.now();
 
   for (const k of REMINDER_KINDS) {
