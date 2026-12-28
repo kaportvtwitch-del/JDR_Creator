@@ -58,8 +58,14 @@ function listRecrut() {
 }
 
 function listStreamers() {
-  return [h("div", { class: "site-grid" }, data.streamers.map(s => h("a", { class: "card site-card", href: `https://www.twitch.tv/${encodeURIComponent(s.login)}`, target: "_blank", rel: "noopener noreferrer" },
-    h("h3", { text: s.name }), h("span", { class: "site-more", text: "Voir la chaîne Twitch →" }))))];
+  // en live d'abord ; un live dont la date limite est passée n'est plus affiché
+  const on = (s) => !!s.live && s.live.until * 1000 > Date.now();
+  const l = [...data.streamers].sort((a, b) => on(b) - on(a));
+  return [h("div", { class: "site-grid" }, l.map(s => h("a", { class: `card site-card${on(s) ? " site-live" : ""}`, href: `https://www.twitch.tv/${encodeURIComponent(s.login)}`, target: "_blank", rel: "noopener noreferrer" },
+    h("div", { class: "site-streamer" }, s.avatar ? h("img", { src: s.avatar, alt: "", loading: "lazy", width: 56, height: 56, referrerpolicy: "no-referrer" }) : null,
+      h("div", {}, h("h3", { text: s.name }), on(s) ? h("span", { class: "site-badge", text: "EN LIVE" }) : null)),
+    on(s) && s.live.title ? h("p", { class: "site-title", text: s.live.title }) : null,
+    h("span", { class: "site-more", text: on(s) ? "Regarder le live →" : "Voir la chaîne Twitch →" }))))];
 }
 
 function draw() {

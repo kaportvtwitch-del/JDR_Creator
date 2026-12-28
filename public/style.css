@@ -331,6 +331,9 @@ a.site-card:hover, a.site-card:focus-visible { border-color: var(--accent); }
 .site-card h3, .site-sheet h2 { margin: 0; }
 .site-card > .btn, .site-more { margin-top: auto; }
 .site-card > .btn { text-align: center; }
+.site-streamer { display: flex; align-items: center; gap: .8rem; } .site-streamer img { border-radius: 50%; }
+.site-live, a.site-live:hover { border-color: #e5383b; } .site-live .site-streamer img { outline: 3px solid #e5383b; outline-offset: 2px; }
+.site-badge { display: inline-block; margin-top: .25rem; padding: .1rem .5rem; border-radius: 4px; background: #c1121f; color: #fff; font-size: .75rem; font-weight: 700; } .site-title { margin: 0; }
 .site-more { color: var(--muted); font-size: .9rem; }
 .site-sheet { display: flex; flex-direction: column; align-items: flex-start; gap: .9rem; overflow-wrap: anywhere; }
 .site-sheet h3 { margin: 0 0 .3rem; font-size: 1rem; }

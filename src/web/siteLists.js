@@ -5,6 +5,7 @@ const CFG = require("./config");
 const { humanize } = require("./gateway");
 const repo = require("../database/siteListRepository");
 const { listStreamers } = require("../database/twitchRepository");
+const { publicState } = require("../utils/twitch");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getProfilesByGuild } = require("../database/profileRepository");
 const { getCoMjsByJdr } = require("../database/accessRepository");
@@ -27,7 +28,7 @@ async function build(client, token) {
 
   if (cfg.kind === "streamers") {
     const rows = await listStreamers(guild.id);
-    return { kind: "streamers", streamers: rows.map(r => ({ login: r.login, name: r.displayName || r.login })) };
+    return { kind: "streamers", streamers: rows.map(r => ({ login: r.login, name: r.displayName || r.login, ...publicState(guild.id, r.login) })) };
   }
 
   const [jdrs, profiles, styles, coMjs] = await Promise.all([getAllJdr(guild.id), getProfilesByGuild(guild.id), getStyles(guild.id), getCoMjsByJdr(guild.id)]);
@@ -64,7 +65,7 @@ function publicRoutes(app, client) {
   app.get("/liste/:token", (req, res) => {
     res.removeHeader("X-Frame-Options");
     res.set("Content-Security-Policy",
-      "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'");
+      "default-src 'self'; img-src 'self' https://static-cdn.jtvnw.net; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'");
     res.set("Referrer-Policy", "no-referrer");
     res.sendFile(path.join(__dirname, "..", "..", "public", "liste.html"));
   });

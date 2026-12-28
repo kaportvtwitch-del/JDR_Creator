@@ -139,6 +139,42 @@ function matches(stream, term, categoryIds) {
 }
 
 // ==================================================
+// État montré sur les sites (liste publique des streamers) : lives retenus et photos de profil
+// ==================================================
+const LIVE_TTL = 5 * 60 * 1000; // sans vérification réussie depuis 5 min, plus personne n'est affiché en live
+let live = { at: 0, byGuild: new Map() };
+const avatars = new Map(); // login -> { url, exp }
+let avatarsRetry = 0;
+
+async function refreshAvatars(logins) {
+  const now = Date.now();
+  if (now < avatarsRetry) return;
+  const todo = logins.filter((l) => !(avatars.get(l)?.exp > now));
+  try {
+    for (let i = 0; i < todo.length; i += 100) {
+      const part = todo.slice(i, i + 100);
+      const found = new Map((await helix("users", { login: part })).map((u) => [String(u.login).toLowerCase(), u.profile_image_url]));
+      for (const l of part) {
+        const url = found.get(l);
+        avatars.set(l, { url: /^https:\/\/static-cdn\.jtvnw\.net\/[^\s"'<>]+$/.test(url || "") ? url : null, exp: now + 24 * 3600 * 1000 });
+      }
+    }
+  } catch (err) {
+    avatarsRetry = now + 10 * 60 * 1000;
+    console.log("[TWITCH] photos de profil non lues :", err.message);
+  }
+}
+
+// { avatar, live: { title, until } | null } ; « until » (secondes) : au-delà, le site ne doit plus afficher ce live
+function publicState(guildId, login) {
+  const title = live.at + LIVE_TTL > Date.now() ? live.byGuild.get(guildId)?.get(login) : undefined;
+  return {
+    avatar: avatars.get(login)?.url || null,
+    live: title === undefined ? null : { title, until: Math.floor((live.at + LIVE_TTL) / 1000) }
+  };
+}
+
+// ==================================================
 // Notification + boucle de vérification
 // ==================================================
 async function sendNotification(client, guildId, channelId, row, stream, roleId = null) {
@@ -176,30 +212,33 @@ async function checkTwitch(client) {
   if (!isConfigured()) return;
 
   const rows = await listAllStreamers();
-  if (!rows.length) return;
+  if (!rows.length) { live = { at: Date.now(), byGuild: new Map() }; return; }
 
-  // seuls les serveurs avec salon d'annonces général ET terme défini sont concernés
+  // seuls les serveurs avec un terme défini sont concernés ; l'annonce demande en plus un salon général
   const settings = new Map();
   const active = [];
 
   for (const r of rows) {
     if (!settings.has(r.guildId)) settings.set(r.guildId, await getGuildSettings(r.guildId));
     const s = settings.get(r.guildId);
-    if (s.generalChannelId && s.twitchTerm) active.push(r);
+    if (s.twitchTerm) active.push(r);
   }
-  if (!active.length) return;
+  await refreshAvatars([...new Set(rows.map((r) => r.login))]);
 
   const streams = await fetchLiveStreams([...new Set(active.map((r) => r.login))]);
-  if (!streams.size) return;
+  const categoryIds = streams.size ? await resolveCategoryIds() : new Set();
+  const byGuild = new Map();
+  const kept = active.filter((r) => streams.has(r.login) && matches(streams.get(r.login), settings.get(r.guildId).twitchTerm, categoryIds));
+  for (const r of kept) {
+    if (!byGuild.has(r.guildId)) byGuild.set(r.guildId, new Map());
+    byGuild.get(r.guildId).set(r.login, String(streams.get(r.login).title || ""));
+  }
+  live = { at: Date.now(), byGuild };
 
-  const categoryIds = await resolveCategoryIds();
-
-  for (const row of active) {
+  for (const row of kept) {
     const stream = streams.get(row.login);
-    if (!stream) continue;
-
     const s = settings.get(row.guildId);
-    if (!matches(stream, s.twitchTerm, categoryIds)) continue;
+    if (!s.generalChannelId) continue;
 
     // un seul envoi par live
     if (!(await claimStream(row.guildId, row.login, stream.id))) continue;
@@ -216,6 +255,9 @@ async function checkTwitch(client) {
 function resetCaches() {
   tokenCache = { token: null, exp: 0 };
   categoryCache = { ids: new Set(), exp: 0 };
+  live = { at: 0, byGuild: new Map() };
+  avatars.clear();
+  avatarsRetry = 0;
 }
 
 module.exports = {
@@ -227,5 +269,6 @@ module.exports = {
   fetchLiveStreams,
   resolveCategoryIds,
   checkTwitch,
+  publicState,
   setTransport
 };
