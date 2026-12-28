@@ -767,6 +767,7 @@ module.exports = function startWeb(client) {
         name: g.name,
         hasText: !!g.textChannelId,
         hasVoice: !!g.voiceChannelId,
+        hasThread: !!g.threadId,
         members: (await Promise.all(g.members.map(async uid => {
           const m = guild.members.cache.get(uid) || (await guild.members.fetch(uid).catch(() => null));
           return { id: uid, name: m ? m.displayName : "Membre parti", left: !m };

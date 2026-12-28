@@ -1,4 +1,5 @@
 const { SlashCommandBuilder } = require("discord.js");
+const { syncMjThreads } = require("../../utils/groupRoles");
 const { refreshMjRole } = require("../../utils/mjRole");
 const { getJdr } = require("../../database/jdrRepository");
 const { addCoMj, isCoMj } = require("../../database/accessRepository");
@@ -33,6 +34,7 @@ module.exports = {
 
       await addCoMj(guild.id, jdr.id, user.id);
       const failed = await setCoMjAccess(guild, jdr, user.id, true);
+      await syncMjThreads(guild, jdr, user.id);
       const mjWarning = await refreshMjRole(guild, user.id); // rôle MJ automatique
       await syncJdrPost(guild, jdr);
       await updateJdrList(interaction.client, guild.id);

@@ -112,5 +112,7 @@ Il ne reçoit pas le rôle MJ : son accès est posé sur la catégorie du JDR.
 Les annonces d'une session qu'il a créée l'affichent comme MJ ; sinon c'est le MJ principal.
 
 ## Salons de groupe
-`/jdr_groupe_add` et `/jdr_groupe_salon_add` : options `salon_texte` et `salon_vocal` (oui par défaut).
+`/jdr_groupe_add` et `/jdr_groupe_salon_add` : options `salon_texte` et `salon_vocal` (oui par défaut), `fil` (non par défaut).
+`fil` crée un fil privé dans le salon général du JDR (salon textuel dont le nom contient « general ») : le bot y ajoute les MJ et les joueurs du groupe.
+Avec `fil`, le salon texte n'est créé que si `salon_texte` est demandé.
 (L'ancienne option `sans_salons` est remplacée : mettre les deux à non.)

@@ -14,7 +14,7 @@ const { getCmRoles } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { getKindRoles } = require("../database/accessRepository");
 const { listGroups, addMember, removeMember } = require("../database/groupRepository");
-const { giveGroupRole, ensureGroupRole } = require("./groupRoles");
+const { giveGroupRole, ensureGroupRole, joinGroupThread, leaveGroupThread } = require("./groupRoles");
 const { refreshMjRole } = require("./mjRole");
 const { getRole: getRecrutRole, setRole: setRecrutRole } = require("./recrutement");
 const { DANGER, reservedRoles } = require("./roleMessage");
@@ -391,7 +391,10 @@ async function forward(guild, t, job) {
         await give(jdr.playersRoleId);
         if (!(await isPlayer(jdr.id, m.id))) await logged(id, "player", jdr.id, m.id, null, () => insertPlayer(jdr.id, m.id));
         if (group) {
-          if (!group.members.includes(m.id)) await logged(id, "group", String(group.id), m.id, null, () => addMember(group.id, m.id));
+          if (!group.members.includes(m.id)) {
+            await logged(id, "group", String(group.id), m.id, null, () => addMember(group.id, m.id));
+            await joinGroupThread(guild, group, m.id);
+          }
           if (!group.roleId || !m.roles.cache.has(group.roleId)) {
             if (!(await giveGroupRole(guild, group, m.id, jdr))) throw new Error("rôle du groupe non donné");
             await repo.addLog(id, "role", m.id, group.roleId);
@@ -433,6 +436,8 @@ async function backward(guild, t, job) {
         touched.set(l.a, world.jdrs.find(j => j.id === l.a));
       } else if (l.kind === "group") {
         await removeMember(Number(l.a), l.b);
+        const group = world.groups.find(g => g.id === Number(l.a));
+        if (group) await leaveGroupThread(guild, group, l.b, group.jdr);
       } else if (l.kind === "access") {
         const ch = guild.channels.cache.get(l.a);
         if (ch && guild.roles.cache.has(l.b)) {
