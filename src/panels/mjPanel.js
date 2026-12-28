@@ -1,4 +1,5 @@
 const { sessionName, nextNumber } = require("../utils/sessionNumber");
+const { listFreeThreads } = require("../utils/groupRoles");
 const { ChannelType } = require("discord.js");
 const { getStyles } = require("../utils/styles");
 const { isAllowed } = require("../utils/permissions");
@@ -134,15 +135,16 @@ async function showGroupMembers(interaction, jdr, gid) {
 
 // cases à cocher avant de créer un groupe (les formulaires Discord n'en proposent pas ici)
 function groupOptions(interaction, jdr, flags) {
-  const [t, v] = [flags[0] === "1", flags[1] === "1"];
-  const toggle = (on, label, next) => button(cid("j_gadd_t", `${jdr.id}:${next}`), `${on ? "☑" : "☐"} ${label}`, on ? ButtonStyle.Success : ButtonStyle.Secondary);
+  const on = [...flags.padEnd(3, "0")].map(x => x === "1"); // salon texte, vocal, fil
+  const toggle = (k, label) => button(cid("j_gadd_t", `${jdr.id}:${on.map((x, i) => ((i === k ? !x : x) ? 1 : 0)).join("")}`), `${on[k] ? "☑" : "☐"} ${label}`, on[k] ? ButtonStyle.Success : ButtonStyle.Secondary);
 
   return render(interaction, {
-    embeds: [embed("➕ Nouveau groupe", `JDR **${jdr.name}** : coche les salons à créer, puis continue 👇`, 0x57f287)],
+    embeds: [embed("➕ Nouveau groupe", `JDR **${jdr.name}** : coche ce qu’il faut créer, puis continue 👇`, 0x57f287)],
     components: [
       row(
-        toggle(t, "Créer salon texte", `${t ? 0 : 1}${v ? 1 : 0}`),
-        toggle(v, "Créer salon vocal", `${t ? 1 : 0}${v ? 0 : 1}`)
+        toggle(0, "Salon texte"),
+        toggle(1, "Salon vocal"),
+        toggle(2, "Fil dans le général")
       ),
       row(
         button(cid("j_gadd_n", `${jdr.id}:${flags}`), "Continuer ➡", ButtonStyle.Primary),
@@ -262,18 +264,19 @@ const actions = {
   // ---------- Groupes ----------
   j_grp: withJdr((interaction, jdr) => showGroups(interaction, jdr)),
 
-  j_gadd: withJdr((interaction, jdr) => groupOptions(interaction, jdr, "11")),
+  j_gadd: withJdr((interaction, jdr) => groupOptions(interaction, jdr, "110")),
   j_gadd_t: withJdr((interaction, jdr, [flags]) => groupOptions(interaction, jdr, flags)),
 
   j_gadd_n: withJdr((interaction, jdr, [flags]) =>
     interaction.showModal(modal(cid("j_gadd_m", `${jdr.id}:${flags}`), "Nouveau groupe", [{ id: "nom", label: "Nom du groupe", max: 50 }]))),
 
-  j_gadd_m: withJdr((interaction, jdr, [flags = "11"]) =>
+  j_gadd_m: withJdr((interaction, jdr, [flags = "110"]) =>
     runCommand(interaction, "jdr_groupe_add", {
       jdr: jdr.id,
       nom: interaction.fields.getTextInputValue("nom"),
       salon_texte: flags[0] === "1",
-      salon_vocal: flags[1] === "1"
+      salon_vocal: flags[1] === "1",
+      fil: flags[2] === "1"
     })),
 
   // ---------- MJ secondaires ----------
@@ -308,17 +311,36 @@ const actions = {
   })),
 
   j_gsalon: withJdr((interaction, jdr, [gid]) => render(interaction, {
-    embeds: [embed("🔒 Salons du groupe", `JDR **${jdr.name}** : quel(s) salon(s) créer ? 👇`, 0x57f287)],
+    embeds: [embed("🔒 Salons du groupe", `JDR **${jdr.name}** : que veux-tu créer ? 👇`, 0x57f287)],
     components: [row(
-      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:10`), "💬 Texte"),
-      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:01`), "🔊 Vocal"),
-      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:11`), "Les deux", ButtonStyle.Primary),
+      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:100`), "💬 Texte"),
+      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:010`), "🔊 Vocal"),
+      button(cid("j_gsalon_ok", `${jdr.id}:${gid}:001`), "🧵 Fil dans le général"),
+      button(cid("j_gfil", `${jdr.id}:${gid}`), "🔗 Relier un fil existant"),
       button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour")
     )]
   })),
 
+  // fil déjà créé à la main : choix dans la liste, ou détacher celui du groupe
+  j_gfil: withJdr(async (interaction, jdr, [gid]) => {
+    await interaction.deferUpdate(); // lire les fils archivés peut dépasser 3 s
+    const group = (await listGroups(jdr.id)).find(g => String(g.id) === String(gid));
+    const back = button(cid("j_gmem_back", `${jdr.id}:${gid}`), "⬅ Retour");
+    const show = (text, ...components) => interaction.editReply({ embeds: [embed("🔗 Relier un fil existant", text, 0x57f287)], components });
+    if (!group) return show("❌ Groupe introuvable", row(back));
+    if (group.threadId) return show(`**${group.name}** a déjà un fil : <#${group.threadId}>`, row(button(cid("j_gfil_off", `${jdr.id}:${gid}`), "Détacher ce fil"), back));
+    const threads = await listFreeThreads(interaction.guild, jdr);
+    if (!threads.length) return show(`Aucun fil libre dans les salons de **${jdr.name}**`, row(back));
+    return show(`Quel fil relier à **${group.name}** ? 👇` + (threads.length > 25 ? "\n*25 premiers fils : pour un autre, utilise `/jdr_groupe_fil`.*" : ""),
+      stringSelect(cid("j_gfil_ok", `${jdr.id}:${gid}`), "Fil à relier", threads.map(t => ({ label: t.label, value: t.id }))), row(back));
+  }),
+  j_gfil_ok: withJdr((interaction, jdr, [gid]) =>
+    runCommand(interaction, "jdr_groupe_fil", { jdr: jdr.id, groupe: gid, fil: interaction.values[0] })),
+  j_gfil_off: withJdr((interaction, jdr, [gid]) =>
+    runCommand(interaction, "jdr_groupe_fil", { jdr: jdr.id, groupe: gid, detacher: true })),
+
   j_gsalon_ok: withJdr((interaction, jdr, [gid, flags]) =>
-    runCommand(interaction, "jdr_groupe_salon_add", { jdr: jdr.id, groupe: gid, salon_texte: flags[0] === "1", salon_vocal: flags[1] === "1" })),
+    runCommand(interaction, "jdr_groupe_salon_add", { jdr: jdr.id, groupe: gid, salon_texte: flags[0] === "1", salon_vocal: flags[1] === "1", fil: flags[2] === "1" })),
 
   j_gpdel_ok: withJdr((interaction, jdr, [gid]) =>
     runCommand(interaction, "jdr_groupe_joueur_del", { jdr: jdr.id, groupe: gid, joueur: interaction.users.first() })),

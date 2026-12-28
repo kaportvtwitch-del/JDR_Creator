@@ -150,8 +150,8 @@ const HELP_SECTIONS = {
   },
   "mj/groupes": {
     but: "Séparer les joueurs d’un même JDR, par exemple pour deux campagnes en parallèle.",
-    actions: ["Crée un groupe, avec un salon texte et un vocal privés si tu veux.", "Ajoute-y des joueurs : s’ils ne sont pas encore dans le JDR, ils y sont ajoutés."],
-    bon: ["Chaque groupe a son rôle, mentionné pour ses sessions.", "20 groupes maximum par JDR."]
+    actions: ["Crée un groupe et coche ce que tu veux : **salon texte** privé, **vocal** privé, **fil** privé dans le salon général du JDR.", "Ajoute-y des joueurs : s’ils ne sont pas encore dans le JDR, ils y sont ajoutés."],
+    bon: ["Chaque groupe a son rôle, mentionné pour ses sessions.", "Le fil est réservé au groupe et aux MJ : le bot y ajoute et en retire les joueurs. Supprimer le groupe supprime aussi son fil et ses salons.", "**Relier un fil existant** : pour un fil déjà créé à la main dans un salon du JDR. Il garde ses messages, même si le groupe est supprimé.", "20 groupes maximum par JDR."]
   },
   "mj/recrutement": {
     but: "Ouvrir ou fermer le recrutement d’un JDR, régler les places et traiter les candidatures.",

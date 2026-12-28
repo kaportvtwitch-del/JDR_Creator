@@ -115,7 +115,7 @@ function searchField(f, cmdName, getter) {
 }
 
 // ---------- formulaire d'une commande ----------
-const SALON_LABELS = { salon_texte: "Créer salon texte", salon_vocal: "Créer salon vocal" };
+const SALON_LABELS = { salon_texte: "Créer salon texte", salon_vocal: "Créer salon vocal", fil: "Créer un fil privé dans le salon général" };
 
 function buildField(f, cmdName) {
   const ctx = state.ctx;
@@ -201,11 +201,12 @@ function buildField(f, cmdName) {
     case "boolean": {
       const salon = SALON_LABELS[f.name]; // cochée par défaut, et « décochée » doit être envoyée
       const box = h("input", { type: "checkbox" });
-      const on = !!salon || f.name === "presence"; // cochées par défaut
-      box.checked = on;
+      const on = !!salon || f.name === "presence";
+      const byDefault = on && f.name !== "fil"; // cochées par défaut, sauf le fil
+      box.checked = byDefault;
       control = h("label", { class: "check" }, box, salon || f.label);
       getValue = () => (on ? box.checked : box.checked ? true : "");
-      reset = () => { box.checked = on; };
+      reset = () => { box.checked = byDefault; };
       setValue = (v) => { box.checked = !!v; };
       const el = h("div", { class: "field" }, control);
       if (f.name === "forcer" || f.name === "annuler") el.style.display = "none"; // proposé par un bouton en cas de conflit
@@ -279,8 +280,10 @@ function commandCard(name, opts = {}) {
   const fieldNamed = (n) => fields.find(f => f.name === n);
   const groupField = fieldNamed("groupe");
   if (groupField) {
-    groupField.control.getCtx = () =>
+    const context = () =>
       `&ctx_jdr=${encodeURIComponent(fieldNamed("jdr")?.getValue() || "")}&ctx_id=${encodeURIComponent(fieldNamed("id")?.getValue() || "")}`;
+    // la liste des fils dépend aussi du JDR (« fil » est une simple case dans les autres commandes)
+    for (const f of [groupField, fieldNamed("fil")]) if (f) f.control.getCtx = context;
     const jdrField = fieldNamed("jdr");
     if (jdrField) jdrField.control.onPick = () => { groupField.reset(); typedNumber = false; suggestNumber(); }; // autre JDR : autres groupes
     groupField.control.onPick = () => suggestNumber();
@@ -956,13 +959,17 @@ function groupsView() {
             onclick: () => { if (confirm(`Retirer ${m.name} du groupe « ${g.name} » ?`)) quickRun("jdr_groupe_joueur_del", { jdr: pj, groupe: g.id, joueur: m.id }, "Joueur retiré du groupe", reload); }
           }, "✕")))
         : [h("span", { class: "sub", text: "Aucun joueur" })]),
-      [g.hasText ? "💬 Texte" : null, g.hasVoice ? "🔊 Vocal" : null].filter(Boolean).join(" · ") || "—"
+      [g.hasText ? "💬 Texte" : null, g.hasVoice ? "🔊 Vocal" : null, g.hasThread ? "🧵 Fil" : null].filter(Boolean).join(" · ") || "—"
     ],
     actions: (g, reload) => [
       rowBtn("➕ Joueur", () => openCommand("jdr_groupe_joueur_add", { title: `Ajouter un joueur à « ${g.name} »`, preset: { ...jdrPreset(), groupe: { value: g.id, label: g.name } }, onDone: reload })),
       g.hasText ? null : rowBtn("💬 Créer texte", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: true, salon_vocal: false }, "Salon créé", reload)),
       g.hasVoice ? null : rowBtn("🔊 Créer vocal", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: false, salon_vocal: true }, "Salon créé", reload)),
-      rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer le groupe « ${g.name} » ?`)) quickRun("jdr_groupe_del", { jdr: pj, groupe: g.id }, "Groupe supprimé", reload); }, "danger")
+      g.hasThread ? null : rowBtn("🧵 Créer fil", () => quickRun("jdr_groupe_salon_add", { jdr: pj, groupe: g.id, salon_texte: false, salon_vocal: false, fil: true }, "Fil créé", reload)),
+      g.hasThread
+        ? rowBtn("Détacher le fil", () => { if (confirm(`Détacher le fil de « ${g.name} » ? Il reste sur Discord avec ses messages, mais le bot ne le gère plus.`)) quickRun("jdr_groupe_fil", { jdr: pj, groupe: g.id, detacher: true }, "Fil détaché", reload); })
+        : rowBtn("🔗 Relier un fil existant", () => openCommand("jdr_groupe_fil", { title: `Relier un fil à « ${g.name} »`, preset: { ...jdrPreset(), groupe: { value: g.id, label: g.name }, detacher: false }, onDone: reload })),
+      rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer le groupe « ${g.name} », avec son rôle${g.threadLinked ? " et ses salons ? Son fil relié est conservé." : ", ses salons et son fil ?"}`)) quickRun("jdr_groupe_del", { jdr: pj, groupe: g.id }, "Groupe supprimé", reload); }, "danger")
     ]
   });
 }
@@ -1269,7 +1276,7 @@ const COVERED = new Set([
   "jdr_create", "jdr_proprietaire", "jdr_historique",
   "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider", "jdr_notification_recrutement",
   "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del",
-  "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add",
+  "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add", "jdr_groupe_fil",
   "jdr_style_liste", "jdr_style_add", "jdr_style_delete",
   "jdr_gestion_list", "jdr_gestion_add", "jdr_gestion_del",
   "jdr_cm_list", "jdr_cm_add", "jdr_cm_del",

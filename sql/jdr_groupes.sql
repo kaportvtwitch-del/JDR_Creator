@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS jdr_groups (
   roleId VARCHAR(32) NULL,
   textChannelId VARCHAR(32) NULL,
   voiceChannelId VARCHAR(32) NULL,
+  threadId VARCHAR(32) NULL,
+  threadLinked TINYINT(1) NOT NULL DEFAULT 0,
   INDEX idx_groups_jdr (jdrId)
 ) DEFAULT CHARSET=utf8mb4;
 

@@ -1,6 +1,7 @@
 const { SlashCommandBuilder } = require("discord.js");
 const { syncJdrPost } = require("../../utils/forum");
 const { refreshMjRole } = require("../../utils/mjRole");
+const { syncMjThreads } = require("../../utils/groupRoles");
 const { getJdr } = require("../../database/jdrRepository");
 const { setJdrOwner } = require("../../database/jdrExtraRepository");
 const { isAllowed } = require("../../utils/permissions");
@@ -83,6 +84,7 @@ module.exports = {
       // rôle MJ automatique : le nouveau propriétaire le reçoit, l'ancien le perd s'il n'est plus MJ ailleurs
       await refreshMjRole(guild, newUser.id);
       if (oldOwnerId) await refreshMjRole(guild, oldOwnerId);
+      for (const id of [newUser.id, oldOwnerId].filter(Boolean)) await syncMjThreads(guild, { ...jdr, ownerId: newUser.id }, id);
 
       await syncJdrPost(guild, { ...jdr, ownerId: newUser.id }); // le sujet du forum indique le MJ
       await updateJdrList(interaction.client, guild.id);

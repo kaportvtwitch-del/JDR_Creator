@@ -16,6 +16,8 @@ function ensureGroupSchema() {
            roleId VARCHAR(32) NULL,
            textChannelId VARCHAR(32) NULL,
            voiceChannelId VARCHAR(32) NULL,
+           threadId VARCHAR(32) NULL,
+           threadLinked TINYINT(1) NOT NULL DEFAULT 0,
            INDEX idx_groups_jdr (jdrId)
          ) DEFAULT CHARSET=utf8mb4`
       );
@@ -33,6 +35,14 @@ function ensureGroupSchema() {
       if (!chanCols.length) {
         await db.query(`ALTER TABLE jdr_groups ADD COLUMN textChannelId VARCHAR(32) NULL, ADD COLUMN voiceChannelId VARCHAR(32) NULL`);
       }
+
+      // fil du groupe dans le salon général du JDR
+      const [threadCols] = await db.query(`SHOW COLUMNS FROM jdr_groups LIKE 'threadId'`);
+      if (!threadCols.length) await db.query(`ALTER TABLE jdr_groups ADD COLUMN threadId VARCHAR(32) NULL`);
+
+      // fil créé par une personne puis relié : jamais supprimé avec le groupe
+      const [linkedCols] = await db.query(`SHOW COLUMNS FROM jdr_groups LIKE 'threadLinked'`);
+      if (!linkedCols.length) await db.query(`ALTER TABLE jdr_groups ADD COLUMN threadLinked TINYINT(1) NOT NULL DEFAULT 0`);
 
       const [cols] = await db.query(`SHOW COLUMNS FROM jdr_sessions LIKE 'groupId'`);
       if (!cols.length) await db.query(`ALTER TABLE jdr_sessions ADD COLUMN groupId INT NULL`);
@@ -53,7 +63,7 @@ const MAX_GROUPS = 20;
 // Groupes d'un JDR avec leurs joueurs : [{ id, name, members: [userId] }]
 async function listGroups(jdrId) {
   await ensureGroupSchema();
-  const [groups] = await db.execute(`SELECT id, name, roleId, textChannelId, voiceChannelId FROM jdr_groups WHERE jdrId = ? ORDER BY id`, [jdrId]);
+  const [groups] = await db.execute(`SELECT id, name, roleId, textChannelId, voiceChannelId, threadId, threadLinked FROM jdr_groups WHERE jdrId = ? ORDER BY id`, [jdrId]);
   if (!groups.length) return [];
 
   const [rows] = await db.query(
@@ -67,6 +77,8 @@ async function listGroups(jdrId) {
     roleId: g.roleId || null,
     textChannelId: g.textChannelId || null,
     voiceChannelId: g.voiceChannelId || null,
+    threadId: g.threadId || null,
+    threadLinked: !!g.threadLinked,
     members: rows.filter(r => Number(r.groupId) === Number(g.id)).map(r => r.userId)
   }));
 }
@@ -92,7 +104,7 @@ async function createGroup(guildId, jdrId, name) {
 
 async function getGroup(groupId) {
   await ensureGroupSchema();
-  const [rows] = await db.execute(`SELECT id, guildId, jdrId, name, roleId, textChannelId, voiceChannelId FROM jdr_groups WHERE id = ?`, [groupId]);
+  const [rows] = await db.execute(`SELECT id, guildId, jdrId, name, roleId, textChannelId, voiceChannelId, threadId, threadLinked FROM jdr_groups WHERE id = ?`, [groupId]);
   return rows[0] ? { ...rows[0], id: Number(rows[0].id) } : null;
 }
 
@@ -116,6 +128,11 @@ async function setGroupRole(groupId, roleId) {
 async function setGroupChannels(groupId, textChannelId, voiceChannelId) {
   await ensureGroupSchema();
   await db.execute(`UPDATE jdr_groups SET textChannelId = ?, voiceChannelId = ? WHERE id = ?`, [textChannelId, voiceChannelId, groupId]);
+}
+
+async function setGroupThread(groupId, threadId, linked = false) {
+  await ensureGroupSchema();
+  await db.execute(`UPDATE jdr_groups SET threadId = ?, threadLinked = ? WHERE id = ?`, [threadId, linked ? 1 : 0, groupId]);
 }
 
 async function getMembers(groupId) {
@@ -197,6 +214,7 @@ module.exports = {
   getGroup,
   setGroupRole,
   setGroupChannels,
+  setGroupThread,
   getGroupsByIds,
   getMembers,
   getMembersByGroups,
