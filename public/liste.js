@@ -1,5 +1,5 @@
 "use strict";
-// listes publiques en lecture seule : tous les JDR (avec leur fiche), ou ceux qui recrutent
+// listes publiques en lecture seule : tous les JDR (avec leur fiche), ceux qui recrutent, ou les streamers
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -57,9 +57,15 @@ function listRecrut() {
   data.invite ? h("p", { class: "sub site-invite" }, "Pour postuler, il faut être membre du serveur Discord. ", h("a", { href: data.invite, target: "_blank", rel: "noopener noreferrer" }, "Rejoindre le serveur")) : null];
 }
 
+function listStreamers() {
+  return [h("div", { class: "site-grid" }, data.streamers.map(s => h("a", { class: "card site-card", href: `https://www.twitch.tv/${encodeURIComponent(s.login)}`, target: "_blank", rel: "noopener noreferrer" },
+    h("h3", { text: s.name }), h("span", { class: "site-more", text: "Voir la chaîne Twitch →" }))))];
+}
+
 function draw() {
   let content;
   if (error) content = [empty(error)];
+  else if (data.kind === "streamers") content = data.streamers.length ? listStreamers() : [empty("Aucun streamer pour l’instant.")];
   else if (!data.jdrs.length) content = [empty(data.kind === "recrut" ? "Aucun JDR ne recrute pour l’instant." : "Aucun JDR pour l’instant.")];
   else if (data.kind === "recrut") content = listRecrut();
   else {

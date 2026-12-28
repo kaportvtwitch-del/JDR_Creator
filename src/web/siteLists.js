@@ -1,9 +1,10 @@
-// Listes publiques à intégrer sur un site (WordPress…) : tous les JDR, ou seulement ceux qui recrutent
+// Listes publiques à intégrer sur un site (WordPress…) : tous les JDR, ceux qui recrutent, ou les streamers
 const path = require("path");
 const crypto = require("crypto");
 const CFG = require("./config");
 const { humanize } = require("./gateway");
 const repo = require("../database/siteListRepository");
+const { listStreamers } = require("../database/twitchRepository");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getProfilesByGuild } = require("../database/profileRepository");
 const { getCoMjsByJdr } = require("../database/accessRepository");
@@ -17,12 +18,17 @@ const TTL = 10e3; // 10 secondes : à jour, sans relire la base à chaque visite
 const cache = new Map();
 const TOKEN = /^[a-f0-9]{48}$/;
 const INVITE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]{2,40}$/;
-const NAMES = { jdr: "Liste des JDR sur un site", recrut: "Recrutements sur un site" };
+const NAMES = { jdr: "Liste des JDR sur un site", recrut: "Recrutements sur un site", streamers: "Streamers sur un site" };
 
 async function build(client, token) {
   const cfg = await repo.getListByToken(token);
   const guild = cfg && client.guilds.cache.get(cfg.guildId);
   if (!guild) return null;
+
+  if (cfg.kind === "streamers") {
+    const rows = await listStreamers(guild.id);
+    return { kind: "streamers", streamers: rows.map(r => ({ login: r.login, name: r.displayName || r.login })) };
+  }
 
   const [jdrs, profiles, styles, coMjs] = await Promise.all([getAllJdr(guild.id), getProfilesByGuild(guild.id), getStyles(guild.id), getCoMjsByJdr(guild.id)]);
   const name = async (id) => (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName;
