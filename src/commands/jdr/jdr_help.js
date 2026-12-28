@@ -43,6 +43,7 @@ module.exports = {
           "`/jdr_groupe_add` · `/jdr_groupe_del` · `/jdr_groupe_list` → Groupes de joueurs d’un JDR\n" +
           "`/jdr_groupe_joueur_add` · `/jdr_groupe_joueur_del` → Joueurs d’un groupe (rôle `@jdr_groupe` donné automatiquement)\n" +
           "`/jdr_groupe_salon_add` → Salons privés d’un groupe (texte, vocal ou fil dans le général, au choix aussi à la création)\n" +
+          "`/jdr_groupe_fil` → Relier un fil existant à un groupe, ou le détacher\n" +
           "✔ Si le JDR a des groupes, `/jdr_session_add` demande le groupe, et le rôle du groupe est mentionné"
       })
 

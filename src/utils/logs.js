@@ -9,7 +9,7 @@ const KINDS = [
   ["jdr", "🎭", "JDR", "Création, suppression, changement de propriétaire", /^jdr_(create|delete|proprietaire)$/, 0x5865f2],
   ["roles", "🧩", "Gestion des rôles", "Gestionnaires, staff, modérateurs, CM, spectateurs, rôle MJ, permissions des MJ, synchronisation", /^jdr_((gestion|staff|modo|cm|spec|mjrole)_(add|del)|acces_sync|mj_perms)$/, 0xe74c3c],
   ["sessions", "🗓️", "Sessions et sondages", "Ajout, modification, suppression, sondages de date", /^jdr_(session_(add|edit|del)|sondage_(add|valider))$/, 0x57f287],
-  ["joueurs", "👥", "Joueurs, groupes et MJ secondaires", "Ajouts, retraits, groupes, candidatures", /^jdr_(joueur_(add|del)|groupe_(add|del|joueur_add|joueur_del|salon_add)|mj2_(add|del))$/, 0x1abc9c],
+  ["joueurs", "👥", "Joueurs, groupes et MJ secondaires", "Ajouts, retraits, groupes, candidatures", /^jdr_(joueur_(add|del)|groupe_(add|del|joueur_add|joueur_del|salon_add|fil)|mj2_(add|del))$/, 0x1abc9c],
   ["profil", "📖", "Profil des JDR", "Style, statut, description, recrutement, places, rappels, salon d’annonces", /^jdr_(profil|rappel|annonce_salon)$/, 0x9b59b6],
   ["journal", "📝", "Journal des parties", "Résumés publiés ou supprimés, réglages", null, 0xc9a227],
   ["config", "⚙️", "Réglages du serveur", "Forum, calendrier, planning, notifications, Twitch, styles", /^jdr_(forum_(set|sync)|calendrier_set|liste_send|planning|annonce|notification_\w+|twitch_(add|delete|terme)|style_(add|delete)|panel)$/, 0x95a5a6],

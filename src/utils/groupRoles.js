@@ -176,12 +176,14 @@ async function threadMjIds(guild, jdr) {
 // un fil archivé refuse les changements de participants : on le rouvre d'abord
 async function editThreadMember(guild, group, userId, action) {
   const thread = await fetchThread(guild, group);
-  if (!thread) return;
+  if (!thread) return false;
   try {
     if (thread.archived) await thread.setArchived(false);
     await thread.members[action](userId);
+    return true;
   } catch (err) {
     console.log("[GROUPE] participant du fil non modifié :", err.message);
+    return false;
   }
 }
 
@@ -226,8 +228,66 @@ async function ensureGroupThread(guild, jdr, group) {
   await setGroupThread(group.id, thread.id);
   group.threadId = thread.id;
 
-  for (const userId of new Set([...(await threadMjIds(guild, jdr)), ...(group.members || [])])) await joinGroupThread(guild, group, userId);
+  await fillThread(guild, jdr, group);
   return { thread, created: true };
+}
+
+// MJ et joueurs du groupe ajoutés au fil ; renvoie le nombre d'échecs (membres partis du serveur : ignorés)
+async function fillThread(guild, jdr, group) {
+  let failed = 0;
+  for (const userId of new Set([...(await threadMjIds(guild, jdr)), ...(group.members || [])])) {
+    if (!(await guild.members.fetch(userId).catch(() => null))) continue;
+    if (!(await joinGroupThread(guild, group, userId))) failed++;
+  }
+  return failed;
+}
+
+// ---------- fil déjà créé par une personne ----------
+// salons textuels du JDR, sans les salons privés des groupes (les autres joueurs n'y ont pas accès)
+function threadParents(guild, jdr, groups) {
+  const own = new Set(groups.map(g => g.textChannelId));
+  return [...guild.channels.cache.values()].filter(c => c.type === ChannelType.GuildText && c.parentId === (jdr.categoryId || jdr.id) && !own.has(c.id));
+}
+
+// fils du JDR pas encore reliés à un groupe, archivés compris ; gardés 20 s, le temps de taper une recherche
+const threadCache = new Map();
+async function listFreeThreads(guild, jdr) {
+  const groups = await listGroups(jdr.id);
+  const parents = threadParents(guild, jdr, groups);
+  let hit = threadCache.get(jdr.id);
+  if (!hit || Date.now() - hit.at > 20e3) {
+    hit = { at: Date.now(), list: (async () => {
+      const ask = (label, fn) => fn().then(r => [...r.threads.values()], (err) => { console.log(`[GROUPE] fils ${label} illisibles :`, err.message); return []; });
+      const found = await Promise.all([
+        ask("actifs", () => guild.channels.fetchActiveThreads()),
+        ...parents.flatMap(p => ["public", "private"].map(type => ask(`archivés (${type})`, () => p.threads.fetchArchived({ type, limit: 100, ...(type === "private" ? { fetchAll: true } : {}) }))))
+      ]);
+      return [...new Map(found.flat().map(t => [t.id, t])).values()];
+    })() };
+    threadCache.set(jdr.id, hit);
+    setTimeout(() => { if (threadCache.get(jdr.id) === hit) threadCache.delete(jdr.id); }, 20e3).unref();
+  }
+  const used = new Set(groups.map(g => g.threadId)), names = new Map(parents.map(p => [p.id, p.name]));
+  return (await hit.list).filter(t => names.has(t.parentId) && !used.has(t.id))
+    .sort((a, b) => !!a.archived - !!b.archived || a.name.localeCompare(b.name, "fr"))
+    .map(t => ({ id: t.id, label: `🧵 ${t.name.slice(0, 50)} · #${names.get(t.parentId).slice(0, 25)}${t.archived ? " (archivé)" : ""}` }));
+}
+
+async function linkThread(guild, jdr, group, threadId) {
+  if (await fetchThread(guild, group)) return { error: `**${group.name}** a déjà un fil : détache-le d’abord` };
+  const groups = await listGroups(jdr.id);
+  const thread = /^\d{17,20}$/.test(threadId) ? await guild.channels.fetch(threadId).catch(() => null) : null;
+  if (!thread?.isThread?.() || !threadParents(guild, jdr, groups).some(p => p.id === thread.parentId)) return { error: "Fil introuvable dans les salons de ce JDR : choisis-le dans la liste" };
+  if (groups.some(g => g.threadId === thread.id)) return { error: "Ce fil est déjà relié à un autre groupe" };
+
+  await setGroupThread(group.id, thread.id, true);
+  Object.assign(group, { threadId: thread.id, threadLinked: true });
+  return { thread, failed: await fillThread(guild, jdr, group), isPublic: thread.type !== ChannelType.PrivateThread };
+}
+
+async function unlinkThread(group) {
+  await setGroupThread(group.id, null);
+  Object.assign(group, { threadId: null, threadLinked: false });
 }
 
 // Ce que le MJ a coché : salon texte, vocal, fil. made / kept : liens Discord ; errors : textes à afficher
@@ -261,7 +321,8 @@ function wantedSpaces(options) {
 }
 
 async function deleteGroupChannels(guild, group) {
-  for (const id of [group.threadId, group.textChannelId, group.voiceChannelId]) {
+  // un fil relié existait avant le groupe : on ne supprime pas ses messages
+  for (const id of [group.threadLinked ? null : group.threadId, group.textChannelId, group.voiceChannelId]) {
     if (!id) continue;
     const ch = await guild.channels.fetch(id).catch(() => null);
     if (ch) await ch.delete(`Groupe « ${group.name} » supprimé`).catch(() => {});
@@ -292,6 +353,9 @@ async function removeUserFromJdrGroupsWithRoles(guild, jdrId, userId) {
 module.exports = {
   ensureGroupRole,
   createGroupSpaces,
+  listFreeThreads,
+  linkThread,
+  unlinkThread,
   wantedSpaces,
   joinGroupThread,
   leaveGroupThread,
