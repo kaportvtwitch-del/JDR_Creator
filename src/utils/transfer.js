@@ -9,7 +9,7 @@ const db = require("../database/mysql");
 const repo = require("../database/transferRepository");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getGuild } = require("../database/guildRepository");
-const { getGuildSettings, setTwitchRole, setSessionRole } = require("../database/guildSettingsRepository");
+const { getGuildSettings, setTwitchRole, setSessionRole, setSocialRole } = require("../database/guildSettingsRepository");
 const { getCmRoles } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { getKindRoles } = require("../database/accessRepository");
@@ -36,7 +36,8 @@ const FUNCTIONS = {
   spec: { label: "Spectateur", add: "jdr_spec_add", del: "jdr_spec_del", list: getSpecRoles },
   live: { label: "Notifié : live Twitch", add: "jdr_notification_twitch", single: setTwitchRole, list: async (g) => [(await getGuildSettings(g)).twitchRoleId].filter(Boolean) },
   session: { label: "Notifié : début de session", add: "jdr_notification_session", single: setSessionRole, list: async (g) => [(await getGuildSettings(g)).sessionRoleId].filter(Boolean) },
-  recrut: { label: "Notifié : recrutement", add: "jdr_notification_recrutement", single: setRecrutRole, list: async (g) => [await getRecrutRole(g)].filter(Boolean) }
+  recrut: { label: "Notifié : recrutement", add: "jdr_notification_recrutement", single: setRecrutRole, list: async (g) => [await getRecrutRole(g)].filter(Boolean) },
+  social: { label: "Notifié : réseaux sociaux", single: setSocialRole, list: async (g) => [(await getGuildSettings(g)).socialRoleId].filter(Boolean) } // réglé dans le panel, sans commande
 };
 
 class PlanError extends Error {}
@@ -322,7 +323,7 @@ async function forward(guild, t, job) {
     await attempt(`Fonction « ${f.label} » pour « ${nameOf(roleId)} »`, async () => {
       const before = await f.list(guild.id);
       if (before.includes(roleId)) return;
-      await logged(id, "fn", row.fn, roleId, { before: before[0] || null }, () => command(guild, member, f.add, { role: roleId }));
+      await logged(id, "fn", row.fn, roleId, { before: before[0] || null }, () => f.add ? command(guild, member, f.add, { role: roleId }) : f.single(guild.id, roleId));
     });
   }
 

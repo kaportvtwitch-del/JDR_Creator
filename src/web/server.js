@@ -830,7 +830,7 @@ module.exports = function startWeb(client) {
     if (!access.staff) return res.status(403).json({ error: "Réservé aux gestionnaires" });
     const { getGuildSettings } = require("../database/guildSettingsRepository");
     const s = await getGuildSettings(guild.id);
-    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, recrutRole: await recrut.getRole(req.guild.id), term: s.twitchTerm };
+    const out = { general: s.generalChannelId, twitchRole: s.twitchRoleId, sessionRole: s.sessionRoleId, recrutRole: await recrut.getRole(req.guild.id), socialRole: s.socialRoleId, term: s.twitchTerm };
     if (access.admin) {
       const { getCalendar } = require("../database/sessionRepository");
       const { getListMessage } = require("../database/profileRepository");
@@ -878,6 +878,7 @@ module.exports = function startWeb(client) {
 
   embed.apiRoutes(api, guildCtx, wrap);
   siteLists.apiRoutes(api, guildCtx, wrap, rateLimited);
+  require("./rss").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./transfer").apiRoutes(api, guildCtx, wrap, rateLimited);
 
   app.use("/api", api);

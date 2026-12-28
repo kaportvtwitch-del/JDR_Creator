@@ -682,7 +682,7 @@ function rolemsgView() {
     const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
     channel.value = saved?.channelId || "";
     const text = rtField({ text: saved?.content, max: 2000 });
-    const boxes = [["live", "Live"], ["session", "Session"], ["recrut", "Recrutement"]].map(([key, label]) => {
+    const boxes = [["live", "Live"], ["session", "Session"], ["recrut", "Recrutement"], ["social", "Réseaux sociaux"]].map(([key, label]) => {
       const input = h("input", { type: "checkbox" });
       const usable = !!nameOf(notifs[key]);
       input.checked = usable && !!saved?.[key]; input.disabled = !usable;
@@ -1078,6 +1078,10 @@ function settingsCard(title, defs) {
           if (!input.value.trim()) return toast("Choisis d’abord une valeur", "err");
           const values = input.value === "none" ? { retirer: true } : { [d.field]: input.value };
           if (d.confirm && value && input.value !== value && !confirm(d.confirm)) return;
+          if (d.path) { // réglage sans commande Discord
+            return api(`/guilds/${state.gid}/${d.path}`, { method: "POST", body: input.value === "none" ? {} : values })
+              .then(({ message }) => { toast(message, "ok"); return load(); }, err => toast(err.message, "err"));
+          }
           quickRun(d.cmd, values, "Réglage enregistré", load);
         };
         return h("tr", {},
@@ -1096,8 +1100,64 @@ const notifsView = () => settingsCard("🔔 Réglages des notifications", [
   { key: "twitchRole", label: "Rôle notifié : live Twitch", cmd: "jdr_notification_twitch", field: "role", type: "role" },
   { key: "sessionRole", label: "Rôle notifié : début de session", cmd: "jdr_notification_session", field: "role", type: "role" },
   { key: "recrutRole", label: "Rôle notifié : ouverture d’un recrutement", cmd: "jdr_notification_recrutement", field: "role", type: "role" },
+  { key: "socialRole", label: "Rôle notifié : réseaux sociaux (flux RSS)", path: "social-role", field: "role", type: "role" },
   { key: "term", label: "Terme recherché dans les lives", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
 ]);
+
+// flux RSS : une carte pour en ajouter un, puis une carte par flux
+function rssView() {
+  const root = h("div", {});
+  const post = async (body, btn) => {
+    if (btn) btn.disabled = true;
+    try {
+      const s = await api(`/guilds/${state.gid}/rss`, { method: "POST", body });
+      toast(s.message, "ok");
+      if (body.action !== "test") draw(s); // un test ne vide pas une saisie en cours
+    } catch (err) { if (err.code === 401) return render(); toast(err.message, "err"); }
+    if (btn) btn.disabled = false;
+  };
+  const button = (label, cls, body, ask) => {
+    const b = h("button", { class: `btn small ${cls}`, type: "button", onclick: () => { if (!ask || confirm(ask)) post(body(), b); } }, label);
+    return b;
+  };
+  function fields(s, f) {
+    const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channelOptions(state.ctx.channels.filter(c => [0, 5].includes(c.type))));
+    channel.value = f?.channelId || "";
+    if (channel.selectedIndex < 0) channel.value = "";
+    const text = h("input", { type: "text", maxlength: 300, placeholder: s.defaultText, value: f?.text || "" });
+    const mention = h("input", { type: "checkbox" });
+    mention.checked = !!f?.mention;
+    return {
+      rows: [h("label", { class: "site-field" }, "Salon des annonces", channel), h("label", { class: "site-field" }, "Phrase d’annonce (facultatif)", text),
+        h("label", { class: "check" }, mention, ` Mentionner le rôle réseaux sociaux${s.role ? ` (@${s.role.name})` : ""}`)],
+      read: () => ({ channelId: channel.value, text: text.value, mention: mention.checked })
+    };
+  }
+  function draw(s) {
+    const url = h("input", { type: "text", inputmode: "url", maxlength: 500, placeholder: "https://exemple.fr/rss.xml" });
+    const add = fields(s);
+    const full = s.feeds.length >= s.max;
+    root.replaceChildren(h("div", { class: "card cmd" }, h("h3", { text: `📰 Flux RSS (${s.feeds.length}/${s.max})` }),
+      sub("Le bot annonce chaque nouvel article d’un site dans le salon choisi : titre, résumé, lien et image s’il en trouve une. Il regarde toutes les 10 minutes environ. Les articles déjà en ligne ne sont pas annoncés."),
+      !s.role ? sub("🔕 Aucun rôle réseaux sociaux : choisis-le dans Admin › Notifications pour pouvoir le mentionner.")
+        : !s.role.canPing ? sub(`⚠️ Le bot ne peut pas mentionner @${s.role.name} : rends ce rôle mentionnable, ou donne au bot la permission « Mentionner @everyone, @here et tous les rôles ».`) : null,
+      full ? sub("Nombre maximum de flux atteint : supprimes-en un pour en ajouter un autre.")
+        : [h("label", { class: "site-field" }, "Adresse du flux, ou du site s’il annonce son flux", url), ...add.rows,
+          h("div", { class: "recrut-actions" }, button("Ajouter le flux", "primary", () => ({ action: "add", url: url.value, ...add.read() })))]),
+    ...s.feeds.map(f => {
+      const edit = fields(s, f);
+      const last = f.checkedAt ? `Dernière lecture : ${new Date(f.checkedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu";
+      return h("div", { class: "card cmd rss-feed" }, h("h3", { text: f.title }), h("div", { class: "sub rss-url", text: f.url }),
+        sub(!f.enabled ? "⏸️ En pause" : f.error ? `⚠️ ${f.error}` : `✅ Actif · ${last}`), ...edit.rows,
+        h("div", { class: "recrut-actions" }, button("Enregistrer", "primary", () => ({ action: "save", id: f.id, ...edit.read() })),
+          button("Envoyer un test", "", () => ({ action: "test", id: f.id })),
+          button(f.enabled ? "Mettre en pause" : "Reprendre", "", () => ({ action: "toggle", id: f.id, enabled: !f.enabled })),
+          button("Supprimer", "danger", () => ({ action: "delete", id: f.id }), `Supprimer le flux « ${f.title} » ?`)));
+    }));
+  }
+  api(`/guilds/${state.gid}/rss`).then(draw).catch(err => { if (err.code === 401) return render(); root.replaceChildren(h("div", { class: "card cmd" }, sub(err.message))); });
+  return root;
+}
 
 // même tableau « Réglage / Actuel / Modifier », pour un JDR choisi dans la liste
 // single : un seul bouton « Enregistrer » pour tout le tableau (seuls les champs modifiés sont envoyés)
@@ -1266,6 +1326,7 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
+  __rss: rssView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")

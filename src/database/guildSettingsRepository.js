@@ -16,7 +16,7 @@ function ensureSchema() {
       );
       const have = new Set(cols.map((c) => c.COLUMN_NAME || c.column_name));
 
-      for (const col of ["twitchRoleId", "sessionRoleId", "forumChannelId"]) {
+      for (const col of ["twitchRoleId", "sessionRoleId", "forumChannelId", "socialRoleId"]) {
         if (!have.has(col)) {
           await db.execute(`ALTER TABLE jdr_guild_settings ADD COLUMN ${col} VARCHAR(32) NULL`);
         }
@@ -39,7 +39,8 @@ async function getGuildSettings(guildId) {
     stylesSeeded: 0,
     twitchRoleId: null,
     sessionRoleId: null,
-    forumChannelId: null
+    forumChannelId: null,
+    socialRoleId: null
   };
 }
 
@@ -79,6 +80,16 @@ async function setSessionRole(guildId, roleId) {
   );
 }
 
+// Rôle mentionné pour les réseaux sociaux : flux RSS (null = aucune mention)
+async function setSocialRole(guildId, roleId) {
+  await ensureSchema();
+  await db.execute(
+    `INSERT INTO jdr_guild_settings (guildId, socialRoleId) VALUES (?, ?)
+     ON DUPLICATE KEY UPDATE socialRoleId = VALUES(socialRoleId)`,
+    [guildId, roleId]
+  );
+}
+
 async function markStylesSeeded(guildId) {
   await db.execute(
     `INSERT INTO jdr_guild_settings (guildId, stylesSeeded) VALUES (?, 1)
@@ -104,5 +115,6 @@ module.exports = {
   setTwitchTerm,
   setTwitchRole,
   setSessionRole,
+  setSocialRole,
   markStylesSeeded
 };

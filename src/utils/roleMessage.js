@@ -36,7 +36,7 @@ async function safeFor(guild) {
 
 async function notifRoles(guild) {
   const s = await getGuildSettings(guild.id);
-  return { live: s.twitchRoleId || null, session: s.sessionRoleId || null, recrut: await getRole(guild.id) };
+  return { live: s.twitchRoleId || null, session: s.sessionRoleId || null, recrut: await getRole(guild.id), social: s.socialRoleId || null };
 }
 
 async function state(guild) {
@@ -70,7 +70,7 @@ async function publish(guild, action, body) {
 
   const notifs = await notifRoles(guild);
   const ok = await safeFor(guild);
-  const picks = ["live", "session", "recrut"].filter(k => body[k]);
+  const picks = ["live", "session", "recrut", "social"].filter(k => body[k]);
   const extra = (Array.isArray(body.extra) ? body.extra : []).map(String);
   const ids = [...new Set([...picks.map(k => notifs[k]), ...extra])].filter(id => ok(guild.roles.cache.get(id)));
   if (!ids.length || ids.length > 25) return "❌ Choisis de 1 à 25 rôles attribuables par le bot";
@@ -90,7 +90,7 @@ async function publish(guild, action, body) {
     return "❌ Envoi impossible : vérifie les droits du bot dans ce salon";
   }
   if (old && old.id !== message.id) await old.delete().catch(() => {});
-  const data = { channelId: channel.id, messageId: message.id, content, ids, extra, live: !!body.live, session: !!body.session, recrut: !!body.recrut };
+  const data = { channelId: channel.id, messageId: message.id, content, ids, extra, live: !!body.live, session: !!body.session, recrut: !!body.recrut, social: !!body.social };
   await db.execute("REPLACE INTO jdr_rolemsg (guildId, data) VALUES (?, ?)", [guild.id, JSON.stringify(data)]);
   return action === "edit" ? "✅ Message mis à jour" : "✅ Message envoyé";
 }

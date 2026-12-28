@@ -338,7 +338,7 @@ a.site-card:hover, a.site-card:focus-visible { border-color: var(--accent); }
 .site-tag.en_cours, .site-tag.ouvert { background: #1f4d3a; } .site-tag.a_venir { background: #54431a; }
 .site-invite { text-align: center; margin-top: 1rem; } .site-invite a { color: #a99fff; }
 .recrut-item.target { border: 1px solid var(--accent); border-radius: 8px; padding: 1rem; }
-.site-field { display: block; margin: .6rem 0; } .site-field input { width: 100%; margin-top: .3rem; }
+.site-field { display: block; margin: .6rem 0; } .site-field select { width: 100%; margin-top: .3rem; } .rss-feed { margin-top: 1rem; } .rss-url { overflow-wrap: anywhere; } .site-field input { width: 100%; margin-top: .3rem; }
 .landing .login .btn.primary, .landing .login .btn.discord { color: #fff; }
 
 /* ---------- transfert du serveur ---------- */
