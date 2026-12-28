@@ -93,6 +93,17 @@ const HELP_SECTIONS = {
     actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
     bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
   },
+  "admin/transfert": {
+    but: "Installer le bot sur un serveur déjà actif : donner les nouveaux rôles à ceux qui ont les anciens, sans passer membre par membre.",
+    actions: [
+      "Crée d’abord tes JDR et leurs groupes, avec les boutons en haut de la page.",
+      "Pour chaque ancien rôle, choisis ce qu’il devient : un rôle existant, un **nouveau rôle**, les **joueurs** ou les **MJ** d’un JDR, ou un **groupe**. **Garder ce rôle** lui donne seulement une fonction dans le bot.",
+      "**Fonction dans le bot** : spectateur, staff, modérateur, CM, gestionnaire ou rôle notifié.",
+      "**Salons existants** : renomme un salon ou range-le dans un JDR, il garde ses messages.",
+      "**Simuler** montre tout ce qui va changer, sans rien modifier. **Lancer le transfert** l’applique."
+    ],
+    bon: ["Les anciens rôles ne sont ni retirés ni supprimés : à toi de faire le ménage une fois le résultat vérifié.", "Le rôle du bot doit être au-dessus de tous les rôles à donner.", "Le transfert continue si tu fermes la page et reprend après un redémarrage du bot.", "**Tout annuler** remet le dernier transfert à zéro, tant qu’aucun ancien rôle n’a été supprimé."]
+  },
   "staff/jdr": {
     but: "Voir, créer et supprimer les JDR du serveur.",
     actions: [

@@ -61,3 +61,11 @@ Les commandes revérifient les droits elles-mêmes : même si quelqu'un contourn
 
 Toute nouvelle commande du dossier `src/commands/jdr` peut être placée dans un menu : il suffit de l'ajouter dans `src/web/menus.js`
 (le formulaire est généré automatiquement depuis les options de la commande).
+
+## Transfert d'un serveur existant
+
+*Admin › Transfert du serveur* (administrateurs Discord uniquement, pas de commande Discord) : associe chaque ancien rôle à un nouveau rôle, aux joueurs ou MJ d'un JDR, ou à un groupe.
+
+- Moteur : `src/utils/transfer.js` ; routes : `src/web/transfer.js` ; page : `public/transfert.js`.
+- Les tables `jdr_transfers` et `jdr_transfer_log` se créent toutes seules. La seconde note chaque changement : elle sert à reprendre après une coupure et à annuler.
+- Les anciens rôles ne sont jamais retirés ni supprimés par le bot.
