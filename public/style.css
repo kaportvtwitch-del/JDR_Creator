@@ -347,3 +347,7 @@ a.site-card:hover, a.site-card:focus-visible { border-color: var(--accent); }
 .tr-table input { margin-top: .3rem; }
 .tr-power { border: 1px solid var(--warn); border-radius: 8px; padding: 0 .9rem .9rem; margin-top: .8rem; }
 .cmd summary { cursor: pointer; }
+
+/* ligne avec beaucoup de boutons (groupe sans salon) : ils passent à la ligne au lieu de sortir du cadre */
+.tablecard td.row-actions:has(.btn:nth-child(6)) { white-space: normal; }
+.tablecard td.row-actions:has(.btn:nth-child(6)) .btn { margin: .15rem 0 .15rem .3rem; }
