@@ -5,6 +5,7 @@ const TWITCH = require("../config/twitch");
 const { refreshAllJdrLists } = require("./jdrList");
 const { syncCategoryNames } = require("./categoryName");
 const { checkPlanning } = require("./weekPlanning");
+const { checkRss, POLL_MS: RSS_MS } = require("./rss");
 
 // Branché dans index.js : require("./src/utils/scheduler")(client);
 module.exports = (client) => {
@@ -45,5 +46,21 @@ module.exports = (client) => {
         twitchRunning = false;
       }
     }, TWITCH.POLL_MS);
+
+    // Flux RSS : chaque nouvel article est annoncé une seule fois
+    let rssRunning = false;
+    const rss = async () => {
+      if (rssRunning) return;
+      rssRunning = true;
+      try {
+        await checkRss(client);
+      } catch (err) {
+        console.log("[RSS] erreur :", err.message);
+      } finally {
+        rssRunning = false;
+      }
+    };
+    setTimeout(rss, 60 * 1000);
+    setInterval(rss, RSS_MS);
   });
 };

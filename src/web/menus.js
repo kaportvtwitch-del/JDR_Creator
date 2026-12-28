@@ -3,7 +3,7 @@
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
 // « week » = planning de la semaine : gestionnaires, CM, MJ et joueurs ; « player » = joueurs d’un JDR ; « recrut » = spectateurs, week, membres qui voient le forum, ou tous si la liste est sur un site
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
-// Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers) et calendrier de la semaine.
+// Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers, flux RSS) et calendrier de la semaine.
 // Les commandes qui restent dans la liste servent aux boutons de ces tableaux (droits) : le panel n'en affiche plus le formulaire.
 // ==================================================
 const MENUS = [
@@ -16,6 +16,7 @@ const MENUS = [
       { id: "calendrier", label: "Calendrier & listes", icon: "📅", commands: ["__calendrier", "jdr_calendrier_set", "jdr_liste_send"] },
       { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
       { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "__rolemsg", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
+      { id: "rss", label: "Flux RSS", icon: "📰", commands: ["__rss"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
       { id: "logs", label: "Logs", icon: "📋", commands: ["__logs"] },
       { id: "transfert", label: "Transfert du serveur", icon: "🚚", commands: ["__transfert"] }

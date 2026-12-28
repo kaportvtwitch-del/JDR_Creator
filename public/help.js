@@ -54,9 +54,10 @@ const HELP_SECTIONS = {
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
       "**Calendrier sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics).",
       "**Liste des JDR sur un site** : tous les JDR ; un clic ouvre la fiche avec le statut, la description et les sessions jouées.",
-      "**JDR qui recrutent sur un site** : seulement les recrutements ouverts ; « Je postule » mène à la connexion Discord puis à la page des recrutements."
+      "**JDR qui recrutent sur un site** : seulement les recrutements ouverts ; « Je postule » mène à la connexion Discord puis à la page des recrutements.",
+      "**Streamers sur un site** : les streamers suivis par le bot, avec un lien vers leur chaîne."
     ],
-    bon: ["Les messages se mettent à jour tout seuls.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les deux listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
+    bon: ["Les messages se mettent à jour tout seuls.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
   },
   "admin/planning": {
     but: "Publier automatiquement le planning des sessions dans un salon, une fois par semaine.",
@@ -71,11 +72,21 @@ const HELP_SECTIONS = {
     but: "Choisir où et qui le bot prévient au début d’une session ou d’un live Twitch.",
     actions: [
       "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
-      "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement.",
+      "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement, un pour les réseaux sociaux (flux RSS).",
       "**Message des rôles** : choisis un salon, rédige le message (gras, italique… avec les boutons), coche les rôles puis Envoyer. Les membres prennent ou retirent un rôle avec les boutons ; les rôles à pouvoirs (modération, gestion) sont exclus.",
       "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
     ],
-    bon: ["Sans salon défini, aucune de ces annonces n’est envoyée.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
+    bon: ["Sans salon défini, aucune de ces annonces n’est envoyée. Les flux RSS ont chacun leur salon.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
+  },
+  "admin/rss": {
+    but: "Annoncer automatiquement sur Discord les nouveaux articles d’un site.",
+    actions: [
+      "Colle l’adresse du **flux RSS** (ou celle du site, s’il annonce son flux), choisis le salon puis **Ajouter le flux**. 5 flux au maximum par serveur.",
+      "**Phrase d’annonce** : le texte placé au-dessus de l’article.",
+      "**Mentionner le rôle réseaux sociaux** : à activer flux par flux. Le rôle se choisit dans Admin › Notifications.",
+      "**Envoyer un test** publie le dernier article dans le salon, sans mention."
+    ],
+    bon: ["Les nouveaux articles sont annoncés en une dizaine de minutes, une seule fois chacun.", "Les articles déjà en ligne à l’ajout, ou parus pendant une pause, ne sont pas annoncés.", "Au plus 5 articles sont annoncés à la fois : les plus récents.", "Le bot doit pouvoir voir le salon, y écrire et y intégrer des liens."]
   },
   "admin/message": {
     but: "Composer, publier et mettre à jour les messages du bot (règlement, annonces…).",
