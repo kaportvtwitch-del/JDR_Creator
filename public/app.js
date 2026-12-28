@@ -1289,7 +1289,7 @@ const COVERED = new Set([
 ]);
 
 function specialViews(which) {
-  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut")];
+  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut"), siteCard("streamers")];
   if (which === "__semaine") return [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
@@ -1556,7 +1556,11 @@ function embedCard() {
 // listes à intégrer sur un site : chacune a son interrupteur et son lien
 function siteCard(kind) {
   const recrut = kind === "recrut";
-  const title = recrut ? "✋ JDR qui recrutent sur un site" : "🎭 Liste des JDR sur un site";
+  const [title, name, about] = {
+    jdr: ["🎭 Liste des JDR sur un site", "Liste des JDR", "Tous les JDR du serveur. Un clic ouvre la fiche : statut, recrutement, style, description et sessions jouées."],
+    recrut: ["✋ JDR qui recrutent sur un site", "JDR qui recrutent", "Les JDR dont le recrutement est ouvert. « Je postule » ouvre le panel, la connexion Discord, puis la page des recrutements."],
+    streamers: ["📺 Streamers sur un site", "Streamers", "Les streamers Twitch suivis par le bot sur ce serveur, avec un lien vers leur chaîne."]
+  }[kind];
   const root = h("div", { class: "card cmd" });
   const call = async (body) => {
     try { draw(await api(`/guilds/${state.gid}/site/${kind}`, body ? { method: "POST", body } : {})); if (body) toast("Enregistré", "ok"); }
@@ -1572,11 +1576,11 @@ function siteCard(kind) {
     mj.addEventListener("change", () => save({ enabled: c.enabled }));
     invite?.addEventListener("change", () => save({ enabled: c.enabled }));
     root.replaceChildren(h("h3", { text: title }),
-      sub(recrut ? "Les JDR dont le recrutement est ouvert. « Je postule » ouvre le panel, la connexion Discord, puis la page des recrutements." : "Tous les JDR du serveur. Un clic ouvre la fiche : statut, recrutement, style, description et sessions jouées."),
+      sub(about),
       h("label", { class: "recrut-line" }, h("strong", { text: c.enabled ? "Activée" : "Désactivée" }), on),
-      h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
+      kind === "streamers" ? "" : h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
       recrut ? h("label", { class: "site-field" }, "Invitation au serveur Discord, pour les visiteurs qui n’en sont pas membres (facultatif)", invite) : "",
-      ...(c.enabled ? [...iframeBox(c.url, recrut ? "JDR qui recrutent" : "Liste des JDR"),
+      ...(c.enabled ? [...iframeBox(c.url, name),
         h("button", { class: "btn small", onclick: () => confirm("L’ancien code ne fonctionnera plus. Continuer ?") && save({ regenerate: true }) }, "Nouveau lien")] : [])
     );
   }
