@@ -18,7 +18,7 @@ function h(tag, props = {}, ...children) {
 
 const root = document.getElementById("liste");
 const token = location.pathname.split("/")[2];
-let data = null, error = "", filter = "", last = "";
+let data = null, error = "", filter = "", style = "", last = "";
 
 const md = (text) => RichText.render(text);
 const tag = (x) => x ? h("span", { class: `site-tag ${x.key}`, text: `${x.emoji} ${x.label}` }) : null;
@@ -40,9 +40,18 @@ function listJdr() {
   const known = [...new Map(data.jdrs.filter(j => j.status).map(j => [j.status.key, j.status])).values()];
   if (!known.some(s => s.key === filter)) filter = "";
   const pick = (key, label) => h("button", { class: `btn small${filter === key ? " primary" : ""}`, type: "button", "aria-pressed": String(filter === key), onclick: () => { filter = key; draw(); } }, label);
-  const shown = data.jdrs.filter(j => !filter || j.status?.key === filter);
+  // styles des JDR affichés : la liste suit ceux du serveur
+  const text = (s) => s.replace(/^[^\p{L}\p{N}]+/u, "");
+  const styles = [...new Set(data.jdrs.map(j => j.style).filter(Boolean))].sort((a, b) => text(a).localeCompare(text(b), "fr"));
+  if (!styles.includes(style)) style = "";
+  const select = h("select", { id: "style", "aria-label": "Style", onchange: (e) => { style = e.target.value; draw(); document.getElementById("style")?.focus(); } },
+    h("option", { value: "" }, "🎨 Tous les styles"), styles.map(s => h("option", { value: s, selected: s === style }, s)));
+  const statuses = known.length > 1 ? [pick("", "Tous"), known.map(s => pick(s.key, `${s.emoji} ${s.label}`))] : null;
+  const byStyle = styles.length > 1 || (styles.length && data.jdrs.some(j => !j.style)) ? select : null;
+  const shown = data.jdrs.filter(j => (!filter || j.status?.key === filter) && (!style || j.style === style));
   return [
-    known.length > 1 ? h("div", { class: "site-filters" }, pick("", "Tous"), known.map(s => pick(s.key, `${s.emoji} ${s.label}`))) : null,
+    statuses || byStyle ? h("div", { class: "site-filters" }, statuses, byStyle) : null,
+    shown.length ? null : empty("Aucun JDR ne correspond à ces filtres."),
     h("div", { class: "site-grid" }, shown.map(j => h("a", { class: "card site-card", href: `#${encodeURIComponent(j.id)}` }, h("h3", { text: j.name }), tags(j), mj(j), h("span", { class: "site-more", text: "Voir la fiche →" }))))
   ];
 }

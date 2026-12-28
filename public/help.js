@@ -53,7 +53,7 @@ const HELP_SECTIONS = {
       "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
       "**Calendrier sur un site** : un code à coller sur ton site, avec ou sans les descriptions. Les visiteurs peuvent y ajouter les sessions à leur agenda (.ics).",
-      "**Liste des JDR sur un site** : tous les JDR ; un clic ouvre la fiche avec le statut, la description et les sessions jouées.",
+      "**Liste des JDR sur un site** : tous les JDR, à filtrer par statut et par style ; un clic ouvre la fiche avec le statut, la description et les sessions jouées.",
       "**JDR qui recrutent sur un site** : seulement les recrutements ouverts ; « Je postule » mène à la connexion Discord puis à la page des recrutements.",
       "**Streamers sur un site** : les streamers suivis par le bot, avec leur photo et un lien vers leur chaîne. Pendant un live de jeu de rôle, un cadre rouge et le titre du live s’affichent, selon les mêmes règles que l’annonce Discord : bonne catégorie et terme dans le titre ou les tags."
     ],
