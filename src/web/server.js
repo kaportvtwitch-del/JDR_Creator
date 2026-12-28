@@ -2,7 +2,7 @@ const sondage = require("../utils/sondage");
 const presence = require("../utils/presence");
 const journal = require("../utils/journal");
 const notifyMj = require("../utils/notifyMj");
-const roleMessage = require("../utils/roleMessage");
+const { choices } = require("../utils/safeRoles");
 const messages = require("../utils/messages");
 const recrut = require("../utils/recrutement");
 const logs = require("../utils/logs");
@@ -482,21 +482,6 @@ module.exports = function startWeb(client) {
     res.json({ messages: [{ content: await recrut.decide(req.guild, req.member, id, action === "ok", groupId, true) }] });
   }));
 
-  // message des rôles à boutons (admin)
-  api.get("/guilds/:gid/rolemsg", guildCtx, wrap(async (req, res) => {
-    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
-    res.json(await roleMessage.state(req.guild));
-  }));
-  api.post("/guilds/:gid/rolemsg", guildCtx, wrap(async (req, res) => {
-    if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
-    if (rateLimited(req.session.uid)) return res.status(429).json({ error: "Trop de requêtes, patiente un instant" });
-    const action = req.body?.action;
-    if (!["send", "edit", "delete"].includes(action)) return res.status(400).json({ error: "Action inconnue" });
-    const message = action === "delete" ? await roleMessage.remove(req.guild) : await roleMessage.publish(req.guild, action, req.body);
-    if (message.startsWith("✅")) logs.record(req.guild, "messages", { title: "Message des rôles", text: message, userId: req.member.id, web: true });
-    res.json({ message });
-  }));
-
   // journal de campagne (MJ et MJ secondaires)
   api.get("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
     res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
@@ -557,7 +542,7 @@ module.exports = function startWeb(client) {
   // messages du bot (admin)
   api.get("/guilds/:gid/messages", guildCtx, wrap(async (req, res) => {
     if (!req.access.admin) return res.status(403).json({ error: "Admin uniquement" });
-    const { roles, channels } = await roleMessage.state(req.guild);
+    const { roles, channels } = await choices(req.guild);
     res.json({ messages: await messages.list(req.guild.id), roles, channels });
   }));
   api.post("/guilds/:gid/messages", guildCtx, wrap(async (req, res) => {

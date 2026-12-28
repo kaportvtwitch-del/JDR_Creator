@@ -1,4 +1,4 @@
-// Éditeur de texte à boutons (messages du bot, message des rôles, profil, sessions, sondages, journal) et panel Admin › Messages du bot
+// Éditeur de texte à boutons (messages du bot, profil, sessions, sondages, journal) et panel Admin › Messages du bot
 // (utilise h, api, toast, state, sub de app.js et RichText de richText.js)
 const RT_TAGS = { B: "b", STRONG: "b", I: "i", EM: "i", U: "u", S: "s", STRIKE: "s", DEL: "s" };
 

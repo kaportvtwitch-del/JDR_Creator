@@ -73,7 +73,7 @@ const HELP_SECTIONS = {
     actions: [
       "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
       "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement, un pour les réseaux sociaux (flux RSS).",
-      "**Message des rôles** : choisis un salon, rédige le message (gras, italique… avec les boutons), coche les rôles puis Envoyer. Les membres prennent ou retirent un rôle avec les boutons ; les rôles à pouvoirs (modération, gestion) sont exclus.",
+      "**Boutons pour prendre ces rôles** : compose le message dans Admin › Messages du bot, avec un bouton rôle « Classique » par notification.",
       "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
     ],
     bon: ["Sans salon défini, aucune de ces annonces n’est envoyée. Les flux RSS ont chacun leur salon.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]

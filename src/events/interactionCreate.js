@@ -64,12 +64,8 @@ module.exports = (client) => {
       return require("../utils/journal").handle(interaction);
     }
 
-    if (interaction.isButton() && interaction.customId.startsWith("msgrole:")) {
+    if (interaction.isButton() && /^(msgrole|rolebtn):/.test(interaction.customId)) {
       return require("../utils/messages").handle(interaction);
-    }
-
-    if (interaction.isButton() && interaction.customId.startsWith("rolebtn:")) {
-      return require("../utils/roleMessage").handle(interaction);
     }
 
     if (interaction.isButton() && interaction.customId.startsWith("sondage:")) {

@@ -674,46 +674,6 @@ function recrutementView() {
   return card;
 }
 
-function rolemsgView() {
-  const card = h("div", { class: "card cmd tablecard" });
-  const load = () => api(`/guilds/${state.gid}/rolemsg`).then(({ saved, notifs, roles, channels }) => {
-    const nameOf = (id) => roles.find(r => r.id === id)?.name;
-    const extra = new Set((saved?.extra || []).filter(nameOf));
-    const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
-    channel.value = saved?.channelId || "";
-    const text = rtField({ text: saved?.content, max: 2000 });
-    const boxes = [["live", "Live"], ["session", "Session"], ["recrut", "Recrutement"], ["social", "Réseaux sociaux"]].map(([key, label]) => {
-      const input = h("input", { type: "checkbox" });
-      const usable = !!nameOf(notifs[key]);
-      input.checked = usable && !!saved?.[key]; input.disabled = !usable;
-      return { key, input, row: h("div", {}, h("label", { class: "check" }, input, ` ${label} : ${usable ? nameOf(notifs[key]) : "aucun rôle utilisable défini"}`)) };
-    });
-    const chosen = h("div", { class: "recrut-actions" });
-    const paint = () => chosen.replaceChildren(...[...extra].map(id => h("button", { class: "btn small", type: "button", onclick: () => { extra.delete(id); paint(); } }, `${nameOf(id)} ✕`)));
-    const pick = h("select", {}, h("option", { value: "" }, "— rôle supplémentaire —"), roles.map(r => h("option", { value: r.id }, r.name)));
-    const addRole = h("button", { class: "btn small", type: "button", onclick: () => { if (pick.value) { extra.add(pick.value); pick.value = ""; paint(); } } }, "Valider");
-    const send = async (action) => {
-      if (action === "delete" && !confirm("Supprimer le message des rôles ?")) return;
-      if (action === "send" && saved && !confirm("Un message existe déjà : il sera remplacé. Continuer ?")) return;
-      if (action !== "delete" && text.tooLong) return toast("Message trop long : la mise en forme compte aussi", "err");
-      const body = { action, channelId: channel.value, content: text.value, extra: [...extra], ...Object.fromEntries(boxes.map(b => [b.key, b.input.checked])) };
-      try {
-        const { message } = await api(`/guilds/${state.gid}/rolemsg`, { method: "POST", body });
-        const ok = message.startsWith("✅");
-        toast(message, ok ? undefined : "err");
-        if (ok) load(); // en cas d’erreur, la saisie reste en place
-      } catch (err) { toast(err.message, "err"); }
-    };
-    const btn = (label, action, cls, off) => h("button", { class: `btn small ${cls}`, type: "button", disabled: off, onclick: () => send(action) }, label);
-    paint();
-    card.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "🎭 Message des rôles" })),
-      channel, text, ...boxes.map(b => b.row), h("div", { class: "recrut-line" }, pick, addRole), chosen,
-      h("div", { class: "recrut-actions" }, btn("Envoyer", "send", "primary"), btn("Modifier", "edit", "", !saved), btn("Supprimer", "delete", "danger", !saved)));
-  }).catch(err => card.replaceChildren(sub(err.message)));
-  load();
-  return card;
-}
-
 function journalView() {
   const card = h("div", { class: "card cmd tablecard" });
   let jdrs = [], pj = "";
@@ -1095,14 +1055,16 @@ function settingsCard(title, defs) {
   return root;
 }
 
-const notifsView = () => settingsCard("🔔 Réglages des notifications", [
+const notifsView = () => h("div", {}, settingsCard("🔔 Réglages des notifications", [
   { key: "general", label: "Salon des notifications (lives Twitch et annonces de session)", cmd: "jdr_annonce", field: "salon", types: [0, 5] },
   { key: "twitchRole", label: "Rôle notifié : live Twitch", cmd: "jdr_notification_twitch", field: "role", type: "role" },
   { key: "sessionRole", label: "Rôle notifié : début de session", cmd: "jdr_notification_session", field: "role", type: "role" },
   { key: "recrutRole", label: "Rôle notifié : ouverture d’un recrutement", cmd: "jdr_notification_recrutement", field: "role", type: "role" },
   { key: "socialRole", label: "Rôle notifié : réseaux sociaux (flux RSS)", path: "social-role", field: "role", type: "role" },
   { key: "term", label: "Terme recherché dans les lives", cmd: "jdr_twitch_terme", field: "terme", type: "text" }
-]);
+]), h("div", { class: "card cmd" }, h("h3", { text: "🎭 Laisser les membres choisir leurs rôles" }),
+  sub("Compose un message avec un bouton par rôle de notification : un clic donne le rôle, un autre le retire."),
+  h("div", { class: "recrut-actions" }, h("a", { class: "btn small", href: `#/${state.gid}/admin/message` }, "Ouvrir Messages du bot"))));
 
 // flux RSS : une carte pour en ajouter un, puis une carte par flux
 function rssView() {
@@ -1327,7 +1289,7 @@ const VIEWS = {
   __rappels: rappelsView,
   __notifs: notifsView,
   __rss: rssView,
-  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __rolemsg: rolemsgView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
+  __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
 };

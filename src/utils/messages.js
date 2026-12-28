@@ -1,11 +1,36 @@
 // Messages du bot composés dans le panel : mise en forme, embed, boutons rôle / lien, sauvegarde et mise à jour
 const { ActionRowBuilder: Row, ButtonBuilder: Btn, ButtonStyle: S, EmbedBuilder, PermissionFlagsBits: P } = require("discord.js");
 const db = require("../database/mysql");
-const { safeFor, logRole } = require("./roleMessage");
-const { toMarkdown } = require("./richText");
+const { safeFor, logRole } = require("./safeRoles");
+const { toMarkdown, fromMarkdown } = require("./richText");
+
+// l'ancien « Message des rôles » des notifications devient un message comme les autres : il reste en place sur Discord
+async function importOld() {
+  let old;
+  try { [old] = await db.query("SELECT guildId, data FROM jdr_rolemsg"); } catch (e) { if (e.errno === 1146) return; throw e; } // table absente : déjà fait
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    for (const { guildId, data } of old) {
+      const d = JSON.parse(data);
+      await conn.execute("INSERT INTO jdr_messages (guildId, name, data, channelId, messageId) VALUES (?, ?, ?, ?, ?)", [guildId, "Rôles de notification",
+        JSON.stringify({ runs: fromMarkdown(d.content || ""), embed: false, title: "", color: "#5865f2", links: [], roles: d.ids || [], roleLabels: {}, once: [] }), d.channelId, d.messageId]);
+      await conn.execute("DELETE FROM jdr_rolemsg WHERE guildId = ?", [guildId]);
+    }
+    await conn.commit();
+  } catch (e) {
+    await conn.rollback();
+    throw e;
+  } finally {
+    conn.release();
+  }
+  await db.query("DROP TABLE jdr_rolemsg");
+  if (old.length) console.log(`[MESSAGE] ${old.length} message(s) des rôles repris dans Messages du bot`);
+}
 
 let ready = null;
 const ensure = () => ready || (ready = db.query("CREATE TABLE IF NOT EXISTS jdr_messages (id INT AUTO_INCREMENT PRIMARY KEY, guildId VARCHAR(32), name VARCHAR(80), data MEDIUMTEXT, channelId VARCHAR(32), messageId VARCHAR(32)) DEFAULT CHARSET=utf8mb4")
+  .then(importOld)
   .catch(e => { ready = null; throw e; }));
 async function sql(q, p) { await ensure(); const [r] = await db.execute(q, p); return r; }
 
@@ -129,8 +154,10 @@ const isOnce = async (guildId, roleId) => (await list(guildId)).some(m => m.publ
 async function handle(interaction) {
   try {
     await interaction.deferReply({ ephemeral: true });
-    const [, id, roleId] = interaction.customId.split(":");
-    const row = await get(interaction.guild.id, Number(id));
+    // « rolebtn:rôle » : boutons de l'ancien message des rôles, tant qu'il n'a pas été mis à jour
+    const [kind, ...ids] = interaction.customId.split(":");
+    const roleId = ids.at(-1);
+    const row = kind === "rolebtn" ? (await sql("SELECT * FROM jdr_messages WHERE guildId = ? AND messageId = ?", [interaction.guild.id, interaction.message.id]))[0] : await get(interaction.guild.id, Number(ids[0]));
     const role = interaction.guild.roles.cache.get(roleId);
     if (row?.messageId !== interaction.message.id || !JSON.parse(row.data).roles.includes(roleId) || !(await safeFor(interaction.guild))(role)) return interaction.editReply("❌ Ce rôle n’est plus disponible");
     const has = interaction.member.roles.cache.has(roleId);
