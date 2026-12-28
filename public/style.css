@@ -340,3 +340,10 @@ a.site-card:hover, a.site-card:focus-visible { border-color: var(--accent); }
 .recrut-item.target { border: 1px solid var(--accent); border-radius: 8px; padding: 1rem; }
 .site-field { display: block; margin: .6rem 0; } .site-field input { width: 100%; margin-top: .3rem; }
 .landing .login .btn.primary, .landing .login .btn.discord { color: #fff; }
+
+/* ---------- transfert du serveur ---------- */
+.tr-bar { width: 100%; height: .8rem; accent-color: var(--accent2); }
+.tr-table .sub { margin: .1rem 0 0; font-size: .8rem; }
+.tr-table input { margin-top: .3rem; }
+.tr-power { border: 1px solid var(--warn); border-radius: 8px; padding: 0 .9rem .9rem; margin-top: .8rem; }
+.cmd summary { cursor: pointer; }

@@ -17,7 +17,8 @@ const MENUS = [
       { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
       { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "__rolemsg", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
-      { id: "logs", label: "Logs", icon: "📋", commands: ["__logs"] }
+      { id: "logs", label: "Logs", icon: "📋", commands: ["__logs"] },
+      { id: "transfert", label: "Transfert du serveur", icon: "🚚", commands: ["__transfert"] }
     ]
   },
   {

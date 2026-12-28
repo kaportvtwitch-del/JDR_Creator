@@ -116,4 +116,4 @@ async function handle(interaction) {
   }
 }
 
-module.exports = { logRole, safeFor, state, publish, remove, handle };
+module.exports = { DANGER, reservedRoles, logRole, safeFor, state, publish, remove, handle };

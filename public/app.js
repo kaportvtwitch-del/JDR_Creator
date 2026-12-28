@@ -1253,6 +1253,7 @@ function planningView() {
 }
 
 const VIEWS = {
+  __transfert: () => transfertView(),
   __planning: planningView,
   __forum: forumView,
   __profil: profilView,
