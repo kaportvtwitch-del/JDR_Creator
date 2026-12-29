@@ -1,4 +1,4 @@
-// Listes publiques à intégrer sur un site (WordPress…) : tous les JDR, ceux qui recrutent, ou les streamers
+// Listes publiques à intégrer sur un site (WordPress…) : tous les JDR, ceux qui recrutent, les streamers, ou les rôles Discord
 const path = require("path");
 const crypto = require("crypto");
 const CFG = require("./config");
@@ -19,7 +19,7 @@ const TTL = 10e3; // 10 secondes : à jour, sans relire la base à chaque visite
 const cache = new Map();
 const TOKEN = /^[a-f0-9]{48}$/;
 const INVITE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]{2,40}$/;
-const NAMES = { jdr: "Liste des JDR sur un site", recrut: "Recrutements sur un site", streamers: "Streamers sur un site" };
+const NAMES = { jdr: "Liste des JDR sur un site", recrut: "Recrutements sur un site", streamers: "Streamers sur un site", roles: "Rôles Discord pour le site" };
 
 async function build(client, token) {
   const cfg = await repo.getListByToken(token);
@@ -29,6 +29,12 @@ async function build(client, token) {
   if (cfg.kind === "streamers") {
     const rows = await listStreamers(guild.id);
     return { kind: "streamers", streamers: rows.map(r => ({ login: r.login, name: r.displayName || r.login, ...publicState(guild.id, r.login) })) };
+  }
+
+  // noms et identifiants seulement, pour que le site propose les rôles par leur nom ; ni @everyone, ni les rôles des bots
+  if (cfg.kind === "roles") {
+    const roles = [...guild.roles.cache.values()].filter(r => r.id !== guild.id && !r.managed).sort((a, b) => b.position - a.position);
+    return { kind: "roles", roles: roles.map(r => ({ id: r.id, name: r.name })) };
   }
 
   const [jdrs, profiles, styles, coMjs] = await Promise.all([getAllJdr(guild.id), getProfilesByGuild(guild.id), getStyles(guild.id), getCoMjsByJdr(guild.id)]);

@@ -1,6 +1,6 @@
 const db = require("./mysql");
 
-// Listes affichables sur un site : « jdr » (tous les JDR), « recrut » (ceux qui recrutent) et « streamers », réglées séparément.
+// Listes affichables sur un site : « jdr » (tous les JDR), « recrut » (ceux qui recrutent), « streamers » et « roles », réglées séparément.
 // Désactiver garde le jeton : réactiver rend le même lien, sans retoucher au site.
 let ready = null; // table créée au premier accès
 function ensureSchema() {

@@ -81,6 +81,7 @@ function draw() {
   let content;
   if (error) content = [empty(error)];
   else if (data.kind === "streamers") content = data.streamers.length ? listStreamers() : [empty("Aucun streamer pour l’instant.")];
+  else if (data.kind === "roles") content = [empty("Ce lien fonctionne. Il ne s’intègre pas dans une page : colle-le dans les réglages de ton site.")];
   else if (!data.jdrs.length) content = [empty(data.kind === "recrut" ? "Aucun JDR ne recrute pour l’instant." : "Aucun JDR pour l’instant.")];
   else if (data.kind === "recrut") content = listRecrut();
   else {

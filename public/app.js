@@ -1312,7 +1312,7 @@ const COVERED = new Set([
 ]);
 
 function specialViews(which) {
-  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut"), siteCard("streamers")];
+  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut"), siteCard("streamers"), siteCard("roles")];
   if (which === "__semaine") return [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
@@ -1546,6 +1546,16 @@ function iframeBox(url, title) {
     h("a", { href: url, target: "_blank", rel: "noopener", class: "btn small" }, "Aperçu"), " "];
 }
 
+// lien seul, pour ce qui ne s'affiche pas dans une page
+function linkBox(url) {
+  const field = h("input", { type: "text", readonly: true, value: url, "aria-label": "Lien à coller dans les réglages du site" });
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(url); toast("Lien copié", "ok"); }
+    catch { field.select(); toast("Copie le lien sélectionné", "err"); }
+  };
+  return [h("div", { class: "site-field" }, field), h("button", { class: "btn small", onclick: copy }, "📋 Copier le lien"), " "];
+}
+
 function embedCard() {
   const root = h("div", { class: "card cmd" });
   const url = `/guilds/${state.gid}/embed`;
@@ -1582,7 +1592,8 @@ function siteCard(kind) {
   const [title, name, about] = {
     jdr: ["🎭 Liste des JDR sur un site", "Liste des JDR", "Tous les JDR du serveur. Un clic ouvre la fiche : statut, recrutement, style, description et sessions jouées."],
     recrut: ["✋ JDR qui recrutent sur un site", "JDR qui recrutent", "Les JDR dont le recrutement est ouvert. « Je postule » ouvre le panel, la connexion Discord, puis la page des recrutements."],
-    streamers: ["📺 Streamers sur un site", "Streamers", "Les streamers Twitch suivis par le bot sur ce serveur, avec un lien vers leur chaîne."]
+    streamers: ["📺 Streamers sur un site", "Streamers", "Les streamers Twitch suivis par le bot sur ce serveur, avec un lien vers leur chaîne."],
+    roles: ["🔑 Rôles Discord pour le site", "Rôles", "Donne à ton site le nom des rôles du serveur, pour choisir qui peut le gérer. Le lien ne montre que les noms et les identifiants des rôles, jamais les membres. Garde-le pour toi."]
   }[kind];
   const root = h("div", { class: "card cmd" });
   const call = async (body) => {
@@ -1600,10 +1611,10 @@ function siteCard(kind) {
     invite?.addEventListener("change", () => save({ enabled: c.enabled }));
     root.replaceChildren(h("h3", { text: title }),
       sub(about),
-      h("label", { class: "recrut-line" }, h("strong", { text: c.enabled ? "Activée" : "Désactivée" }), on),
-      kind === "streamers" ? "" : h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
+      h("label", { class: "recrut-line" }, h("strong", { text: kind === "roles" ? (c.enabled ? "Activé" : "Désactivé") : c.enabled ? "Activée" : "Désactivée" }), on),
+      kind === "streamers" || kind === "roles" ? "" : h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
       recrut ? h("label", { class: "site-field" }, "Invitation au serveur Discord, pour les visiteurs qui n’en sont pas membres (facultatif)", invite) : "",
-      ...(c.enabled ? [...iframeBox(c.url, name),
+      ...(c.enabled ? [...(kind === "roles" ? linkBox(c.url) : iframeBox(c.url, name)),
         h("button", { class: "btn small", onclick: () => confirm("L’ancien code ne fonctionnera plus. Continuer ?") && save({ regenerate: true }) }, "Nouveau lien")] : [])
     );
   }
