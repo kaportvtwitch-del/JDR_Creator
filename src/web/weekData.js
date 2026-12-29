@@ -21,7 +21,7 @@ function monthGridRange(year, month) {
 
 // Sessions de tous les JDR du serveur sur la grille d'un mois (comme /jdr_session_semaine).
 // ownIds : si défini, les descriptifs ne sont gardés que pour ces JDR (vue MJ : planning sans les descriptifs des autres tables).
-async function getMonthSessions(guildId, year, month, ownIds = null) {
+async function getMonthSessions(guildId, year, month, ownIds = null, member = null) {
   const range = monthGridRange(year, month);
   if (!range) return null;
 
@@ -45,9 +45,9 @@ async function getMonthSessions(guildId, year, month, ownIds = null) {
       groupName: s.groupName || null
     }));
 
-  // événements du staff : publics, donc descriptif compris pour tous
-  for (const e of await eventsBetween(guildId, range.startTs, range.endTs)) {
-    sessions.push({ id: e.id, event: true, title: e.title, place: e.place, description: e.description, startTs: e.startTs, durationMin: e.durationMin, jdrId: null, jdrName: "Événement", groupName: null });
+  // événements du staff, descriptif compris ; les privés seulement pour le membre qui a le rôle (jamais dans le calendrier public)
+  for (const e of await eventsBetween(guildId, range.startTs, range.endTs, member)) {
+    sessions.push({ id: e.id, event: true, title: e.title, place: e.place, description: e.description, startTs: e.startTs, durationMin: e.durationMin, jdrId: null, ...(e.private ? { private: true } : {}), jdrName: "Événement", groupName: null });
   }
   sessions.sort((a, b) => a.startTs - b.startTs);
 

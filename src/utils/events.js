@@ -3,6 +3,7 @@ const repo = require("../database/eventRepository");
 const { parisParts, parisToTs, parseDateInput, fmtDateTime, fmtTime } = require("./sessionUtils");
 const { record } = require("./logs");
 const discord = require("./discordEvents");
+const { getSpecRoles } = require("../database/specRepository");
 
 const MAX = 50, MAX_DAYS = 7;
 const DATE_HELP = "format attendu : `JJ/MM/AAAA HH:mm` (ex : `20/12/2026 20:30`)";
@@ -38,21 +39,35 @@ function check(b, old = null) {
   return { title, placeText: place, description, startTs, durationMin: Math.round((endTs - startTs) / 60000) };
 }
 
-// options indépendantes : événement Discord (et son salon vocal), annonce, rappels, rôle mentionné ; une option absente garde sa valeur
+// options indépendantes : événement Discord (et son salon vocal), annonce, rappels, rôle mentionné, privé, salon des messages ; une option absente garde sa valeur
+// b.poll : sondage, donc un message part toujours
 async function options(guild, b, old, e) {
   const pick = (v, before) => v === undefined ? !!before : v === true;
   const on = pick(b.discord, old?.discord);
   const remind = pick(b.remind, old?.remind), announce = pick(b.announce, old?.announce);
-  if ((remind && !old?.remind) || (announce && !old?.announce)) { const { problem } = await discord.target(guild); if (problem) throw new Refus(`Messages impossibles. ${problem}`); }
+  const secret = pick(b.private, old?.private), messagesOn = remind || announce || !!b.poll;
+  const channelId = (b.channelId === undefined ? old?.channelId : String(b.channelId || "")) || null, moved = channelId !== (old?.channelId || null);
   const mention = b.mention === undefined ? old?.mention ?? "" : String(b.mention || "");
   if (mention && mention !== "spec" && mention !== old?.mention && (mention === guild.id || !guild.roles.cache.has(mention))) throw new Refus("Rôle à mentionner introuvable : choisis-en un autre");
-  const messages = { remind, announce, mention };
+  if (secret) {
+    if (!mention) throw new Refus("Événement privé : choisis d’abord le rôle concerné, seuls ses membres verront l’événement");
+    if (messagesOn && !channelId) throw new Refus("Événement privé : choisis d’abord le salon des messages, pour ne pas écrire dans celui des notifications");
+  }
+  if ((channelId && moved) || (messagesOn && (moved || b.poll || (remind && !old?.remind) || (announce && !old?.announce)))) {
+    const { problem } = await discord.target(guild, "", channelId);
+    if (problem) throw new Refus(`Messages impossibles. ${problem}`);
+  }
+  const messages = { remind, announce, mention, private: secret, channelId };
   if (!on) return { discord: false, voiceId: null, voiceName: null, ...messages };
   if (!discord.canManage(guild)) throw new Refus("Donne au rôle du bot la permission « Gérer les événements » pour créer un événement Discord");
   if (!old?.discordId && e.startTs <= Date.now()) throw new Refus("Trop tard pour créer un événement Discord : le début est déjà passé");
   const voiceId = (b.voiceId === undefined ? old?.voiceId : String(b.voiceId || "")) || null;
   const problem = voiceId && discord.voiceProblem(guild, voiceId);
   if (problem) throw new Refus(problem);
+  // Discord montre un événement à tous ceux qui voient son salon vocal, et à tout le serveur s'il n'en a pas
+  if (secret && (!voiceId || discord.isOpen(guild, voiceId, mention, await getSpecRoles(guild.id)))) {
+    throw new Refus(voiceId ? "Ce salon vocal est visible par d’autres membres : l’événement Discord le serait aussi. Choisis un salon vocal réservé au rôle concerné" : "Événement privé : l’événement Discord serait visible par tout le serveur. Choisis un salon vocal réservé au rôle concerné, ou retire l’événement Discord");
+  }
   return { discord: true, voiceId, voiceName: voiceId ? guild.channels.cache.get(voiceId).name : null, ...messages };
 }
 // heure d'un rappel déjà passée : il ne part pas
@@ -78,11 +93,11 @@ function refresh(client, guildId) {
   return require("./calendar").updateCalendar(client, guildId);
 }
 
-// b : action (add, save, set, delete), id, title, place, description, start, end (heure de Paris), discord, voiceId, remind
+// b : action (add, save, set, delete), id, title, place, description, start, end (heure de Paris), discord, voiceId, remind, announce, mention, private, channelId
 // set : change seulement les options Discord
 async function act(client, guild, userId, b, web) {
-  const log = (title, e) => record(guild, "sessions", { title, text: `🎪 ${e.title}\n📅 ${when(e)}${e.placeText ? `\n📍 ${e.placeText}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` dans <#${e.voiceId}>` : ""}` : ""}${e.announce ? "\n📣 Annoncé" : ""}${e.remind ? "\n⏰ Rappels 24 h et 1 h avant" : ""}`, userId, web });
-  const send = (fn, ev, what) => fn(guild, ev).then(() => true, err => { console.log("[EVENEMENT] message :", err.message); message += `. ⚠️ ${what} n’a pas pu être envoyée dans le salon des notifications`; return false; });
+  const log = (title, e) => record(guild, "sessions", { title, text: `🎪 ${e.private ? "🔒 " : ""}${e.title}\n📅 ${when(e)}${e.placeText ? `\n📍 ${e.placeText}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` dans <#${e.voiceId}>` : ""}` : ""}${e.announce ? "\n📣 Annoncé" : ""}${e.remind ? "\n⏰ Rappels 24 h et 1 h avant" : ""}`, userId, web });
+  const send = (fn, ev, what) => fn(guild, ev).then(() => true, err => { console.log("[EVENEMENT] message :", err.message); message += `. ⚠️ ${what} n’a pas pu être envoyée : vérifie le salon des messages`; return false; });
   // annonce impossible : l'option est décochée, pour pouvoir réessayer
   const publish = async (ev) => {
     if (await send(discord.announce, ev, "L’annonce")) message += " et annoncé";
@@ -91,12 +106,12 @@ async function act(client, guild, userId, b, web) {
   let message, e;
   if (b.action === "add") {
     e = check(b);
-    if ((await repo.eventsAfter(guild.id, Date.now())).length >= MAX) throw new Refus(`${MAX} événements à venir au maximum`);
+    if ((await repo.eventsAfter(guild.id, Date.now(), repo.ALL)).length >= MAX) throw new Refus(`${MAX} événements à venir au maximum`);
     Object.assign(e, await options(guild, b, null, e), reminders(e));
     e.discordId = await syncDiscord(guild, null, e);
     try { e.id = await repo.addEvent(guild.id, userId, e); }
     catch (err) { if (e.discordId) await guild.scheduledEvents.delete(e.discordId).catch(() => {}); throw err; }
-    log("Événement ajouté", e); message = "✅ Événement ajouté au calendrier";
+    log("Événement ajouté", e); message = e.private ? "✅ Événement privé ajouté" : "✅ Événement ajouté au calendrier";
     if (e.announce) await publish(e);
   } else {
     const old = await repo.getEvent(guild.id, Number(b.id) || 0);
@@ -122,11 +137,11 @@ async function act(client, guild, userId, b, web) {
 
 // ce que les panels affichent autour des options
 async function info(guild) {
-  const t = await discord.target(guild, "spec"), shape = (r) => ({ id: r.id, name: r.name, canPing: discord.canPing(guild, r) });
+  const spec = await getSpecRoles(guild.id), t = await discord.target(guild, "spec"), shape = (r) => ({ id: r.id, name: r.name, canPing: discord.canPing(guild, r) });
   return {
-    canManage: discord.canManage(guild), voices: discord.voices(guild), problem: t.problem, channel: guild.channels.cache.get(t.channelId)?.name || null, spec: t.roles.map(shape),
+    canManage: discord.canManage(guild), voices: discord.voices(guild, spec), texts: discord.texts(guild, spec), problem: t.problem, channel: guild.channels.cache.get(t.channelId)?.name || null, spec: t.roles.map(shape),
     roles: [...guild.roles.cache.values()].filter(r => r.id !== guild.id && !r.managed).sort((a, b) => b.position - a.position).map(shape)
   };
 }
 
-module.exports = { info, act, when, endOf, Refus, MAX, listEvents: (guildId) => repo.eventsAfter(guildId, Date.now()), getEvent: repo.getEvent };
+module.exports = { info, act, check, options, when, endOf, Refus, MAX, listEvents: (guildId) => repo.eventsAfter(guildId, Date.now(), repo.ALL), getEvent: repo.getEvent };

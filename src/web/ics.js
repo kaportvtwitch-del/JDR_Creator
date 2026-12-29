@@ -21,17 +21,17 @@ function fold(line) {
   return out;
 }
 
-async function filters(guild) {
+async function filters(guild, member = null) {
   const [jdrs, groups] = await Promise.all([getAllJdr(guild.id), getGroupsByJdr(guild.id)]);
   const list = jdrs.map(j => ({
     id: String(j.id), name: j.name,
     groups: (groups.get(j.id) || []).map(g => ({ id: g.id, name: g.name }))
   }));
-  if ((await eventsAfter(guild.id, Date.now())).length) list.push({ id: EVENTS, name: "🎪 Événements", groups: [] });
+  if ((await eventsAfter(guild.id, Date.now(), member)).length) list.push({ id: EVENTS, name: "🎪 Événements", groups: [] });
   return list;
 }
 
-async function calendar(guild, selection, showDescriptions, ownIds = null) {
+async function calendar(guild, selection, showDescriptions, ownIds = null, member = null) {
   const names = new Map((await getAllJdr(guild.id)).map(j => [String(j.id), j.name]));
   const wanted = selection ? selection.split(",").map(v => v.split(".")) : null;
   const rows = (await getUpcomingSessions(guild.id, Date.now() - 30 * 86400000)).filter(s =>
@@ -48,7 +48,7 @@ async function calendar(guild, selection, showDescriptions, ownIds = null) {
     if (showDescriptions && (!ownIds || ownIds.has(s.jdrId))) lines.push(`DESCRIPTION:${esc(await humanize(guild, plain(s.description)))}`);
     lines.push("END:VEVENT");
   }
-  const events = !wanted || wanted.some(([v]) => v === EVENTS) ? await eventsAfter(guild.id, Date.now() - 30 * 86400000) : [];
+  const events = !wanted || wanted.some(([v]) => v === EVENTS) ? await eventsAfter(guild.id, Date.now() - 30 * 86400000, member) : [];
   for (const e of events) {
     lines.push("BEGIN:VEVENT", `UID:evenement-${e.id}@jdrchitecte`, `DTSTAMP:${stamp(Date.now())}`,
       `DTSTART:${stamp(e.startTs)}`, `DTEND:${stamp(e.startTs + e.durationMin * 60000)}`, `SUMMARY:${esc(await humanize(guild, e.title))}`);

@@ -18,7 +18,7 @@ const {
 
 // « Session 4 — Le siège — *JDR* `#12` », ou « 🎪 Salon du jeu — *Événement* · 📍 Lyon »
 function nameLine(s, jdrMap, bold = "") {
-  if (s.event) return `🎪 ${bold}${s.title}${bold} — *Événement*${s.place ? ` · 📍 ${s.place}` : ""}`;
+  if (s.event) return `🎪 ${bold}${s.title}${bold} — *Événement${s.private ? " privé" : ""}*${s.place ? ` · 📍 ${s.place}` : ""}`;
   return `${bold}${sessionName(s)}${bold} — *${jdrMap.get(s.jdrId)?.name || "?"}*${s.groupName && bold ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\``;
 }
 // fin : heure seule, ou jour et heure au-delà du lendemain

@@ -359,7 +359,7 @@ module.exports = function startWeb(client) {
 
     // gestionnaires et CM : tout, descriptifs compris ; MJ : planning complet, descriptifs de leurs JDR seulement
     const ownIds = req.access.cm ? null : req.access.ownIds;
-    const data = await getMonthSessions(req.guild.id, year, month, ownIds);
+    const data = await getMonthSessions(req.guild.id, year, month, ownIds, req.member);
     if (!data) return res.status(400).json({ error: "Mois invalide" });
 
     res.json(data);

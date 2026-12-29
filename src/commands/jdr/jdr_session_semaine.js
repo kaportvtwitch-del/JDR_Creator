@@ -37,7 +37,7 @@ module.exports = {
         return interaction.editReply("⛔ Commande réservée aux gestionnaires et aux CM");
       }
 
-      const { range, count, messages } = await buildWeekPlanning(guild.id, year, week);
+      const { range, count, messages } = await buildWeekPlanning(guild.id, year, week, interaction.member);
       if (!count) {
         return interaction.editReply(`❌ Aucune session prévue la semaine ${week} (${range.label})`);
       }

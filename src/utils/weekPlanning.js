@@ -26,8 +26,9 @@ function targetWeek(offset) {
   return isoWeekOf(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
 }
 
+// member : personne qui lit, pour ajouter ses événements privés ; absent pour un message public
 // Messages (listes d'embeds) du planning d'une semaine ; count = 0 si aucune session
-async function buildWeekPlanning(guildId, year, week) {
+async function buildWeekPlanning(guildId, year, week, member = null) {
   const range = weekRange(year, week);
   if (!range) return null;
 
@@ -36,7 +37,7 @@ async function buildWeekPlanning(guildId, year, week) {
     .filter(s => s.startTs >= range.startTs && s.startTs < range.endTs)
     .filter(s => visible.has(s.jdrId));
 
-  const events = await eventsBetween(guildId, range.startTs, range.endTs);
+  const events = await eventsBetween(guildId, range.startTs, range.endTs, member);
   const count = sessions.length + events.length;
   if (!count) return { range, count: 0, messages: [] };
 

@@ -22,15 +22,23 @@ function voiceProblem(guild, id) {
   const perms = channel.permissionsFor(guild.members.me);
   return perms?.has(P.ViewChannel) && perms.has(P.Connect) ? null : `Le bot doit pouvoir voir le salon vocal « ${channel.name} » et s’y connecter`;
 }
-const voices = (guild) => [...guild.channels.cache.values()].filter(c => VOICE.includes(c.type)).sort((a, b) => (a.parent?.rawPosition ?? -1) - (b.parent?.rawPosition ?? -1) || a.rawPosition - b.rawPosition)
-  .map(c => ({ id: c.id, name: c.name, parent: c.parent?.name || null }));
+// qui voit ce salon au-delà du rôle choisi : tout le monde, ou les spectateurs
+const audience = (guild, channel, spec) => {
+  const sees = (id) => { const role = guild.roles.cache.get(id); return !!role && !!channel.permissionsFor(role)?.has(P.ViewChannel); };
+  return { everyone: sees(guild.id), spec: spec.some(sees) };
+};
+const isOpen = (guild, channelId, mention, spec) => { const c = guild.channels.cache.get(channelId), a = c && audience(guild, c, spec); return !!a && (a.everyone || (a.spec && mention !== "spec" && !spec.includes(mention))); };
+const channelsOf = (guild, types, spec) => [...guild.channels.cache.values()].filter(c => types.includes(c.type)).sort((a, b) => (a.parent?.rawPosition ?? -1) - (b.parent?.rawPosition ?? -1) || a.rawPosition - b.rawPosition)
+  .map(c => ({ id: c.id, name: c.name, parent: c.parent?.name || null, ...audience(guild, c, spec) }));
+const voices = (guild, spec) => channelsOf(guild, VOICE, spec);
+const texts = (guild, spec) => channelsOf(guild, [0, 5], spec);
 
 // salon des messages, et rôles à mentionner (mention : identifiant d'un rôle, « spec » pour les rôles spectateurs, vide pour personne)
-async function target(guild, mention = "") {
-  const { generalChannelId: channelId } = await getGuildSettings(guild.id);
+async function target(guild, mention = "", chosen = null) {
+  const channelId = chosen || (await getGuildSettings(guild.id)).generalChannelId;
   const ids = mention === "spec" ? await getSpecRoles(guild.id) : mention ? [mention] : [];
   const roles = ids.map(id => guild.roles.cache.get(id)).filter(r => r && r.id !== guild.id);
-  return { channelId, problem: channelId ? channelProblem(guild, channelId) : "Choisis d’abord le salon des notifications dans Admin, Notifications", roles, silent: roles.filter(r => !canPing(guild, r)) };
+  return { channelId, problem: channelId ? channelProblem(guild, channelId) : "Choisis un salon, ou définis celui des notifications dans Admin, Notifications", roles, silent: roles.filter(r => !canPing(guild, r)) };
 }
 const canPing = (guild, role) => role.mentionable || !!guild.members.me?.permissions.has(P.MentionEveryone);
 
@@ -62,12 +70,12 @@ async function sync(guild, old, e) {
   return (await events.create({ ...data, scheduledStartTime: e.startTs })).id;
 }
 
-// message dans le salon des notifications ; intro : { title, color }
+// message dans le salon choisi, sinon celui des notifications ; intro : { title, color }
 async function notify(guild, e, { title, color }) {
-  const t = await target(guild, e.mention);
+  const t = await target(guild, e.mention, e.channelId);
   if (t.problem) throw new Error(t.problem);
   const start = Math.floor(e.startTs / 1000), end = Math.floor(e.startTs / 1000 + e.durationMin * 60);
-  const embed = new EmbedBuilder().setTitle(title).setColor(color)
+  const embed = new EmbedBuilder().setTitle(e.private ? `🔒 ${title}` : title).setColor(color)
     .setDescription(`**${e.title}**${e.description ? `\n${cut(e.description, 1000)}` : ""}`)
     .addFields({ name: "📅 Début", value: `<t:${start}:F>\n(<t:${start}:R>)` }, { name: "🏁 Fin", value: `<t:${end}:${e.durationMin > 1440 ? "F" : "t"}>`, inline: true });
   if (e.voiceId) embed.addFields({ name: "🔊 Salon vocal", value: `<#${e.voiceId}>`, inline: true });
@@ -93,4 +101,4 @@ async function checkEventReminders(client) {
   }
 }
 
-module.exports = { canManage, voiceProblem, voices, target, canPing, sync, announce, announceCancel, checkEventReminders };
+module.exports = { canManage, voiceProblem, voices, texts, isOpen, target, canPing, sync, announce, announceCancel, checkEventReminders };

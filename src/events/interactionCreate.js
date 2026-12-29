@@ -72,6 +72,10 @@ module.exports = (client) => {
       return require("../utils/sondage").handle(interaction);
     }
 
+    if (interaction.isButton() && interaction.customId.startsWith("evsondage:")) {
+      return require("../utils/eventPoll").handle(interaction);
+    }
+
     if (isPanelId(interaction)) return handlePanelInteraction(interaction);
 
     // ==================================================
