@@ -355,3 +355,12 @@ a.site-card:hover, a.site-card:focus-visible { border-color: var(--accent); }
 /* ligne avec beaucoup de boutons (groupe sans salon) : ils passent à la ligne au lieu de sortir du cadre */
 .tablecard td.row-actions:has(.btn:nth-child(6)) { white-space: normal; }
 .tablecard td.row-actions:has(.btn:nth-child(6)) .btn { margin: .15rem 0 .15rem .3rem; }
+
+/* ---------- tickets ---------- */
+.tk-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; } .tk-chips:empty { display: none; }
+.tk-row { display: flex; gap: .5rem; } .tk-row > input { flex: 1; min-width: 0; } .tk-row > input.tk-emoji { flex: 0 0 4rem; text-align: center; }
+.tk-subject { border: 1px solid var(--line); border-radius: 8px; padding: .8rem; margin-bottom: .6rem; display: grid; gap: .5rem; }
+.tk-alert { border: 1px solid var(--warn); border-radius: 8px; padding: .8rem; margin-top: .6rem; } .tk-alert p { margin: .3rem 0 0; }
+.tk-msg { border-left: 3px solid var(--line); padding: .1rem 0 .1rem .8rem; margin: .9rem 0; overflow-wrap: anywhere; } .tk-msg.tk-author { border-color: var(--accent); }
+.tk-who { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; } .tk-msg .sub { margin: 0; }
+input[type=search] { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; }

@@ -196,7 +196,7 @@ async function compile(guild, member, raw) {
   const me = guild.members.me;
   const reserved = await reservedRoles(guild);
   const blockers = [], warnings = [], sensitive = [], roles = [], channels = [], removals = [];
-  const [posts, coming] = [await messages.list(guild.id), await events.eventsAfter(guild.id, Date.now(), events.ALL)];
+  const [posts, coming, accounts, desk] = [await messages.list(guild.id), await events.eventsAfter(guild.id, Date.now(), events.ALL), await require("../database/rssRepository").listFeeds(guild.id, true), (await require("./tickets").config(guild)).data];
   const owner = guild.ownerId === member.id;
   const sources = new Set(plan.roles.filter(r => r.to.kind !== "keep").map(r => r.from));
   const single = new Map();
@@ -265,7 +265,8 @@ async function compile(guild, member, raw) {
         if (lost.length) warnings.push(`« ${name} » → « ${t.label} » : les membres perdront des permissions du serveur (${new PermissionsBitField(lost).toArray().map(n => PERMS_FR[n] || n).join(", ")})`);
         const seen = publicChannels(guild, world).filter(c => c.permissionOverwrites?.cache.get(from.id)?.allow.has("ViewChannel"));
         if (seen.length && (erase || !plan.copyAccess)) warnings.push(`« ${name} » donne accès à ${seen.length} salon(s) (${seen.slice(0, 6).map(c => `#${c.name}`).join(", ")}${seen.length > 6 ? "…" : ""}) : ses membres pourront les perdre`);
-        const places = [...posts.filter(p => p.data.roles?.includes(from.id)).map(p => `message « ${p.name} »`), ...coming.filter(e => e.mention === from.id).map(e => `événement « ${e.title} »`)];
+        const places = [...posts.filter(p => p.data.roles?.includes(from.id)).map(p => `message « ${p.name} »`), ...coming.filter(e => e.mention === from.id).map(e => `événement « ${e.title} »`), ...accounts.filter(f => f.roleId === from.id).map(f => `réseau social « ${f.title} »`),
+          ...([...desk.managers, desk.mention, ...desk.subjects.map(s => s.mention)].includes(from.id) ? ["tickets"] : [])];
         if (places.length) warnings.push(`« ${name} » est utilisé ailleurs dans le bot : ${places.join(", ")}. Choisis-y le nouveau rôle après le transfert`);
         removals.push({ from: name, count: from.members.size - bots, erase, stays: bots > 0 });
       }

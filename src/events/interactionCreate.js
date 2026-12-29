@@ -76,6 +76,10 @@ module.exports = (client) => {
       return require("../utils/eventPoll").handle(interaction);
     }
 
+    if (interaction.customId?.startsWith("ticket:") && interaction.guild) {
+      return require("../utils/tickets").handle(interaction);
+    }
+
     if (isPanelId(interaction)) return handlePanelInteraction(interaction);
 
     // ==================================================

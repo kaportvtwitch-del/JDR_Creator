@@ -1150,13 +1150,13 @@ const notifsView = () => h("div", {}, settingsCard("🔔 Réglages des notificat
   sub("Compose un message avec un bouton par rôle de notification : un clic donne le rôle, un autre le retire."),
   h("div", { class: "recrut-actions" }, h("a", { class: "btn small", href: `#/${state.gid}/admin/message` }, "Ouvrir Messages du bot"))));
 
-// flux RSS : une carte pour en ajouter un, puis une carte par flux
-function rssView() {
+// flux RSS ou comptes de réseaux sociaux (net) : une carte pour en ajouter un, puis une carte par flux
+function rssView(net = false) {
   const root = h("div", {});
   const post = async (body, btn) => {
     if (btn) btn.disabled = true;
     try {
-      const s = await api(`/guilds/${state.gid}/rss`, { method: "POST", body });
+      const s = await api(`/guilds/${state.gid}/${net ? "social" : "rss"}`, { method: "POST", body });
       toast(s.message, "ok");
       if (body.action !== "test") draw(s); // un test ne vide pas une saisie en cours
     } catch (err) { if (err.code === 401) return render(); toast(err.message, "err"); }
@@ -1170,7 +1170,18 @@ function rssView() {
     const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channelOptions(state.ctx.channels.filter(c => [0, 5].includes(c.type))));
     channel.value = f?.channelId || "";
     if (channel.selectedIndex < 0) channel.value = "";
-    const text = h("input", { type: "text", maxlength: 300, placeholder: s.defaultText, value: f?.text || "" });
+    const text = h("input", { type: "text", maxlength: 300, placeholder: s.defaultText || s.networks?.find(n => n.key === f?.network)?.text || "", value: f?.text || "" });
+    if (net) {
+      const role = h("select", { onchange: () => { warn.hidden = !s.silent.includes(role.value); } }, h("option", { value: "" }, "Aucune mention"), state.ctx.roles.map(r => h("option", { value: r.id }, `@${r.name}`)));
+      role.value = f?.roleId || "";
+      if (role.selectedIndex < 0) role.value = "";
+      const warn = sub("⚠️ Le bot ne peut pas mentionner ce rôle : rends-le mentionnable, ou donne au bot la permission « Mentionner @everyone, @here et tous les rôles ».");
+      warn.hidden = !s.silent.includes(role.value);
+      return {
+        text, rows: [h("label", { class: "site-field" }, "Salon des annonces", channel), h("label", { class: "site-field" }, "Rôle à mentionner", role), warn, h("label", { class: "site-field" }, "Phrase d’annonce (facultatif)", text)],
+        read: () => ({ channelId: channel.value, text: text.value, roleId: role.value })
+      };
+    }
     const mention = h("input", { type: "checkbox" });
     mention.checked = !!f?.mention;
     return {
@@ -1179,7 +1190,27 @@ function rssView() {
       read: () => ({ channelId: channel.value, text: text.value, mention: mention.checked })
     };
   }
+  function addSocial(s) {
+    const add = fields(s), full = s.feeds.length >= s.max;
+    const url = h("input", { type: "text", maxlength: 500 });
+    const network = h("select", { onchange: () => paint() }, s.networks.map(n => h("option", { value: n.key }, `${n.icon} ${n.label}`)));
+    const label = h("span"), help = sub("");
+    const paint = () => {
+      const yt = network.value === "youtube", n = s.networks.find(x => x.key === network.value);
+      label.textContent = yt ? "Lien de la chaîne, @pseudo ou identifiant" : `Lien RSS du compte ${n.label}`;
+      url.placeholder = yt ? "https://www.youtube.com/@machaine" : "https://rss.app/feeds/….xml";
+      help.textContent = yt ? "Vidéos, Shorts et lives publiés sur la chaîne sont annoncés." : `${n.label} ne donne pas de liste publique des publications. Crée un lien RSS pour ton compte avec un service comme RSS.app (le délai et le prix dépendent du service), puis colle-le ici.`;
+      add.text.placeholder = n.text;
+    };
+    paint();
+    return h("div", { class: "card cmd" }, h("h3", { text: `📱 Réseaux sociaux (${s.feeds.length}/${s.max})` }),
+      sub("Le bot annonce chaque nouvelle publication dans le salon choisi. Il regarde toutes les 10 minutes environ. Ce qui est déjà en ligne n’est pas annoncé."),
+      full ? sub("Nombre maximum de comptes atteint : supprimes-en un pour en ajouter un autre.")
+        : [h("label", { class: "site-field" }, "Réseau", network), h("label", { class: "site-field" }, label, url), help, ...add.rows,
+          h("div", { class: "recrut-actions" }, button("Ajouter le compte", "primary", () => ({ action: "add", network: network.value, url: url.value, ...add.read() })))]);
+  }
   function draw(s) {
+    if (net) return root.replaceChildren(addSocial(s), ...s.feeds.map(f => feedCard(s, f)));
     const url = h("input", { type: "text", inputmode: "url", maxlength: 500, placeholder: "https://exemple.fr/rss.xml" });
     const add = fields(s);
     const full = s.feeds.length >= s.max;
@@ -1190,18 +1221,19 @@ function rssView() {
       full ? sub("Nombre maximum de flux atteint : supprimes-en un pour en ajouter un autre.")
         : [h("label", { class: "site-field" }, "Adresse du flux, ou du site s’il annonce son flux", url), ...add.rows,
           h("div", { class: "recrut-actions" }, button("Ajouter le flux", "primary", () => ({ action: "add", url: url.value, ...add.read() })))]),
-    ...s.feeds.map(f => {
-      const edit = fields(s, f);
-      const last = f.checkedAt ? `Dernière lecture : ${new Date(f.checkedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu";
-      return h("div", { class: "card cmd rss-feed" }, h("h3", { text: f.title }), h("div", { class: "sub rss-url", text: f.url }),
-        sub(!f.enabled ? "⏸️ En pause" : f.error ? `⚠️ ${f.error}` : `✅ Actif · ${last}`), ...edit.rows,
-        h("div", { class: "recrut-actions" }, button("Enregistrer", "primary", () => ({ action: "save", id: f.id, ...edit.read() })),
-          button("Envoyer un test", "", () => ({ action: "test", id: f.id })),
-          button(f.enabled ? "Mettre en pause" : "Reprendre", "", () => ({ action: "toggle", id: f.id, enabled: !f.enabled })),
-          button("Supprimer", "danger", () => ({ action: "delete", id: f.id }), `Supprimer le flux « ${f.title} » ?`)));
-    }));
+    ...s.feeds.map(f => feedCard(s, f)));
   }
-  api(`/guilds/${state.gid}/rss`).then(draw).catch(err => { if (err.code === 401) return render(); root.replaceChildren(h("div", { class: "card cmd" }, sub(err.message))); });
+  function feedCard(s, f) {
+    const edit = fields(s, f), n = s.networks?.find(x => x.key === f.network);
+    const last = f.checkedAt ? `Dernière lecture : ${new Date(f.checkedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}` : "Pas encore lu";
+    return h("div", { class: "card cmd rss-feed" }, h("h3", { text: n ? `${n.icon} ${f.title}` : f.title }), h("div", { class: "sub rss-url", text: f.url }),
+      sub(!f.enabled ? "⏸️ En pause" : f.error ? `⚠️ ${f.error}` : `✅ Actif · ${last}`), ...edit.rows,
+      h("div", { class: "recrut-actions" }, button("Enregistrer", "primary", () => ({ action: "save", id: f.id, ...edit.read() })),
+        button("Envoyer un test", "", () => ({ action: "test", id: f.id })),
+        button(f.enabled ? "Mettre en pause" : "Reprendre", "", () => ({ action: "toggle", id: f.id, enabled: !f.enabled })),
+        button("Supprimer", "danger", () => ({ action: "delete", id: f.id }), `${net ? "Ne plus suivre" : "Supprimer le flux"} « ${f.title} » ?`)));
+  }
+  api(`/guilds/${state.gid}/${net ? "social" : "rss"}`).then(draw).catch(err => { if (err.code === 401) return render(); root.replaceChildren(h("div", { class: "card cmd" }, sub(err.message))); });
   return root;
 }
 
@@ -1372,7 +1404,9 @@ const VIEWS = {
   __profil: profilView,
   __rappels: rappelsView,
   __notifs: notifsView,
-  __rss: rssView,
+  __rss: () => rssView(),
+  __reseaux: () => rssView(true),
+  __tickets: () => ticketSettingsView(), __tickets_ouverts: () => ticketOpenView(), __tickets_archives: () => ticketArchivesView(),
   __evenements: eventsView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),

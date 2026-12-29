@@ -1,9 +1,10 @@
 // Flux RSS / Atom : chaque nouvel article est annoncé une seule fois dans le salon choisi (Admin › Flux RSS du panel web)
 const crypto = require("crypto");
-const { EmbedBuilder, PermissionFlagsBits: P } = require("discord.js");
+const { EmbedBuilder, escapeMarkdown, PermissionFlagsBits: P } = require("discord.js");
 const { XMLParser } = require("fast-xml-parser");
 const { safeFetch, FetchError } = require("./safeFetch");
 const repo = require("../database/rssRepository");
+const { NETWORKS, isYoutube } = require("./social");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 
 const POLL_MS = 10 * 60 * 1000;
@@ -62,7 +63,13 @@ function parse(xml, url) {
 const ACCEPT = "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, text/html;q=0.5";
 // « url » peut aussi être la page d'un site qui annonce son flux ; url renvoyée = adresse du flux
 async function readFeed(url) {
-  let page = await safeFetch(url, { accept: ACCEPT });
+  let page;
+  try { page = await safeFetch(url, { accept: ACCEPT }); }
+  catch (e) {
+    // le service de flux de YouTube répond parfois « introuvable » pendant quelques heures, même pour une chaîne qui existe
+    if (isYoutube(url) && /« (404|5\d\d) »/.test(e.message)) throw new FetchError("YouTube ne donne pas la liste des vidéos pour l’instant. Réessaie plus tard, ou vérifie la chaîne si cela dure");
+    throw e;
+  }
   let feed = parse(page.text, page.url);
   if (feed) return { url, ...feed };
   for (const [tag] of page.text.slice(0, 300000).matchAll(/<link\b[^>]{0,1000}>/gi)) {
@@ -104,14 +111,19 @@ async function socialRole(guild) {
 
 async function announce(guild, feed, item, { test = false } = {}) {
   const channel = guild.channels.cache.get(feed.channelId);
-  const role = feed.mention && !test ? await socialRole(guild) : null;
+  const network = NETWORKS[feed.network]; // absent pour un flux RSS
+  const role = test ? null : network ? guild.roles.cache.get(feed.roleId) || null : feed.mention ? await socialRole(guild) : null;
+  const content = `${test ? "🧪 **Test** · " : ""}${role ? `<@&${role.id}> ` : ""}${feed.text || network?.text || DEFAULT_TEXT}`;
+  const allowedMentions = role ? { roles: [role.id] } : { parse: [] };
+  // YouTube : avec le lien dans le message, Discord affiche la vidéo et son lecteur
+  if (feed.network === "youtube" && item.url) return void await channel.send({ content: `${content}\n**${escapeMarkdown(item.title)}**\n${item.url}`, allowedMentions });
   const image = item.image || await pageImage(item.url);
-  const embed = new EmbedBuilder().setColor(0xf26522).setTitle(item.title).setFooter({ text: feed.title });
+  const embed = new EmbedBuilder().setColor(network?.color ?? 0xf26522).setTitle(item.title).setFooter({ text: feed.title });
   if (item.url) embed.setURL(item.url);
   if (item.text) embed.setDescription(item.text);
   if (item.date) embed.setTimestamp(item.date);
   if (image) embed.setImage(image);
-  const payload = { content: `${test ? "🧪 **Test** · " : ""}${role ? `<@&${role.id}> ` : ""}${feed.text || DEFAULT_TEXT}`, embeds: [embed], allowedMentions: role ? { roles: [role.id] } : { parse: [] } };
+  const payload = { content, embeds: [embed], allowedMentions };
   try { await channel.send(payload); }
   catch (e) {
     if (!image || e.status !== 400) throw e;
@@ -148,7 +160,7 @@ async function checkFeed(guild, feed, items) {
   await repo.setResult(feed.id, error);
 }
 
-const waits = new Map(); // adresse en panne → { fails, next } : essais de plus en plus espacés (6 h au plus)
+const waits = new Map(); // adresse en panne → { fails, next } : essais de plus en plus espacés (6 h au plus, 1 h pour YouTube dont les pannes sont courtes)
 async function checkRss(client) {
   const byUrl = new Map(); // un flux suivi par plusieurs serveurs n'est lu qu'une fois
   for (const f of await repo.listActive()) if (client.guilds.cache.has(f.guildId)) byUrl.set(f.url, [...(byUrl.get(f.url) || []), f]);
@@ -164,7 +176,7 @@ async function checkRss(client) {
       } catch (e) {
         if (!(e instanceof FetchError)) { console.log("[RSS] erreur :", e.message); continue; }
         const fails = (waits.get(url)?.fails || 0) + 1;
-        waits.set(url, { fails, next: Date.now() + Math.min(POLL_MS * 2 ** (fails - 1), 6 * 36e5) - 5e3 });
+        waits.set(url, { fails, next: Date.now() + Math.min(POLL_MS * 2 ** (fails - 1), (isYoutube(url) ? 1 : 6) * 36e5) - 5e3 });
         for (const f of feeds) await repo.setResult(f.id, e.message);
       }
     }

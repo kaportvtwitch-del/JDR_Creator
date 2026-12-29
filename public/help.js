@@ -15,6 +15,7 @@ const HELP_LEVELS = {
   week: "Gestionnaires, CM, MJ et joueurs",
   player: "Joueurs d’un JDR",
   recrut: "Spectateurs, joueurs, équipe et membres qui voient le forum des JDR ; tous les membres si la liste des recrutements est affichée sur un site",
+  ticket: "Rôles qui gèrent les tickets (choisis dans Admin › Tickets) et admins",
   all: "Tout le monde"
 };
 
@@ -24,6 +25,7 @@ const HELP_MENUS = {
   mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
   semaine: "Tes sessions, tes réponses, le planning et le journal des parties.",
   recrut: "Les JDR qui cherchent des joueurs.",
+  tickets: "Les demandes des membres : celles en cours et les conversations archivées.",
   aide: "L’aide courte du bot, la même que sur Discord."
 };
 
@@ -92,6 +94,16 @@ const HELP_SECTIONS = {
     ],
     bon: ["Les nouveaux articles sont annoncés en une dizaine de minutes, une seule fois chacun.", "Les articles déjà en ligne à l’ajout, ou parus pendant une pause, ne sont pas annoncés.", "Au plus 5 articles sont annoncés à la fois : les plus récents.", "Le bot doit pouvoir voir le salon, y écrire et y intégrer des liens."]
   },
+  "admin/reseaux": {
+    but: "Prévenir les membres quand un compte YouTube, Instagram ou TikTok publie quelque chose.",
+    actions: [
+      "**YouTube** : colle le lien de la chaîne, son @pseudo ou son identifiant.",
+      "**Instagram et TikTok** : ces réseaux ne laissent pas un bot lire un compte. Crée un lien RSS pour le compte avec un service comme RSS.app, puis colle-le.",
+      "Pour chaque compte, choisis le **salon**, le **rôle à mentionner** (ou aucun) et la **phrase d’annonce**. 10 comptes au maximum par serveur.",
+      "**Envoyer un test** publie la dernière publication dans le salon, sans mention."
+    ],
+    bon: ["Les nouvelles publications sont annoncées en une dizaine de minutes pour YouTube ; pour les autres, ajoute le délai du service qui crée le lien.", "Ce qui est déjà en ligne à l’ajout, ou paru pendant une pause, n’est pas annoncé.", "Si le lien YouTube n’est pas reconnu, colle l’identifiant de la chaîne : sur sa page, « …plus », **Partager la chaîne**, **Copier l’ID de la chaîne**.", "YouTube coupe parfois sa liste pendant quelques heures : le bot réessaie tout seul et annonce ensuite."]
+  },
   "admin/message": {
     but: "Composer, publier et mettre à jour les messages du bot (règlement, annonces…).",
     actions: [
@@ -103,9 +115,31 @@ const HELP_SECTIONS = {
     ],
     bon: ["2000 caractères maximum, 4096 en embed.", "Les rôles à pouvoirs sont exclus ; le rôle du bot doit être au-dessus des rôles proposés.", "**Retirer de Discord** garde la sauvegarde, **Supprimer** efface les deux."]
   },
+  "admin/tickets": {
+    but: "Permettre aux membres de contacter l’équipe en privé, avec un salon par demande.",
+    actions: [
+      "**L’équipe** : choisis les rôles qui gèrent les tickets, et le rôle à mentionner à chaque ouverture.",
+      "**Les sujets** : jusqu’à 25 choix dans le menu, avec émoji, description et, si besoin, un rôle à mentionner différent.",
+      "**Le message** : son salon, son titre, son texte et sa couleur.",
+      "**Le ticket** : la catégorie des salons, le message d’accueil et le nombre de tickets ouverts par membre.",
+      "**Les archives** : la durée de conservation, et un salon facultatif qui reçoit un résumé et une copie des fichiers.",
+      "**Enregistrer et publier** envoie le message. Ensuite, chaque enregistrement le met à jour."
+    ],
+    bon: ["Le bot doit pouvoir lire les messages pour les archiver : active **Message Content Intent** dans le portail Discord (Bot › Privileged Gateway Intents). La page prévient si c’est à faire.", "Dans un ticket, l’équipe a quatre boutons : **Prendre en charge**, **Fil de l’équipe**, **Ajouter ou retirer** un membre et **Fermer**. La personne qui l’a ouvert peut aussi le fermer.", "Le fil de l’équipe est invisible pour la personne qui a ouvert le ticket. Ne la mentionne pas dedans : Discord l’y ajouterait.", "Sans salon d’archives, les fichiers et captures sont perdus à la fermeture. Le texte est toujours gardé.", "Si le salon d’un ticket est supprimé à la main, sa conversation n’est pas archivée : utilise **Fermer**."]
+  },
+  "tickets/ouverts": {
+    but: "Voir les demandes en cours et qui s’en occupe.",
+    actions: ["**Ouvrir dans Discord** mène au salon du ticket."],
+    bon: ["On répond et on ferme un ticket dans son salon Discord."]
+  },
+  "tickets/archives": {
+    but: "Relire les tickets fermés, y compris le fil de l’équipe.",
+    actions: ["Cherche par numéro, pseudo, sujet ou titre.", "**Lire** affiche toute la conversation.", "**Supprimer l’archive** l’efface définitivement (admins)."],
+    bon: ["Les archives sont effacées toutes seules après la durée choisie dans Admin › Tickets.", "Les messages supprimés avant la fermeture n’y figurent pas."]
+  },
   "admin/logs": {
     but: "Garder une trace de ce qui est fait avec le bot : qui, quoi et quand.",
-    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
+    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, tickets, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
     bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
   },
   "admin/transfert": {
@@ -249,7 +283,7 @@ const HELP_PAGES = {
   "": {
     title: "Comment marche JDR Creator",
     blocks: [
-      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
+      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, réseaux sociaux, tickets, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
       ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin, Gestion des rôles).", "Il choisit les salons : notifications (Admin, Notifications), calendrier et liste (Admin, Intégration site/Discord), et forum si besoin (Admin, Forum des JDR).", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
     ]
   },
@@ -269,7 +303,7 @@ const HELP_PAGES = {
     title: "Ce que le bot fait tout seul",
     blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Fait de même pour les événements du staff, si les rappels sont activés.", "Tient à jour les réponses Présent, Absent, Peut-être et les votes des sondages.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
       ["Affichages", ["Met à jour le calendrier (sessions et événements) et la liste des JDR.", "Décore les catégories avec l’émote du style.", "Publie le planning de la semaine, si l’envoi est réglé.", "Garde à jour les listes affichées sur ton site."]],
-      ["Annonces", ["Annonce les lives Twitch de jeu de rôle des streamers suivis.", "Annonce les nouveaux articles des flux RSS ajoutés.", "Annonce l’ouverture d’un recrutement."]],
+      ["Annonces", ["Annonce les lives Twitch de jeu de rôle des streamers suivis.", "Annonce les nouveaux articles des flux RSS ajoutés.", "Annonce les nouvelles publications des réseaux sociaux suivis.", "Annonce l’ouverture d’un recrutement."]],
       ["Journal", ["Demande un résumé au MJ à la fin de chaque session, sauf s’il l’a coupé."]]]
   },
   "bot/discord": {

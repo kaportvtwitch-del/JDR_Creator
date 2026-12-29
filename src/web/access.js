@@ -5,6 +5,7 @@ const { getCmRoles } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getList } = require("../database/siteListRepository");
+const { canRead } = require("../utils/tickets");
 const { MENUS } = require("./menus");
 
 // Les fonctions de permissions du bot lisent interaction.guild / member / user :
@@ -15,14 +16,15 @@ async function getAccess(guild, member) {
   const ctx = asInteraction(guild, member);
 
   const admin = isAdmin(ctx);
-  const [staff, cmRoles, jdrs, co, specRoles, settings, publicRecrut] = await Promise.all([
+  const [staff, cmRoles, jdrs, co, specRoles, settings, publicRecrut, ticket] = await Promise.all([
     isAllowed(ctx),
     getCmRoles(guild.id),
     getAllJdr(guild.id),
     getCoMjJdrIds(guild.id, member.id),
     getSpecRoles(guild.id),
     getGuildSettings(guild.id),
-    getList(guild.id, "recrut")
+    getList(guild.id, "recrut"),
+    canRead(guild, member)
   ]);
   const cm = staff || cmRoles.some(id => member.roles.cache.has(id)); // même règle que canViewWeek
   const isFull = (j) => j.ownerId === member.id || member.roles.cache.has(j.mjRoleId);
@@ -46,7 +48,7 @@ async function getAccess(guild, member) {
   const recrut = week || !!publicRecrut?.enabled || specRoles.some(id => member.roles.cache.has(id)) || !!forum?.permissionsFor(member)?.has("ViewChannel");
   const ownIds = new Set([...manageable, ...player].map(j => j.id)); // descriptifs visibles hors CM
 
-  return { admin, staff, cm, mj, mjfull, mjowner, week, recrut, player: player.length > 0, players: player, ownIds, jdrs, manageable, full, owned, all: true };
+  return { admin, ticket, staff, cm, mj, mjfull, mjowner, week, recrut, player: player.length > 0, players: player, ownIds, jdrs, manageable, full, owned, all: true };
 }
 
 const visibleMenus = (access) =>

@@ -12,7 +12,8 @@ const KINDS = [
   ["joueurs", "👥", "Joueurs, groupes et MJ secondaires", "Ajouts, retraits, groupes, candidatures", /^jdr_(joueur_(add|del)|groupe_(add|del|joueur_add|joueur_del|salon_add|fil)|mj2_(add|del))$/, 0x1abc9c],
   ["profil", "📖", "Profil des JDR", "Style, statut, description, recrutement, places, rappels, salon d’annonces", /^jdr_(profil|rappel|annonce_salon)$/, 0x9b59b6],
   ["journal", "📝", "Journal des parties", "Résumés publiés ou supprimés, réglages", null, 0xc9a227],
-  ["config", "⚙️", "Réglages du serveur", "Forum, calendrier, planning, notifications, Twitch, flux RSS, styles", /^jdr_(forum_(set|sync)|calendrier_set|liste_send|planning|annonce|notification_\w+|twitch_(add|delete|terme)|style_(add|delete)|panel)$/, 0x95a5a6],
+  ["config", "⚙️", "Réglages du serveur", "Forum, calendrier, planning, notifications, Twitch, flux RSS, réseaux sociaux, styles", /^jdr_(forum_(set|sync)|calendrier_set|liste_send|planning|annonce|notification_\w+|twitch_(add|delete|terme)|style_(add|delete)|panel)$/, 0x95a5a6],
+  ["tickets", "🎫", "Tickets", "Ouvertures, fermetures, réglages, archives supprimées", null, 0xe67e22],
   ["messages", "✉️", "Messages du bot", "Messages composés dans le panel : enregistrement, envoi, suppression", /^jdr_message$/, 0x3498db],
   ["boutons", "🔘", "Rôles pris par les membres", "Chaque clic qui donne ou retire un rôle (peut être fréquent)", null, 0xf1c40f]
 ].map(([key, icon, label, help, commands, color]) => ({ key, icon, label, help, commands, color }));

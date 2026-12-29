@@ -6,6 +6,7 @@ const TWITCH = require("../config/twitch");
 const { refreshAllJdrLists } = require("./jdrList");
 const { syncCategoryNames } = require("./categoryName");
 const { checkPlanning } = require("./weekPlanning");
+const { purgeArchives } = require("./tickets");
 const { checkRss, POLL_MS: RSS_MS } = require("./rss");
 
 // Branché dans index.js : require("./src/utils/scheduler")(client);
@@ -14,6 +15,11 @@ module.exports = (client) => {
     // Calendrier : mise à jour forcée au démarrage puis chaque heure (message supprimé, changement de mois…)
     refreshAllCalendars(client);
     setInterval(() => refreshAllCalendars(client), 60 * 60 * 1000);
+
+    // Tickets : les archives trop anciennes sont effacées (au démarrage puis chaque heure)
+    const purge = () => purgeArchives().catch(err => console.log("[TICKET]", err.message));
+    purge();
+    setInterval(purge, 60 * 60 * 1000);
 
     // Chaque minute : rappels de sessions + liste des JDR (mise à jour seulement si le contenu a changé)
     let running = false;

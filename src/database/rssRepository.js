@@ -1,6 +1,7 @@
 const db = require("./mysql");
 
 // Flux RSS suivis (jdr_rss_feeds) et articles déjà vus (jdr_rss_seen).
+// network : vide pour un flux RSS, sinon le réseau social suivi (voir utils/social.js) ; roleId : rôle mentionné, réseaux sociaux seulement.
 // primed = 0 : au prochain passage, les articles présents sont notés comme vus sans être annoncés (ajout, reprise après une pause).
 let ready = null;
 const ensure = () => ready || (ready = (async () => {
@@ -9,16 +10,19 @@ const ensure = () => ready || (ready = (async () => {
     channelId VARCHAR(32) NOT NULL, text VARCHAR(300) NOT NULL DEFAULT '', mention TINYINT(1) NOT NULL DEFAULT 0, enabled TINYINT(1) NOT NULL DEFAULT 1,
     primed TINYINT(1) NOT NULL DEFAULT 0, since BIGINT NOT NULL, checkedAt BIGINT NULL, error VARCHAR(200) NULL, UNIQUE KEY (guildId, urlHash)
   ) DEFAULT CHARSET=utf8mb4`);
+  // ajoutées après coup : créées toutes seules au premier accès
+  const [cols] = await db.query("SHOW COLUMNS FROM jdr_rss_feeds");
+  for (const [name, type] of [["network", "VARCHAR(20) NOT NULL DEFAULT ''"], ["roleId", "VARCHAR(32) NULL"]]) if (!cols.some(c => c.Field === name)) await db.query(`ALTER TABLE jdr_rss_feeds ADD COLUMN ${name} ${type}`);
   await db.query("CREATE TABLE IF NOT EXISTS jdr_rss_seen (feedId INT NOT NULL, item CHAR(40) NOT NULL, seenAt BIGINT NOT NULL, PRIMARY KEY (feedId, item))");
 })().catch(e => { ready = null; throw e; }));
 async function sql(q, p = []) { await ensure(); const [r] = await db.query(q, p); return r; }
 
-const listFeeds = (guildId) => sql("SELECT * FROM jdr_rss_feeds WHERE guildId = ? ORDER BY id", [guildId]);
+const listFeeds = (guildId, social = false) => sql(`SELECT * FROM jdr_rss_feeds WHERE guildId = ? AND network ${social ? "<>" : "="} '' ORDER BY id`, [guildId]);
 const listActive = () => sql("SELECT * FROM jdr_rss_feeds WHERE enabled = 1 ORDER BY id");
 const getFeed = async (guildId, id) => (await sql("SELECT * FROM jdr_rss_feeds WHERE guildId = ? AND id = ?", [guildId, id]))[0] || null;
-const addFeed = async (f) => (await sql("INSERT IGNORE INTO jdr_rss_feeds (guildId, url, urlHash, title, channelId, text, mention, since) VALUES (?, ?, SHA1(?), ?, ?, ?, ?, ?)",
-  [f.guildId, f.url, f.url, f.title, f.channelId, f.text, f.mention ? 1 : 0, Date.now()])).insertId || null; // null : déjà suivi
-const saveFeed = (id, { channelId, text, mention }) => sql("UPDATE jdr_rss_feeds SET channelId = ?, text = ?, mention = ? WHERE id = ?", [channelId, text, mention ? 1 : 0, id]);
+const addFeed = async (f) => (await sql("INSERT IGNORE INTO jdr_rss_feeds (guildId, url, urlHash, title, channelId, text, mention, since, network, roleId) VALUES (?, ?, SHA1(?), ?, ?, ?, ?, ?, ?, ?)",
+  [f.guildId, f.url, f.url, f.title, f.channelId, f.text, f.mention ? 1 : 0, Date.now(), f.network || "", f.roleId || null])).insertId || null; // null : déjà suivi
+const saveFeed = (id, { channelId, text, mention, roleId }) => sql("UPDATE jdr_rss_feeds SET channelId = ?, text = ?, mention = ?, roleId = ? WHERE id = ?", [channelId, text, mention ? 1 : 0, roleId || null, id]);
 const setEnabled = (id, on) => sql("UPDATE jdr_rss_feeds SET enabled = ?, primed = 0, since = ?, error = NULL WHERE id = ?", [on ? 1 : 0, Date.now(), id]);
 const setPrimed = (id) => sql("UPDATE jdr_rss_feeds SET primed = 1 WHERE id = ?", [id]);
 const setResult = (id, error) => sql("UPDATE jdr_rss_feeds SET checkedAt = ?, error = ? WHERE id = ?", [Date.now(), error ? String(error).slice(0, 200) : null, id]);

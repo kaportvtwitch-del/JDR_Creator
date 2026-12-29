@@ -1,9 +1,9 @@
 // ==================================================
 // Menus du panel web : chaque commande du bot est rangée dans un menu et un sous-menu.
 // Niveaux : admin (Administrateur Discord) > staff (admin + rôles gestionnaires) > mj > cm > all
-// « week » = planning de la semaine : gestionnaires, CM, MJ et joueurs ; « player » = joueurs d’un JDR ; « recrut » = spectateurs, week, membres qui voient le forum, ou tous si la liste est sur un site
+// « week » = planning de la semaine : gestionnaires, CM, MJ et joueurs ; « player » = joueurs d’un JDR ; « recrut » = spectateurs, week, membres qui voient le forum, ou tous si la liste est sur un site ; « ticket » = rôles qui gèrent les tickets, et admins
 // Les commandes revérifient elles-mêmes les droits : ce classement ne fait que l'affichage + une 1re barrière.
-// Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers, flux RSS) et calendrier de la semaine.
+// Les noms en « __ » sont des vues spéciales du panel : tableaux avec boutons (JDR, sessions, joueurs, styles, rôles, streamers, flux RSS, réseaux sociaux, tickets) et calendrier de la semaine.
 // Les commandes qui restent dans la liste servent aux boutons de ces tableaux (droits) : le panel n'en affiche plus le formulaire.
 // ==================================================
 const MENUS = [
@@ -17,7 +17,9 @@ const MENUS = [
       { id: "planning", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
       { id: "notifs", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
       { id: "rss", label: "Flux RSS", icon: "📰", commands: ["__rss"] },
+      { id: "reseaux", label: "Réseaux sociaux", icon: "📱", commands: ["__reseaux"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
+      { id: "tickets", label: "Tickets", icon: "🎫", commands: ["__tickets"] },
       { id: "logs", label: "Logs", icon: "📋", commands: ["__logs"] },
       { id: "transfert", label: "Transfert du serveur", icon: "🚚", commands: ["__transfert"] }
     ]
@@ -60,6 +62,13 @@ const MENUS = [
     id: "recrut", label: "Rejoindre un JDR", icon: "🔎", level: "recrut",
     sections: [
       { id: "ouverts", label: "Recrutements ouverts", icon: "✋", commands: ["__recrut_ouverts"] }
+    ]
+  },
+  {
+    id: "tickets", label: "Tickets", icon: "🎫", level: "ticket",
+    sections: [
+      { id: "ouverts", label: "Tickets ouverts", icon: "📬", commands: ["__tickets_ouverts"] },
+      { id: "archives", label: "Archives", icon: "🗃️", commands: ["__tickets_archives"] }
     ]
   },
   {
