@@ -12,7 +12,9 @@ const HELP_LEVELS = {
   mjfull: "Gestionnaires et MJ (hors MJ secondaires)",
   mjowner: "Gestionnaires et MJ propriétaire du JDR",
   cm: "Gestionnaires et rôles CM",
-  week: "Gestionnaires, CM et MJ",
+  week: "Gestionnaires, CM, MJ et joueurs",
+  player: "Joueurs d’un JDR",
+  recrut: "Spectateurs, joueurs, équipe et membres qui voient le forum des JDR ; tous les membres si la liste des recrutements est affichée sur un site",
   all: "Tout le monde"
 };
 
@@ -20,7 +22,8 @@ const HELP_MENUS = {
   admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps.",
   staff: "La vie du serveur au quotidien : les JDR, toutes les sessions, les streamers et les styles.",
   mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
-  semaine: "Ton calendrier et le journal des parties.",
+  semaine: "Tes sessions, tes réponses, le planning et le journal des parties.",
+  recrut: "Les JDR qui cherchent des joueurs.",
   aide: "L’aide courte du bot, la même que sur Discord."
 };
 
@@ -48,7 +51,7 @@ const HELP_SECTIONS = {
     bon: ["Changer de forum supprime les sujets créés par le bot dans l’ancien.", "Les tags ajoutés à la main sont conservés."]
   },
   "admin/calendrier": {
-    but: "Publier sur Discord le calendrier des sessions et la liste des JDR, et afficher le calendrier et les JDR sur un site.",
+    but: "Relier le bot à Discord et à ton site : publier le calendrier et la liste des JDR dans un salon, et afficher le calendrier, les JDR, les recrutements et les streamers sur un site.",
     actions: [
       "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
@@ -58,7 +61,7 @@ const HELP_SECTIONS = {
       "**Streamers sur un site** : les streamers suivis par le bot, avec leur photo et un lien vers leur chaîne. Pendant un live de jeu de rôle, un cadre rouge et le titre du live s’affichent, selon les mêmes règles que l’annonce Discord : bonne catégorie et terme dans le titre ou les tags.",
       "**Rôles Discord pour le site** : un lien qui donne à ton site le nom des rôles du serveur, pour régler qui peut le gérer. Il ne montre aucun membre."
     ],
-    bon: ["Les messages se mettent à jour tout seuls.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
+    bon: ["Les messages Discord se mettent à jour tout seuls.", "Depuis `/jdr_panel`, ce menu règle seulement les salons Discord : les liens pour un site se créent ici.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
   },
   "admin/planning": {
     but: "Publier automatiquement le planning des sessions dans un salon, une fois par semaine.",
@@ -230,7 +233,7 @@ const HELP_SECTIONS = {
   "semaine/semaine": {
     but: "Voir d’un coup d’œil les sessions du serveur.",
     actions: ["Change de mois avec les flèches.", "Clique sur une semaine ou un jour.", "**Copier pour Discord** prépare le texte de l’annonce.", "**Ajouter à mon agenda (.ics)** : coche des JDR ou des groupes (rien = tous), puis télécharge le fichier ou copie le lien d’abonnement."],
-    bon: ["Les joueurs d’un JDR ont aussi accès à la Semaine et à l’export.", "Joueurs et MJ voient tout le planning, mais seulement les descriptions de leurs JDR.", "**S’abonner** ou **Copier le lien** suit les changements de planning.", "Le lien d’abonnement demande que le calendrier public soit activé.", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
+    bon: ["Les joueurs d’un JDR ont aussi accès à la Semaine et à l’export.", "Joueurs et MJ voient tout le planning, mais seulement les descriptions de leurs JDR.", "**S’abonner** ou **Copier le lien** suit les changements de planning.", "Le lien d’abonnement demande que le **Calendrier sur un site** soit activé (Admin, Intégration site/Discord).", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
   },
   "aide/aide": { but: "Le rappel des commandes pour les MJ et les joueurs." },
   "aide/aide_staff": { but: "Le rappel des commandes pour les admins, les gestionnaires et les CM." }
@@ -241,8 +244,8 @@ const HELP_PAGES = {
   "": {
     title: "Comment marche JDR Creator",
     blocks: [
-      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et le bot font la même chose, avec les mêmes droits."]],
-      ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin, Gestion des rôles).", "Il choisit les salons : notifications, calendrier, liste et forum si besoin.", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
+      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
+      ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin, Gestion des rôles).", "Il choisit les salons : notifications (Admin, Notifications), calendrier et liste (Admin, Intégration site/Discord), et forum si besoin (Admin, Forum des JDR).", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
     ]
   },
   "bot/droits": {
@@ -260,7 +263,9 @@ const HELP_PAGES = {
   "bot/automatique": {
     title: "Ce que le bot fait tout seul",
     blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Tient à jour les réponses Présent, Absent, Peut-être et les votes des sondages.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
-      ["Affichages", ["Met à jour le calendrier et la liste des JDR.", "Décore les catégories avec l’émote du style.", "Annonce les lives Twitch de jeu de rôle des streamers suivis."]]]
+      ["Affichages", ["Met à jour le calendrier et la liste des JDR.", "Décore les catégories avec l’émote du style.", "Publie le planning de la semaine, si l’envoi est réglé.", "Garde à jour les listes affichées sur ton site."]],
+      ["Annonces", ["Annonce les lives Twitch de jeu de rôle des streamers suivis.", "Annonce les nouveaux articles des flux RSS ajoutés.", "Annonce l’ouverture d’un recrutement."]],
+      ["Journal", ["Demande un résumé au MJ à la fin de chaque session, sauf s’il l’a coupé."]]]
   },
   "bot/discord": {
     title: "Depuis Discord",

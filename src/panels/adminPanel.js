@@ -7,6 +7,7 @@ const { getKindRoles } = require("../database/accessRepository");
 const { getCmRoles, getCalendar } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { getListMessage } = require("../database/profileRepository");
+const { BASE_URL } = require("../web/config");
 
 const TYPES = {
   gestion: { title: "🛡️ Gestionnaires", info: "créent et gèrent tous les JDR", load: async (g) => (await getGuild(g)).allowedRoles },
@@ -33,7 +34,7 @@ async function overview(interaction) {
         button(cid("adm_sync"), "🔄 Synchroniser", ButtonStyle.Primary),
         button(cid("adm_msg"), "✉️ Message"),
         button(cid("adm_forum"), "📚 Forum"),
-        button(cid("adm_cal"), "📅 Calendrier & listes"),
+        button(cid("adm_cal"), "🔗 Intégration site/Discord"),
         button(cid("home"), "⬅ Retour")
       ),
       row(
@@ -106,7 +107,7 @@ async function calendarScreen(interaction) {
     return r;
   };
   return render(interaction, {
-    embeds: [embed("📅 Calendrier & listes", "Choisis un salon dans un menu pour publier ou déplacer.", 0xe74c3c).addFields(
+    embeds: [embed("🔗 Intégration site/Discord", `Choisis un salon dans un menu pour publier ou déplacer.\n\nPour afficher le calendrier, les JDR ou les streamers sur un site, ouvre [ce menu dans le panel web](${BASE_URL}/#/${interaction.guild.id}/admin/calendrier).`, 0xe74c3c).addFields(
       { name: "📅 Calendrier des sessions", value: line(calendar), inline: true },
       { name: "📚 Liste des JDR par style", value: line(list), inline: true }
     )],
