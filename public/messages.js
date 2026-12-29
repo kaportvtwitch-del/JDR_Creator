@@ -16,6 +16,7 @@ function rtRead(root) {
       if (c.nodeType === 3) { if (c.data) push(c.data.replace(/\u00a0/g, " "), marks); continue; }
       if (c.nodeType !== 1) continue;
       if (c.tagName === "BR") { push("\n", {}); continue; }
+      if (c.dataset.raw) { push(c.dataset.raw, marks); continue; } // salon : écrit <#id> sur Discord
       const block = /^(DIV|P|LI)$/.test(c.tagName);
       if (block && text && !text.endsWith("\n")) push("\n", {});
       const own = RT_TAGS[c.tagName] || c.dataset.s;
@@ -27,6 +28,9 @@ function rtRead(root) {
   return runs;
 }
 
+// salon mentionné : son nom, d’un seul bloc
+const rtChannel = (raw) => h("span", { class: "rt-chan", contenteditable: "false", "data-raw": raw }, `#${state.ctx?.channels.find(c => c.id === raw.slice(2, -1))?.name || "salon"}`);
+
 // morceaux enregistrés -> éditeur (construit sans HTML interprété)
 function rtWrite(root, runs) {
   root.replaceChildren();
@@ -34,7 +38,8 @@ function rtWrite(root, runs) {
     r.t.split("\n").forEach((t, k) => {
       if (k) root.append(document.createElement("br"));
       if (!t) return;
-      let node = document.createTextNode(t);
+      let node = document.createDocumentFragment();
+      node.append(...t.split(/(<#\d+>)/).map((part, n) => (n % 2 ? rtChannel(part) : part)));
       for (const [key, tag] of [["i", "i"], ["b", "b"], ["s", "s"], ["u", "u"], ["p", "span"], ["c", "span"]]) {
         if (!r[key]) continue;
         const el = document.createElement(tag);
@@ -118,13 +123,32 @@ function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000 }
     tool("Encadré", "Surligné sur fond gris", "", ...mark("c")),
     tool("👁 Spoil", "Texte masqué", "", ...mark("p"))), editor, count);
   paint();
+  // position du curseur gardée quand on passe par une liste ou un bouton
+  let caret = null;
+  const keep = () => { const sel = window.getSelection(); if (sel.rangeCount && editor.contains(sel.anchorNode)) caret = sel.getRangeAt(0).cloneRange(); };
+  editor.addEventListener("input", keep); // « selectionchange » arrive parfois après la frappe
+  const insert = (t) => {
+    keep();
+    const range = caret && editor.contains(caret.startContainer) ? caret : document.createRange();
+    if (range !== caret) { range.selectNodeContents(editor); range.collapse(false); }
+    range.deleteContents();
+    const end = document.createTextNode(/^<#\d+>$/.test(t) ? " " : t);
+    range.insertNode(end);
+    if (end.data !== t) end.before(rtChannel(t));
+    range.setStartAfter(end); range.collapse(true);
+    caret = range.cloneRange();
+    editor.focus();
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    paint();
+  };
   return Object.defineProperties(box, {
+    insert: { value: insert },
     value: { get: value },
     tooLong: { get: () => value().length > limit() },
     runs: { value: () => rtRead(editor) },
     setText: { value: (t) => { rtWrite(editor, RichText.fromMarkdown(t || "")); paint(); } },
     refresh: { value: paint },
-    sync: { value: sync }
+    sync: { value: () => { keep(); sync(); } }
   });
 }
 

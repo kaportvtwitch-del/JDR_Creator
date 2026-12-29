@@ -1406,6 +1406,7 @@ const VIEWS = {
   __notifs: notifsView,
   __rss: () => rssView(),
   __reseaux: () => rssView(true),
+  __welcome: () => welcomeView(),
   __tickets: () => ticketSettingsView(), __tickets_ouverts: () => ticketOpenView(), __tickets_archives: () => ticketArchivesView(),
   __evenements: eventsView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,

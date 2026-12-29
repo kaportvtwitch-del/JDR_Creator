@@ -19,6 +19,7 @@ const MENUS = [
       { id: "rss", label: "Flux RSS", icon: "📰", commands: ["__rss"] },
       { id: "reseaux", label: "Réseaux sociaux", icon: "📱", commands: ["__reseaux"] },
       { id: "message", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
+      { id: "accueil", label: "Accueil et départs", icon: "👋", commands: ["__welcome"] },
       { id: "tickets", label: "Tickets", icon: "🎫", commands: ["__tickets"] },
       { id: "logs", label: "Logs", icon: "📋", commands: ["__logs"] },
       { id: "transfert", label: "Transfert du serveur", icon: "🚚", commands: ["__transfert"] }

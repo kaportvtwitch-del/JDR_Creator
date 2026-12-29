@@ -6,7 +6,7 @@ process.on("unhandledRejection", (err) => {
   console.log("❌ PROMISE ERROR:", err);
 });
 const deployCommands = require("./src/utils/deployCommands");
-const { Client, GatewayIntentBits, Collection } = require("discord.js");
+const { Client, GatewayIntentBits, Partials, Collection } = require("discord.js");
 const fs = require("fs");
 
 const { wrap } = require("./src/utils/logs");
@@ -15,7 +15,8 @@ const { createLock, removeLock } = require("./src/utils/lock");
 createLock();
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers]
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+  partials: [Partials.GuildMember] // départ d'un membre que le bot n'avait pas en mémoire
 });
 
 client.commands = new Collection();
@@ -31,6 +32,7 @@ for (const file of commandFiles) {
 // Events
 require("./src/events/ready")(client);
 require("./src/events/interactionCreate")(client);
+require("./src/utils/welcome").start(client);
 require("./src/utils/scheduler")(client);
 require("./src/web/server")(client); // panel web (actif si DISCORD_CLIENT_SECRET et WEB_SESSION_SECRET sont définis)
 

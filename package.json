@@ -13,5 +13,8 @@
     "fast-xml-parser": "^4.5.7",
     "mysql2": "^3.11.0",
     "nodemailer": "^11.4.1"
+  },
+  "optionalDependencies": {
+    "@napi-rs/canvas": "^1.2.1"
   }
 }

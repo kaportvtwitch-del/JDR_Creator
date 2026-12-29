@@ -364,3 +364,8 @@ a.site-card:hover, a.site-card:focus-visible { border-color: var(--accent); }
 .tk-msg { border-left: 3px solid var(--line); padding: .1rem 0 .1rem .8rem; margin: .9rem 0; overflow-wrap: anywhere; } .tk-msg.tk-author { border-color: var(--accent); }
 .tk-who { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem .5rem; } .tk-msg .sub { margin: 0; }
 input[type=search] { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .5rem .7rem; }
+
+/* ---------- accueil et départs ---------- */
+.wl-preview { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--bg); margin: .6rem 0; }
+.rt-chan { background: #5865f244; color: #c9cdfb; border-radius: 4px; padding: 0 .2rem; }
+.tk-chips > select { width: auto; max-width: 100%; }

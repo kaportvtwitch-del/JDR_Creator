@@ -115,6 +115,17 @@ const HELP_SECTIONS = {
     ],
     bon: ["2000 caractères maximum, 4096 en embed.", "Les rôles à pouvoirs sont exclus ; le rôle du bot doit être au-dessus des rôles proposés.", "**Retirer de Discord** garde la sauvegarde, **Supprimer** efface les deux."]
   },
+  "admin/accueil": {
+    but: "Accueillir les nouveaux membres et annoncer les départs.",
+    actions: [
+      "**Message de bienvenue** : active-le et choisis son salon. La mention, l’embed et l’image s’activent séparément.",
+      "**Texte** : les boutons au-dessus ajoutent le membre, le nom du serveur, le nombre de membres ou un **salon** cliquable, par exemple celui du règlement.",
+      "**Image** : choisis un fond, la place de la photo de profil et deux lignes de texte. L’aperçu utilise ta photo.",
+      "**Message de départ** : un texte simple, dans le salon de ton choix.",
+      "**Envoyer un essai** publie le message avec ton compte. **Enregistrer** applique les réglages."
+    ],
+    bon: ["Choisis un salon visible par les nouveaux membres : la page prévient si ce n’est pas le cas.", "Les bots ne sont pas annoncés.", "Si beaucoup de membres arrivent en même temps, certains messages partent sans image.", "Si un autre bot accueille déjà les membres, désactive son message pour éviter les doublons."]
+  },
   "admin/tickets": {
     but: "Permettre aux membres de contacter l’équipe en privé, avec un salon par demande.",
     actions: [
@@ -283,7 +294,7 @@ const HELP_PAGES = {
   "": {
     title: "Comment marche JDR Creator",
     blocks: [
-      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, réseaux sociaux, tickets, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
+      ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, réseaux sociaux, accueil et départs, tickets, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
       ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin, Gestion des rôles).", "Il choisit les salons : notifications (Admin, Notifications), calendrier et liste (Admin, Intégration site/Discord), et forum si besoin (Admin, Forum des JDR).", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
     ]
   },
