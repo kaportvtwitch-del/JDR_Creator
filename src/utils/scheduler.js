@@ -1,5 +1,6 @@
 const { refreshAllCalendars } = require("./calendar");
 const { checkReminders, checkSessionStarts } = require("./reminders");
+const { checkEventReminders } = require("./discordEvents");
 const { checkTwitch } = require("./twitch");
 const TWITCH = require("../config/twitch");
 const { refreshAllJdrLists } = require("./jdrList");
@@ -22,6 +23,7 @@ module.exports = (client) => {
       try {
         await checkReminders(client);
         await checkSessionStarts(client);
+        await checkEventReminders(client).catch(err => console.log("[EVENEMENT]", err.message));
         await refreshAllJdrLists(client);
         await refreshAllCalendars(client, { onlyIfChanged: true });
         await syncCategoryNames(client);

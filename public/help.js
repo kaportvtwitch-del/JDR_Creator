@@ -139,8 +139,8 @@ const HELP_SECTIONS = {
   },
   "staff/evenements": {
     but: "Ajouter au calendrier ce qui n’est pas une partie : salon, convention, soirée, assemblée…",
-    actions: ["**Ajouter un événement** : titre, lieu, début, fin et description. Le lieu et la description sont facultatifs.", "Modifie ou supprime un événement à venir."],
-    bon: ["Il apparaît avec les sessions, marqué 🎪, dans le calendrier Discord, la Semaine, le planning, l’export .ics et sur ton site.", "Tout le monde peut voir un événement, description comprise. Le calendrier public la masque si l’affichage des descriptions y est coupé.", "Il n’a ni joueurs, ni présences, ni rappels, et ne bloque aucun créneau.", "7 jours maximum. Il s’affiche au jour du début.", "Aussi dans Discord : panel, Gestion, Événements."]
+    actions: ["**Ajouter un événement** : titre, lieu, début, fin et description. Le lieu et la description sont facultatifs.", "**Créer aussi un événement Discord** : il s’affiche dans les événements du serveur. Tu peux choisir un **salon vocal** et activer les **rappels** 24 h et 1 h avant.", "Modifie ou supprime un événement à venir : l’événement Discord suit."],
+    bon: ["Il apparaît avec les sessions, marqué 🎪, dans le calendrier Discord, la Semaine, le planning, l’export .ics et sur ton site.", "Tout le monde peut voir un événement, description comprise. Le calendrier public la masque si l’affichage des descriptions y est coupé.", "Les rappels partent dans le salon des notifications (Admin, Notifications) et mentionnent les rôles spectateurs.", "Le bot a besoin de la permission « Gérer les événements ».", "Avec un salon vocal, c’est à toi de démarrer l’événement dans Discord le moment venu.", "Il n’a ni joueurs ni présences, et ne bloque aucun créneau.", "7 jours maximum. Il s’affiche au jour du début.", "Aussi dans Discord : panel, Gestion, Événements."]
   },
   "staff/annonces": {
     but: "Choisir les chaînes Twitch surveillées.",
@@ -267,7 +267,7 @@ const HELP_PAGES = {
   },
   "bot/automatique": {
     title: "Ce que le bot fait tout seul",
-    blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Tient à jour les réponses Présent, Absent, Peut-être et les votes des sondages.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
+    blocks: [["Sessions", ["Annonce chaque ajout, modification ou annulation.", "Envoie un rappel 24 h et 1 h avant.", "Fait de même pour les événements du staff, si les rappels sont activés.", "Tient à jour les réponses Présent, Absent, Peut-être et les votes des sondages.", "Publie « Session en cours ! » au début, si un salon de notifications est défini."]],
       ["Affichages", ["Met à jour le calendrier (sessions et événements) et la liste des JDR.", "Décore les catégories avec l’émote du style.", "Publie le planning de la semaine, si l’envoi est réglé.", "Garde à jour les listes affichées sur ton site."]],
       ["Annonces", ["Annonce les lives Twitch de jeu de rôle des streamers suivis.", "Annonce les nouveaux articles des flux RSS ajoutés.", "Annonce l’ouverture d’un recrutement."]],
       ["Journal", ["Demande un résumé au MJ à la fin de chaque session, sauf s’il l’a coupé."]]]

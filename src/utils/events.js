@@ -2,6 +2,7 @@
 const repo = require("../database/eventRepository");
 const { parisParts, parisToTs, parseDateInput, fmtDateTime, fmtTime } = require("./sessionUtils");
 const { record } = require("./logs");
+const discord = require("./discordEvents");
 
 const MAX = 50, MAX_DAYS = 7;
 const DATE_HELP = "format attendu : `JJ/MM/AAAA HH:mm` (ex : `20/12/2026 20:30`)";
@@ -34,7 +35,34 @@ function check(b, old = null) {
   if (endTs - startTs > MAX_DAYS * 864e5) throw new Refus(`Un événement dure ${MAX_DAYS} jours au maximum`);
   if (startTs < Date.now() && startTs !== old?.startTs) throw new Refus("Cette date de début est déjà passée");
   if (endTs < Date.now()) throw new Refus("Cette date de fin est déjà passée");
-  return { title, place, description, startTs, durationMin: Math.round((endTs - startTs) / 60000) };
+  return { title, placeText: place, description, startTs, durationMin: Math.round((endTs - startTs) / 60000) };
+}
+
+// événement Discord, salon vocal et rappels ; une option absente garde sa valeur
+async function options(guild, b, old, e) {
+  const pick = (v, before) => v === undefined ? !!before : v === true;
+  const on = pick(b.discord, old?.discord);
+  if (!on) return { discord: false, voiceId: null, voiceName: null, remind: false };
+  if (!discord.canManage(guild)) throw new Refus("Donne au rôle du bot la permission « Gérer les événements » pour créer un événement Discord");
+  if (!old?.discordId && e.startTs <= Date.now()) throw new Refus("Trop tard pour créer un événement Discord : le début est déjà passé");
+  const voiceId = (b.voiceId === undefined ? old?.voiceId : String(b.voiceId || "")) || null;
+  const problem = voiceId && discord.voiceProblem(guild, voiceId);
+  if (problem) throw new Refus(problem);
+  const remind = pick(b.remind, old?.remind);
+  if (remind && !old?.remind) { const t = await discord.target(guild); if (t.problem) throw new Refus(`Rappels impossibles. ${t.problem}`); }
+  return { discord: true, voiceId, voiceName: voiceId ? guild.channels.cache.get(voiceId).name : null, remind };
+}
+// heure d'un rappel déjà passée : il ne part pas
+const reminders = (e) => ({ sent24h: e.startTs - 24 * 36e5 <= Date.now(), sent1h: e.startTs - 36e5 <= Date.now() });
+
+async function syncDiscord(guild, old, e) {
+  try { return await discord.sync(guild, old, e); }
+  catch (err) {
+    console.log("[EVENEMENT] Discord :", err.message);
+    if (!(err.status >= 400 && err.status < 500)) throw err;
+    throw new Refus([50013, 50001].includes(err.code) ? "Discord a refusé : donne au rôle du bot la permission « Gérer les événements », et l’accès au salon vocal"
+      : err.code === 30038 ? "Discord a refusé : il y a déjà 100 événements prévus sur le serveur" : "Discord a refusé l’événement : vérifie les dates et le salon vocal");
+  }
 }
 
 const endOf = (e) => e.startTs + e.durationMin * 60000;
@@ -47,30 +75,37 @@ function refresh(client, guildId) {
   return require("./calendar").updateCalendar(client, guildId);
 }
 
-// b : action (add, save, delete), id, title, place, description, start, end (heure de Paris)
+// b : action (add, save, set, delete), id, title, place, description, start, end (heure de Paris), discord, voiceId, remind
+// set : change seulement les options Discord
 async function act(client, guild, userId, b, web) {
-  const log = (title, e) => record(guild, "sessions", { title, text: `🎪 ${e.title}\n📅 ${when(e)}${e.place ? `\n📍 ${e.place}` : ""}`, userId, web });
+  const log = (title, e) => record(guild, "sessions", { title, text: `🎪 ${e.title}\n📅 ${when(e)}${e.placeText ? `\n📍 ${e.placeText}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` dans <#${e.voiceId}>` : ""}${e.remind ? ", avec rappels" : ""}` : ""}`, userId, web });
   let message, e;
   if (b.action === "add") {
     e = check(b);
     if ((await repo.eventsAfter(guild.id, Date.now())).length >= MAX) throw new Refus(`${MAX} événements à venir au maximum`);
-    e.id = await repo.addEvent(guild.id, userId, e);
+    Object.assign(e, await options(guild, b, null, e), reminders(e));
+    e.discordId = await syncDiscord(guild, null, e);
+    try { e.id = await repo.addEvent(guild.id, userId, e); }
+    catch (err) { if (e.discordId) await guild.scheduledEvents.delete(e.discordId).catch(() => {}); throw err; }
     log("Événement ajouté", e); message = "✅ Événement ajouté au calendrier";
   } else {
     const old = await repo.getEvent(guild.id, Number(b.id) || 0);
     if (!old) throw new Refus("Événement introuvable, il a peut-être été supprimé");
-    if (b.action === "save") {
-      e = { id: old.id, ...check(b, old) };
+    if (b.action === "save" || b.action === "set") {
+      e = { id: old.id, ...(b.action === "set" ? { title: old.title, placeText: old.placeText, description: old.description, startTs: old.startTs, durationMin: old.durationMin } : check(b, old)) };
+      Object.assign(e, await options(guild, b, old, e), reminders(e));
+      e.discordId = await syncDiscord(guild, old, e);
       await repo.saveEvent(guild.id, old.id, e);
-      log("Événement modifié", e); message = "✅ Événement modifié";
+      log("Événement modifié", e); message = b.action === "set" ? "✅ Option enregistrée" : "✅ Événement modifié";
     } else if (b.action === "delete") {
       e = old;
       await repo.deleteEvent(guild.id, old.id);
       log("Événement supprimé", e); message = "✅ Événement supprimé";
+      if (old.discordId) await discord.sync(guild, old, { discord: false }).catch(err => { console.log("[EVENEMENT] Discord :", err.message); message += ". ⚠️ Retire l’événement Discord à la main : le bot n’a pas pu le faire"; });
     } else throw new Refus("Action inconnue");
   }
   await refresh(client, guild.id);
   return { message, event: e };
 }
 
-module.exports = { act, when, endOf, Refus, MAX, listEvents: (guildId) => repo.eventsAfter(guildId, Date.now()), getEvent: repo.getEvent };
+module.exports = { info: async (guild) => { const t = await discord.target(guild); return { canManage: discord.canManage(guild), voices: discord.voices(guild), problem: t.problem, channel: guild.channels.cache.get(t.channelId)?.name || null, roles: t.roles.map(r => r.name), silent: t.silent.map(r => r.name) }; }, act, when, endOf, Refus, MAX, listEvents: (guildId) => repo.eventsAfter(guildId, Date.now()), getEvent: repo.getEvent };

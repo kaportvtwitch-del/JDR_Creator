@@ -528,6 +528,8 @@ function sessionsView() {
 
 // ---------- événements du staff (salons, conventions…) ----------
 function eventsView() {
+  let info = null;
+  const voiceOptions = (list) => { const g = new Map(); for (const c of list) { const k = c.parent || "Sans catégorie"; if (!g.has(k)) g.set(k, []); g.get(k).push(c); } return [...g].map(([k, l]) => h("optgroup", { label: k }, l.map(c => h("option", { value: c.id }, `🔊 ${c.name}`)))); };
   const root = h("div", { class: "card cmd tablecard" });
   const local = (ts) => { const o = {}; for (const p of new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts))) o[p.type] = p.value; return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}`; };
   const toBot = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : ""; };
@@ -546,19 +548,33 @@ function eventsView() {
     // la fin suit le jour du début tant qu'elle n'est pas choisie
     start.addEventListener("change", () => { if (start.value && (!end.value || end.value <= start.value)) end.value = /T2[1-3]/.test(start.value) ? `${start.value.slice(0, 11)}23:59` : `${start.value.slice(0, 11)}${pad2(Number(start.value.slice(11, 13)) + 3)}${start.value.slice(13, 16)}`; });
     const text = rtField({ text: e?.description || "", placeholder: "Infos pratiques, programme…", max: 1500 });
+    // événement Discord : le salon vocal et les rappels n'apparaissent que s'il est coché
+    const box = (label, on) => { const i = h("input", { type: "checkbox" }); i.checked = !!on; return [i, h("label", { class: "check" }, i, ` ${label}`)]; };
+    const [disc, discL] = box("Créer aussi un événement Discord", e?.discord), [rem, remL] = box("Rappels 24 h et 1 h avant", e?.remind);
+    const voice = h("select", { "aria-label": "Salon vocal" }, h("option", { value: "" }, "— aucun salon vocal —"), voiceOptions(info.voices));
+    voice.value = e?.voiceId || ""; if (voice.selectedIndex < 0) voice.value = "";
+    const why = info.problem ? `⚠️ Rappels impossibles. ${info.problem}.` : `Envoyés dans #${info.channel}, ${info.roles.length ? `avec mention de ${info.roles.map(r => `@${r}`).join(", ")}` : "sans mention : aucun rôle spectateur défini"}.`;
+    const more = h("div", { class: "ev-discord" }, field("Salon vocal (facultatif)", voice), remL, sub(why),
+      info.silent.length ? sub(`⚠️ Le bot ne peut pas mentionner ${info.silent.map(r => `@${r}`).join(", ")} : rends ce rôle mentionnable dans Discord.`) : null);
+    rem.disabled = !!info.problem && !rem.checked;
+    const show = () => { more.hidden = !disc.checked; };
+    disc.disabled = !info.canManage && !disc.checked;
+    disc.addEventListener("change", show); show();
     const go = h("button", { class: "btn primary", type: "button", onclick: async () => {
-      if (await send({ action: e ? "save" : "add", id: e?.id, title: title.value, place: place.value, start: toBot(start.value), end: toBot(end.value), description: text.value }, go)) close();
+      if (await send({ action: e ? "save" : "add", id: e?.id, title: title.value, place: place.value, start: toBot(start.value), end: toBot(end.value), description: text.value, discord: disc.checked, voiceId: voice.value, remind: disc.checked && rem.checked }, go)) close();
     } }, e ? "Enregistrer" : "Ajouter");
     const close = openModal(e ? "Modifier l’événement" : "Ajouter un événement", h("div", { class: "card cmd" }, field("Titre", title, true), field("Lieu", place),
-      field("Début (heure de Paris)", start, true), field("Fin (heure de Paris)", end, true), field("Description", text), go));
+      field("Début (heure de Paris)", start, true), field("Fin (heure de Paris)", end, true), field("Description", text),
+      h("div", { class: "field" }, discL, sub(info.canManage ? "Il s’affiche dans les événements du serveur, où les membres peuvent se dire intéressés." : "⚠️ Donne au rôle du bot la permission « Gérer les événements » pour l’utiliser."), more), go));
   }
   function draw(s) {
+    info = s.info;
     root.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "🎪 Événements à venir" }), h("span", { class: "grow" }),
       h("button", { class: "btn primary small", type: "button", disabled: s.events.length >= s.max, onclick: () => edit() }, "➕ Ajouter un événement")),
     sub("Salons, conventions, soirées : ils s’affichent avec les sessions dans le calendrier Discord, la Semaine, le planning et le site."),
     !s.events.length ? h("div", { class: "empty-state", text: "Aucun événement à venir" })
       : h("div", { class: "tbl-wrap" }, h("table", {}, h("tr", {}, h("th", { text: "Début" }), h("th", { text: "Événement" }), h("th")),
-        s.events.map(e => h("tr", {}, h("td", {}, fmtDate(e.startTs)), h("td", {}, h("strong", { text: e.title }), sub(`${e.place ? `📍 ${e.place} · ` : ""}jusqu’à ${parisKey(e.startTs) === parisKey(e.startTs + e.durationMin * 60000) ? fmtHM(e.startTs + e.durationMin * 60000) : fmtDate(e.startTs + e.durationMin * 60000)}`)),
+        s.events.map(e => h("tr", {}, h("td", {}, fmtDate(e.startTs)), h("td", {}, h("strong", { text: e.title }), sub(`${e.place ? `📍 ${e.place} · ` : ""}jusqu’à ${parisKey(e.startTs) === parisKey(e.startTs + e.durationMin * 60000) ? fmtHM(e.startTs + e.durationMin * 60000) : fmtDate(e.startTs + e.durationMin * 60000)}`), e.discord ? sub(`🎟️ Événement Discord${e.voiceName ? ` · 🔊 ${e.voiceName}` : ""}${e.remind ? " · ⏰ Rappels" : ""}`) : null),
           h("td", { class: "row-actions" }, rowBtn("✏️ Modifier", () => edit(e)), rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer l’événement « ${e.title} » ?`)) send({ action: "delete", id: e.id }); }, "danger")))))));
   }
   root.append(h("div", { class: "empty-state", text: "Chargement…" }));
