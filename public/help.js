@@ -112,12 +112,12 @@ const HELP_SECTIONS = {
     but: "Installer le bot sur un serveur déjà actif : donner les nouveaux rôles à ceux qui ont les anciens, sans passer membre par membre.",
     actions: [
       "Crée d’abord tes JDR et leurs groupes, avec les boutons en haut de la page.",
-      "Pour chaque ancien rôle, choisis ce qu’il devient : un rôle existant, un **nouveau rôle**, les **joueurs** ou les **MJ** d’un JDR, ou un **groupe**. **Garder ce rôle** lui donne seulement une fonction dans le bot.",
+      "Pour chaque ancien rôle, choisis ce qu’il devient : un rôle existant, un **nouveau rôle**, les **joueurs** ou les **MJ** d’un JDR, ou un **groupe**. **Garder ce rôle** lui donne seulement une fonction dans le bot. **Supprimer ce rôle** l’efface du serveur sans rien donner à la place.", "**Retirer et supprimer les anciens rôles** (option en bas) : chaque membre reçoit le nouveau rôle, puis l’ancien est supprimé.",
       "**Fonction dans le bot** : spectateur, staff, modérateur, CM, gestionnaire ou rôle notifié.",
       "**Salons existants** : renomme un salon ou range-le dans un JDR, il garde ses messages.",
       "**Simuler** montre tout ce qui va changer, sans rien modifier. **Lancer le transfert** l’applique."
     ],
-    bon: ["Les anciens rôles ne sont ni retirés ni supprimés : à toi de faire le ménage une fois le résultat vérifié.", "Le rôle du bot doit être au-dessus de tous les rôles à donner.", "Le transfert continue si tu fermes la page et reprend après un redémarrage du bot.", "**Tout annuler** remet le dernier transfert à zéro, tant qu’aucun ancien rôle n’a été supprimé."]
+    bon: ["Un ancien rôle est gardé si un membre n’a pas reçu le nouveau, si un accès n’a pas pu être recopié ou s’il sert encore au bot. La raison est affichée, et **Relancer** termine le travail.", "Si ton site donne des droits selon les rôles Discord, ajoute-y les nouveaux rôles avant de lancer.", "Le rôle du bot doit être au-dessus de tous les rôles à donner.", "Le transfert continue si tu fermes la page et reprend après un redémarrage du bot.", "**Tout annuler** remet le dernier transfert à zéro. Les rôles supprimés par le bot sont recréés et rendus à leurs membres, avec un nouvel identifiant. Ce n’est plus possible si tu supprimes toi-même un ancien rôle."]
   },
   "staff/jdr": {
     but: "Voir, créer et supprimer les JDR du serveur.",

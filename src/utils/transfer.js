@@ -1,6 +1,7 @@
 // ==================================================
 // Transfert d'un serveur existant (Admin › Transfert du serveur, panel web uniquement)
-// Ancien rôle -> nouveau rôle, joueurs / MJ d'un JDR ou groupe. Les anciens rôles ne sont jamais retirés ni supprimés.
+// Ancien rôle -> nouveau rôle, joueurs / MJ d'un JDR ou groupe, ou suppression.
+// cleanup : une fois le nouveau rôle reçu, l'ancien est retiré, puis supprimé quand plus personne n'en a besoin (tout est noté pour pouvoir annuler).
 //   compile() : vérifie la configuration et calcule ce qui va changer (aucune modification)
 //   start() / resume() / stop() / undo() : travail en arrière-plan, repris tout seul après un redémarrage
 // ==================================================
@@ -13,6 +14,8 @@ const { getGuildSettings, setTwitchRole, setSessionRole, setSocialRole } = requi
 const { getCmRoles } = require("../database/sessionRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { getKindRoles } = require("../database/accessRepository");
+const events = require("../database/eventRepository");
+const messages = require("./messages");
 const { listGroups, addMember, removeMember } = require("../database/groupRepository");
 const { giveGroupRole, ensureGroupRole, joinGroupThread, leaveGroupThread } = require("./groupRoles");
 const { refreshMjRole } = require("./mjRole");
@@ -28,6 +31,7 @@ const MAX_ERRORS = 60;
 
 // fonction d'un rôle dans le bot : libellé, commande qui l'ajoute, celle qui le retire, rôles actuels
 // single : un seul rôle possible, l'ancien réglage est remis en cas d'annulation
+const PERMS_FR = { Administrator: "Administrateur", ManageGuild: "Gérer le serveur", ManageRoles: "Gérer les rôles", ManageChannels: "Gérer les salons", ManageMessages: "Gérer les messages", ManageWebhooks: "Gérer les webhooks", KickMembers: "Expulser", BanMembers: "Bannir", ModerateMembers: "Exclure temporairement", MentionEveryone: "Mentionner tout le monde", ManageNicknames: "Gérer les pseudos", ViewAuditLog: "Voir les logs du serveur", ManageThreads: "Gérer les fils", MoveMembers: "Déplacer des membres", MuteMembers: "Rendre muet", DeafenMembers: "Mettre en sourdine", ManageEvents: "Gérer les événements", ManageGuildExpressions: "Gérer les émojis", ViewGuildInsights: "Voir les statistiques" };
 const FUNCTIONS = {
   gestion: { label: "Gestionnaire", add: "jdr_gestion_add", del: "jdr_gestion_del", power: true, list: async (g) => (await getGuild(g)).allowedRoles },
   staff: { label: "Staff", add: "jdr_staff_add", del: "jdr_staff_del", power: true, list: (g) => getKindRoles(g, "staff") },
@@ -74,7 +78,7 @@ async function state(guild) {
   return {
     // rôles des JDR et des groupes : déjà gérés par le bot, ils ne sont pas des « anciens rôles »
     roles: byPosition.filter(r => !world.roleIds.has(r.id)).map(r => ({
-      id: r.id, name: r.name, color: r.color ? r.hexColor : null, count: r.members.size, target: !r.managed && r.editable
+      id: r.id, name: r.name, color: r.color ? r.hexColor : null, count: r.members.size, target: !r.managed && r.editable, removable: !r.managed && r.editable
     })),
     jdrs: world.jdrs.map(j => ({ id: j.id, name: j.name, groups: world.groups.filter(g => g.jdr.id === j.id).map(g => ({ id: g.id, name: g.name })) })),
     channels: publicChannels(guild, world).sort((a, b) => { const x = order(a), y = order(b); return x[0] - y[0] || x[1] - y[1]; })
@@ -93,7 +97,7 @@ function clean(raw) {
     let to = null;
     if (kind === "role") to = { kind, id: id(r.to.id) };
     else if (kind === "new") to = { kind, name: String(r.to.name || "").trim().slice(0, 100) };
-    else if (kind === "keep") to = { kind };
+    else if (kind === "keep" || kind === "delete") to = { kind };
     else if (kind === "players" || kind === "mj") to = { kind, jdr: id(r.to.jdr) };
     else if (kind === "group") to = { kind, id: Number(r.to.id) || 0 };
     if (!from || !to) throw new PlanError("Configuration invalide : recharge la page");
@@ -110,13 +114,14 @@ function clean(raw) {
   if (new Set(roles.map(r => r.from)).size !== roles.length || new Set(channels.map(c => c.id)).size !== channels.length) {
     throw new PlanError("Un même rôle ou salon apparaît deux fois");
   }
-  return { roles, channels, copyAccess: raw?.copyAccess !== false, copyPerms: raw?.copyPerms !== false };
+  return { roles, channels, copyAccess: raw?.copyAccess !== false, copyPerms: raw?.copyPerms !== false, cleanup: raw?.cleanup === true };
 }
 
 // destination d'une ligne : { roleId, label, jdr, group } ; error si elle n'existe plus
 function resolve(guild, world, row, created = {}) {
   const { to } = row;
   if (to.kind === "keep") return { roleId: row.from, label: guild.roles.cache.get(row.from)?.name };
+  if (to.kind === "delete") return { roleId: null, label: "supprimé" };
   if (to.kind === "new") return { roleId: created[row.from] || null, label: to.name };
   if (to.kind === "role") {
     const role = to.id && guild.roles.cache.get(to.id);
@@ -133,12 +138,38 @@ function resolve(guild, world, row, created = {}) {
   return { roleId, jdr, label: `${to.kind === "mj" ? "MJ" : "Joueurs"} de ${jdr.name}` };
 }
 
+// lignes qui donnent un nouveau rôle
+const gives = (row) => row.to.kind !== "keep" && row.to.kind !== "delete";
+// lignes dont l'ancien rôle doit disparaître
+const removes = (plan, row) => row.to.kind === "delete" || (plan.cleanup && gives(row));
+
+// pourquoi cet ancien rôle ne peut pas être retiré ni supprimé (null : possible)
+// keepsAdmin : la personne qui lance garde ses droits d'administration grâce au nouveau rôle
+function undeletable(guild, member, role, keepsAdmin = false) {
+  if (role.managed) return "il est géré par Discord ou par un autre bot";
+  if (!role.editable) return "place le rôle du bot au-dessus de lui dans la liste des rôles Discord";
+  if (guild.members.me.roles.cache.has(role.id)) return "le bot porte ce rôle";
+  if (guild.ownerId === member.id) return null;
+  if (role.position >= member.roles.highest.position) return "il est au niveau de ton propre rôle ou au-dessus : seul quelqu’un de plus haut placé peut le supprimer";
+  if (!keepsAdmin && role.permissions.has("Administrator", false) && member.roles.cache.has(role.id) && !member.roles.cache.some(r => r.id !== role.id && r.permissions.has("Administrator", false))) return "tu perdrais tes droits d’administration";
+  return null;
+}
+// fonctions du bot qui reposent encore sur l'ancien rôle, sans que le nouveau les ait
+async function stillUsed(guild, roleId, targetId) {
+  const out = [];
+  for (const [key, f] of Object.entries(FUNCTIONS)) {
+    const ids = await f.list(guild.id);
+    if (ids.includes(roleId) && !(targetId && ids.includes(targetId))) out.push(key);
+  }
+  return out;
+}
+
 // membres concernés ; les bots ne deviennent ni joueurs ni MJ
 const membersOf = (guild, row) => [...(guild.roles.cache.get(row.from)?.members.values() || [])].filter(m => !m.user.bot || row.to.kind === "role" || row.to.kind === "new");
 
 // salons publics où l'ancien rôle a un réglage à recopier (les salons rangés dans un JDR prennent les accès du JDR)
 function copySources(guild, world, plan, row) {
-  if (!plan.copyAccess || row.to.kind === "keep") return [];
+  if (!plan.copyAccess || !gives(row)) return [];
   const moved = new Set(plan.channels.filter(c => c.jdr).map(c => c.id));
   return publicChannels(guild, world).filter(c => !moved.has(c.id) && c.permissionOverwrites?.cache.has(row.from));
 }
@@ -164,7 +195,8 @@ async function compile(guild, member, raw) {
   const world = await botWorld(guild);
   const me = guild.members.me;
   const reserved = await reservedRoles(guild);
-  const blockers = [], warnings = [], sensitive = [], roles = [], channels = [];
+  const blockers = [], warnings = [], sensitive = [], roles = [], channels = [], removals = [];
+  const [posts, coming] = [await messages.list(guild.id), await events.eventsAfter(guild.id, Date.now(), events.ALL)];
   const owner = guild.ownerId === member.id;
   const sources = new Set(plan.roles.filter(r => r.to.kind !== "keep").map(r => r.from));
   const single = new Map();
@@ -183,7 +215,7 @@ async function compile(guild, member, raw) {
     const target = t.roleId && guild.roles.cache.get(t.roleId);
     if (row.to.kind === "keep" && !row.fn) block("choisis sa fonction dans le bot, ou « Ne rien faire »");
     if (row.to.kind === "new" && !row.to.name) block("donne un nom au nouveau rôle");
-    if (row.to.kind !== "keep" && target) {
+    if (gives(row) && target) {
       if (target.id === from.id) block("l’ancien et le nouveau rôle sont le même");
       // sinon les membres passeraient d'un rôle à l'autre en chaîne
       else if (sources.has(target.id)) block(`« ${target.name} » est aussi un ancien rôle à transférer`);
@@ -196,7 +228,7 @@ async function compile(guild, member, raw) {
       single.set(row.fn, name);
     }
 
-    const people = row.to.kind === "keep" ? [] : membersOf(guild, row);
+    const people = gives(row) ? membersOf(guild, row) : [];
     const give = people.filter(m => !target || !m.roles.cache.has(target.id)).length;
     const access = copySources(guild, world, plan, row);
     if (access.length && !me.permissions.has("Administrator")) {
@@ -211,13 +243,34 @@ async function compile(guild, member, raw) {
     if (row.to.kind === "new" && plan.copyPerms && (from.permissions.bitfield & ~grantable(guild)) !== 0n) {
       warnings.push(`« ${t.label} » : certaines permissions de « ${name} » ne seront pas reprises, le bot ne les possède pas`);
     }
-    if (row.to.kind === "new" && guild.roles.cache.some(r => r.name.toLowerCase() === row.to.name.toLowerCase())) {
+    if (row.to.kind === "new" && guild.roles.cache.some(r => !(plan.cleanup && sources.has(r.id)) && r.name.toLowerCase() === row.to.name.toLowerCase())) {
       warnings.push(`Un rôle « ${row.to.name} » existe déjà : tu en auras deux du même nom jusqu’au ménage`);
     }
-    if (row.to.kind === "mj" || FUNCTIONS[row.fn]?.power || newPowers || (target && row.to.kind !== "keep" && (powers(target) || reserved.has(target.id)))) {
-      sensitive.push({ from: name, to: t.label, count: row.to.kind === "keep" ? from.members.size : people.length });
+    if (row.to.kind === "mj" || FUNCTIONS[row.fn]?.power || newPowers || (target && gives(row) && (powers(target) || reserved.has(target.id)))) {
+      sensitive.push({ from: name, to: t.label, count: !gives(row) ? from.members.size : people.length });
     }
-    roles.push({ from: name, to: t.label, kind: row.to.kind, fn: row.fn ? FUNCTIONS[row.fn].label : null, people: people.length, give, access: access.map(c => c.name) });
+    let removal = null;
+    if (removes(plan, row)) {
+      const erase = row.to.kind === "delete";
+      const next = target ? target.permissions.bitfield : row.to.kind === "new" && plan.copyPerms ? from.permissions.bitfield & grantable(guild) : 0n;
+      const used = (await stillUsed(guild, from.id, target?.id)).filter(k => k !== row.fn).map(k => FUNCTIONS[k].label);
+      const reason = undeletable(guild, member, from, (next & 8n) !== 0n) || (used.length ? `il sert encore au bot (${used.join(", ")})` : null);
+      const bots = erase || ["role", "new"].includes(row.to.kind) ? 0 : from.members.filter(m => m.user.bot).size;
+      if (reason && erase) block(`impossible de le supprimer, ${reason}`);
+      else if (reason) warnings.push(`« ${name} » sera gardé, et ses membres aussi garderont ce rôle : ${reason}${used.length ? ". Choisis cette fonction sur sa ligne pour la donner au nouveau rôle" : ""}`);
+      else if (bots) warnings.push(`« ${name} » : ${bots} bot(s) garderont ce rôle, il ne sera pas supprimé`);
+      removal = reason ? "kept" : bots ? "removed" : "deleted";
+      if (!reason) {
+        const lost = erase ? [] : DANGER.filter(p => from.permissions.has(p, false) && (next & (p | 8n)) === 0n);
+        if (lost.length) warnings.push(`« ${name} » → « ${t.label} » : les membres perdront des permissions du serveur (${new PermissionsBitField(lost).toArray().map(n => PERMS_FR[n] || n).join(", ")})`);
+        const seen = publicChannels(guild, world).filter(c => c.permissionOverwrites?.cache.get(from.id)?.allow.has("ViewChannel"));
+        if (seen.length && (erase || !plan.copyAccess)) warnings.push(`« ${name} » donne accès à ${seen.length} salon(s) (${seen.slice(0, 6).map(c => `#${c.name}`).join(", ")}${seen.length > 6 ? "…" : ""}) : ses membres pourront les perdre`);
+        const places = [...posts.filter(p => p.data.roles?.includes(from.id)).map(p => `message « ${p.name} »`), ...coming.filter(e => e.mention === from.id).map(e => `événement « ${e.title} »`)];
+        if (places.length) warnings.push(`« ${name} » est utilisé ailleurs dans le bot : ${places.join(", ")}. Choisis-y le nouveau rôle après le transfert`);
+        removals.push({ from: name, count: from.members.size - bots, erase, stays: bots > 0 });
+      }
+    }
+    roles.push({ removal, from: name, to: t.label, kind: row.to.kind, fn: row.fn ? FUNCTIONS[row.fn].label : null, people: people.length, give, access: access.map(c => c.name) });
   }
 
   if ((plan.channels.length) && !me.permissions.has("ManageChannels")) blockers.push("Le bot n’a pas la permission « Gérer les salons »");
@@ -240,7 +293,7 @@ async function compile(guild, member, raw) {
   const fresh = plan.roles.filter(r => r.to.kind === "new").length;
   if (guild.roles.cache.size + fresh > 250) blockers.push("Discord limite un serveur à 250 rôles : fais d’abord un peu de ménage");
 
-  return { plan, blockers, warnings, sensitive, roles, channels, totals: { created: fresh, give: roles.reduce((n, r) => n + r.give, 0), access: roles.reduce((n, r) => n + r.access.length, 0), channels: channels.length } };
+  return { plan, blockers, warnings, sensitive, removals, roles, channels, totals: { created: fresh, give: roles.reduce((n, r) => n + r.give, 0), access: roles.reduce((n, r) => n + r.access.length, 0), channels: channels.length } };
 }
 
 // ---------- travail en arrière-plan ----------
@@ -288,7 +341,9 @@ async function forward(guild, t, job) {
   if (!member || !isAdmin({ member })) { track.fail("La personne qui a lancé le transfert n’est plus administratrice : transfert en pause"); return false; }
   await loadMembers(guild);
   let world = await botWorld(guild);
-  const attempt = async (label, fn) => { try { await fn(); } catch (err) { console.log("[TRANSFERT]", label, err.message); track.fail(`${label} : ${why(err)}`); } };
+  const attempt = async (label, fn) => { try { await fn(); return true; } catch (err) { console.log("[TRANSFERT]", label, err.message); track.fail(`${label} : ${why(err)}`); return false; } };
+  const unsafe = new Set(); // anciens rôles à garder : un accès ou une fonction n'a pas pu être repris
+  const received = new Set(); // « ancien rôle:membre » : a bien tout reçu
   const step = async (text) => { track.p.step = text; await track.save(true); };
   const nameOf = (rid) => guild.roles.cache.get(rid)?.name || "rôle supprimé";
 
@@ -298,7 +353,7 @@ async function forward(guild, t, job) {
     if (job.stop) return false;
     if (guild.roles.cache.has(created[row.from])) continue;
     const from = guild.roles.cache.get(row.from);
-    if (!from) { track.fail(`« ${row.to.name} » : l’ancien rôle n’existe plus`); continue; }
+    if (!from) { if (row.from in created) continue; track.fail(`« ${row.to.name} » : l’ancien rôle n’existe plus`); continue; }
     await attempt(`Création de « ${row.to.name} »`, async () => {
       const role = await guild.roles.create({
         name: row.to.name, color: from.color, hoist: from.hoist, mentionable: from.mentionable, reason: REASON,
@@ -320,11 +375,12 @@ async function forward(guild, t, job) {
     const { roleId } = resolve(guild, world, row, created);
     if (!roleId || !guild.roles.cache.has(roleId)) continue;
     const f = FUNCTIONS[row.fn];
-    await attempt(`Fonction « ${f.label} » pour « ${nameOf(roleId)} »`, async () => {
+    const done = await attempt(`Fonction « ${f.label} » pour « ${nameOf(roleId)} »`, async () => {
       const before = await f.list(guild.id);
       if (before.includes(roleId)) return;
       await logged(id, "fn", row.fn, roleId, { before: before[0] || null }, () => f.add ? command(guild, member, f.add, { role: roleId }) : f.single(guild.id, roleId));
     });
+    if (!done) unsafe.add(row.from);
   }
 
   // 3. salons : nouveau nom, rangement dans un JDR
@@ -357,15 +413,16 @@ async function forward(guild, t, job) {
       const x = merged(ch, row.from, roleId);
       if (x.same) continue;
       const old = ch.permissionOverwrites.cache.get(roleId);
-      await attempt(`Accès de « ${nameOf(roleId)} » à #${ch.name}`, () => logged(id, "access", ch.id, roleId,
+      const done = await attempt(`Accès de « ${nameOf(roleId)} » à #${ch.name}`, () => logged(id, "access", ch.id, roleId,
         old ? { allow: String(old.allow.bitfield), deny: String(old.deny.bitfield) } : null,
         () => ch.permissionOverwrites.create(roleId, toOptions(x.allow, x.deny), { reason: REASON })));
+      if (!done) unsafe.add(row.from);
       await track.save();
     }
   }
 
-  // 5. membres : on ajoute, on ne retire jamais l'ancien rôle
-  const work = plan.roles.filter(r => r.to.kind !== "keep").map(row => ({ row, people: membersOf(guild, row) }));
+  // 5. membres : on ajoute d'abord, rien n'est retiré à cette étape
+  const work = plan.roles.filter(r => gives(r) && guild.roles.cache.has(r.from)).map(row => ({ row, people: membersOf(guild, row) }));
   track.p.total = work.reduce((n, w) => n + w.people.length, 0);
   await step("Attribution des rôles");
   const touched = new Map();
@@ -378,7 +435,7 @@ async function forward(guild, t, job) {
     }
     for (const m of people) {
       if (job.stop) return false;
-      await attempt(`${m.displayName} → ${target.label}`, async () => {
+      const done = await attempt(`${m.displayName} → ${target.label}`, async () => {
         const { jdr, group } = target;
         const give = (roleId) => (m.roles.cache.has(roleId) ? null : logged(id, "role", m.id, roleId, null, () => m.roles.add(roleId, REASON)));
         if (row.to.kind === "role" || row.to.kind === "new") return give(target.roleId);
@@ -402,14 +459,102 @@ async function forward(guild, t, job) {
           }
         }
       });
+      if (done) received.add(`${row.from}:${m.id}`);
       track.p.done++;
       await track.save();
     }
   }
 
+  if (!(await cleanOld(guild, t, job, { member, attempt, step, unsafe, received }))) return false;
+
   // fiches du forum (places, nombre de joueurs)
   for (const jdr of touched.values()) await syncJdrPost(guild, jdr).catch(err => console.log("[TRANSFERT] forum :", err.message));
   return true;
+}
+
+// 6. anciens rôles : supprimé d'un coup si tous ses membres ont reçu le nouveau, sinon retiré à ceux qui l'ont reçu
+async function cleanOld(guild, t, job, { member, attempt, step, unsafe, received }) {
+  const { plan, created, id } = t, { p } = job.track;
+  p.kept = {}; // rôle -> raison, affichée dans le panel
+  const rows = plan.roles.filter(r => removes(plan, r) && guild.roles.cache.has(r.from));
+  if (!rows.length) return true;
+  await step("Retrait des anciens rôles");
+  const world = await botWorld(guild);
+  for (const row of rows) {
+    if (job.stop) return false;
+    const role = guild.roles.cache.get(row.from), erase = row.to.kind === "delete";
+    const target = resolve(guild, world, row, created);
+    const used = erase || guild.roles.cache.has(target.roleId) ? (await stillUsed(guild, role.id, target.roleId)).map(k => FUNCTIONS[k].label) : [];
+    const reason = !erase && !guild.roles.cache.has(target.roleId) ? "le nouveau rôle est absent"
+      : unsafe.has(role.id) ? "un accès ou une fonction n’a pas pu être repris"
+      : undeletable(guild, member, role) || (used.length ? `il sert encore au bot (${used.join(", ")})` : null);
+    if (reason) { p.kept[role.id] = reason; continue; }
+
+    const left = erase ? [] : [...role.members.values()].filter(m => !received.has(`${role.id}:${m.id}`));
+    if (!left.length) {
+      const fns = [];
+      // salons rangés par le transfert : leurs accès d'origine sont déjà notés avec le salon
+      const moved = new Set((await repo.readLog(id)).filter(l => l.kind === "channel" && l.data.moved).map(l => l.a));
+      for (const [key, f] of Object.entries(FUNCTIONS)) if (!f.single && (await f.list(guild.id)).includes(role.id)) fns.push(key);
+      const data = {
+        name: role.name, color: role.color, hoist: role.hoist, mentionable: role.mentionable, permissions: String(role.permissions.bitfield), position: role.position, fns,
+        members: [...role.members.keys()],
+        overwrites: guild.channels.cache.filter(c => !moved.has(c.id) && c.permissionOverwrites?.cache.has(role.id)).map(c => { const o = c.permissionOverwrites.cache.get(role.id); return { ch: c.id, allow: String(o.allow.bitfield), deny: String(o.deny.bitfield) }; })
+      };
+      const ok = await attempt(`Suppression de « ${role.name} »`, async () => {
+        const fresh = await repo.addLog(id, "del", role.id, "", data);
+        try {
+          for (const key of fns) await command(guild, member, FUNCTIONS[key].del, { role: role.id });
+          await role.delete(REASON);
+        } catch (err) {
+          if (fresh && !fns.length) await repo.removeLog(id, "del", role.id); // sinon gardé : l'annulation remettra les fonctions
+          throw err;
+        }
+      });
+      if (!ok) p.kept[role.id] = "Discord a refusé la suppression";
+      await job.track.save();
+      continue;
+    }
+    const bots = left.filter(m => m.user.bot).length;
+    p.kept[role.id] = [left.length - bots ? `${left.length - bots} membre(s) n’ont pas reçu le nouveau rôle` : "", bots ? `${bots} bot(s) l’ont encore` : ""].filter(Boolean).join(", ");
+    const out = [...role.members.values()].filter(m => received.has(`${role.id}:${m.id}`));
+    p.total += out.length;
+    for (const m of out) {
+      if (job.stop) return false;
+      await attempt(`${m.displayName} : retrait de « ${role.name} »`, () => logged(id, "take", m.id, role.id, null, () => m.roles.remove(role.id, REASON)));
+      p.done++;
+      await job.track.save();
+    }
+  }
+  return true;
+}
+
+// annulation d'une suppression : le rôle est recréé (Discord lui donne un nouvel identifiant) et rendu à ses membres
+async function restoreRole(guild, t, l, member, track) {
+  const d = l.data, key = `old:${l.a}`;
+  let role = guild.roles.cache.get(l.a) || guild.roles.cache.get(t.created[key]);
+  if (!role) {
+    role = await guild.roles.create({ name: d.name, color: d.color, hoist: d.hoist, mentionable: d.mentionable, permissions: BigInt(d.permissions) & grantable(guild), reason: `${REASON} : annulation` });
+    t.created[key] = role.id;
+    await repo.setCreated(t.id, t.created);
+  }
+  const top = Math.min(d.position, guild.members.me.roles.highest.position - 1);
+  if (top > 0) await role.setPosition(top).catch(() => {});
+  let failed = null;
+  const attempt = async (fn) => { try { await fn(); } catch (err) { if (err.code !== 10007) failed = err; } };
+  for (const o of d.overwrites) {
+    const ch = guild.channels.cache.get(o.ch);
+    if (ch) await attempt(() => ch.permissionOverwrites.create(role.id, toOptions(BigInt(o.allow), BigInt(o.deny)), { reason: `${REASON} : annulation` }));
+  }
+  for (const k of d.fns) if (!(await FUNCTIONS[k].list(guild.id)).includes(role.id)) await attempt(() => command(guild, member, FUNCTIONS[k].add, { role: role.id }));
+  track.p.total += d.members.length;
+  for (const uid of d.members) {
+    const m = guild.members.cache.get(uid);
+    if (m && !m.roles.cache.has(role.id)) await attempt(() => m.roles.add(role.id, `${REASON} : annulation`));
+    track.p.done++;
+    await track.save();
+  }
+  if (failed) throw failed; // reste noté : réessayer reprend le même rôle
 }
 
 // annulation : du dernier changement au premier ; ce qui échoue reste noté pour pouvoir réessayer
@@ -417,7 +562,10 @@ async function backward(guild, t, job) {
   const { id } = t;
   const track = job.track;
   const member = await guild.members.fetch({ user: job.userId || t.userId, force: true }).catch(() => null);
+  await loadMembers(guild);
   const log = await repo.readLog(id);
+  const now = (rid) => (guild.roles.cache.has(rid) ? rid : t.created[`old:${rid}`] || rid); // rôle recréé pendant l'annulation
+  const gone = new Set(log.filter(l => l.kind === "del").map(l => l.a));
   const created = new Set(log.filter(l => l.kind === "create").map(l => l.a));
   const world = await botWorld(guild);
   const mjRoles = new Set(world.jdrs.map(j => j.mjRoleId)), touched = new Map();
@@ -425,7 +573,11 @@ async function backward(guild, t, job) {
 
   for (const l of log) {
     try {
-      if (l.kind === "role") {
+      if (l.kind === "del") await restoreRole(guild, t, l, member, track);
+      else if (l.kind === "take") {
+        const m = await guild.members.fetch(l.a).catch(() => null);
+        if (m && !m.roles.cache.has(now(l.b))) await m.roles.add(now(l.b), `${REASON} : annulation`);
+      } else if (l.kind === "role") {
         const m = await guild.members.fetch(l.a).catch(() => null);
         // rôle créé par le transfert : sa suppression, plus bas, le retire à tout le monde d'un coup
         if (m && !created.has(l.b) && guild.roles.cache.has(l.b)) {
@@ -450,8 +602,10 @@ async function backward(guild, t, job) {
         if (ch) {
           const edit = { name: l.data.name, reason: `${REASON} : annulation` };
           if (l.data.moved) {
+            // ancien rôle pas encore recréé : le salon attend, sinon cet accès serait perdu
+            if (l.data.overwrites.some(o => gone.has(o.id) && !guild.roles.cache.has(now(o.id)))) throw new Error("un ancien rôle n’est pas encore recréé");
             edit.parent = guild.channels.cache.has(l.data.parent) ? l.data.parent : null;
-            edit.permissionOverwrites = l.data.overwrites.filter(o => o.type === 1 || guild.roles.cache.has(o.id)).map(o => ({ ...o, allow: BigInt(o.allow), deny: BigInt(o.deny) }));
+            edit.permissionOverwrites = l.data.overwrites.map(o => ({ ...o, id: now(o.id) })).filter(o => o.type === 1 || guild.roles.cache.has(o.id)).map(o => ({ ...o, allow: BigInt(o.allow), deny: BigInt(o.deny) }));
           }
           await ch.edit(edit);
         }
@@ -459,7 +613,7 @@ async function backward(guild, t, job) {
         const f = FUNCTIONS[l.a];
         if (f.single) {
           // réglage changé depuis par quelqu'un : on n'y touche pas
-          if ((await f.list(guild.id)).includes(l.b)) await f.single(guild.id, l.data?.before || null);
+          if ((await f.list(guild.id)).includes(l.b)) await f.single(guild.id, l.data?.before ? now(l.data.before) : null);
         } else if (guild.roles.cache.has(l.b)) await command(guild, member, f.del, { role: l.b });
       } else if (l.kind === "create") {
         await guild.roles.cache.get(l.a)?.delete(`${REASON} : annulation`);
@@ -467,7 +621,7 @@ async function backward(guild, t, job) {
       await repo.removeLog(id, l.kind, l.a, l.b);
     } catch (err) {
       console.log("[TRANSFERT] annulation", l.kind, err.message);
-      track.fail(`${{ role: "Retrait d’un rôle", access: "Accès d’un salon", channel: "Salon", fn: "Fonction du bot", create: "Suppression d’un rôle créé", player: "Joueur", group: "Groupe" }[l.kind]} : ${why(err)}`);
+      track.fail(`${{ del: "Rôle supprimé à recréer", take: "Ancien rôle à rendre", role: "Retrait d’un rôle", access: "Accès d’un salon", channel: "Salon", fn: "Fonction du bot", create: "Suppression d’un rôle créé", player: "Joueur", group: "Groupe" }[l.kind]} : ${why(err)}`);
     }
     track.p.done++;
     await track.save();
@@ -494,7 +648,7 @@ async function launch(guild, t, job, undoing) {
     const n = await repo.countLog(t.id);
     record(guild, "roles", {
       title: undoing ? "Transfert du serveur annulé" : ok ? "Transfert du serveur terminé" : "Transfert du serveur en pause",
-      text: (undoing ? "↩️ Les changements du transfert ont été retirés" : `✅ ${n.create || 0} rôle(s) créé(s), ${n.role || 0} attribution(s), ${n.channel || 0} salon(s) modifié(s)`) + (job.track.p.failed ? `\n${job.track.p.failed} échec(s), détail dans le panel` : ""),
+      text: (undoing ? "↩️ Les changements du transfert ont été retirés" : `✅ ${n.create || 0} rôle(s) créé(s), ${n.role || 0} attribution(s), ${n.channel || 0} salon(s) modifié(s)${n.del ? `, ${n.del} ancien(s) rôle(s) supprimé(s)` : ""}`) + (job.track.p.failed ? `\n${job.track.p.failed} échec(s), détail dans le panel` : ""),
       userId: job.userId || t.userId, web: true
     });
   } catch (err) {
@@ -525,7 +679,7 @@ const start = (guild, member, raw, confirmed) => begin(guild, member.id, async (
   if (last?.status === "stopped") throw new PlanError("Le transfert précédent n’est pas fini : reprends-le ou annule-le d’abord");
   const c = await compile(guild, member, raw);
   if (c.blockers.length) throw new PlanError(c.blockers.join("\n"));
-  if (c.sensitive.length && confirmed !== true) throw new PlanError("Confirme les rôles à pouvoirs avant de lancer le transfert");
+  if ((c.sensitive.length || c.removals.length) && confirmed !== true) throw new PlanError("Confirme les rôles à pouvoirs et les suppressions avant de lancer le transfert");
   return repo.getTransfer(await repo.createTransfer(guild.id, member.id, c.plan));
 });
 
@@ -539,8 +693,9 @@ const resume = (guild, member) => begin(guild, member.id, async () => {
 const undo = (guild, member) => begin(guild, member.id, async () => {
   const t = await repo.lastTransfer(guild.id);
   if (!t || !["stopped", "done", "undo_partial"].includes(t.status)) throw new PlanError("Aucun transfert à annuler");
-  // sans l'ancien rôle, annuler laisserait les membres sans rien
-  if (t.plan.roles.some(r => !guild.roles.cache.has(r.from))) throw new PlanError("Un ancien rôle a déjà été supprimé : l’annulation laisserait des membres sans rôle, elle n’est plus possible");
+  // ancien rôle supprimé à la main : le bot n'a pas de quoi le recréer, annuler laisserait les membres sans rien
+  const saved = new Set((await repo.readLog(t.id)).filter(l => l.kind === "del").map(l => l.a));
+  if (t.plan.roles.some(r => !guild.roles.cache.has(r.from) && !saved.has(r.from) && !t.created[`old:${r.from}`])) throw new PlanError("Un ancien rôle a été supprimé à la main : l’annulation laisserait des membres sans rôle, elle n’est plus possible");
   await repo.setStatus(t.id, "undoing");
   return t;
 }, true);
@@ -556,7 +711,7 @@ async function summary(guild) {
   const t = await repo.lastTransfer(guild.id);
   if (!t) return null;
   const job = jobs.get(guild.id);
-  const out = { id: t.id, createdTs: t.createdTs, status: t.status, stopping: !!job?.stop, progress: job?.track?.p || t.progress, counts: await repo.countLog(t.id), old: [] };
+  const out = { id: t.id, createdTs: t.createdTs, status: t.status, stopping: !!job?.stop, progress: job?.track?.p || t.progress, counts: await repo.countLog(t.id), cleanup: t.plan.cleanup, old: [] };
   if (t.status !== "done") return out;
 
   // ménage : anciens rôles, membres qui n'ont pas reçu le nouveau, réglages du bot qui s'en servent encore
@@ -566,7 +721,7 @@ async function summary(guild) {
     const role = guild.roles.cache.get(row.from);
     if (!role) continue;
     const target = resolve(guild, world, row, t.created);
-    out.old.push({ name: role.name, to: target.label || "?", missing: membersOf(guild, row).filter(m => !target.roleId || !m.roles.cache.has(target.roleId)).length,
+    out.old.push({ kept: removes(t.plan, row) ? out.progress?.kept?.[role.id] || "à relancer" : null, name: role.name, to: target.label || "?", missing: row.to.kind === "delete" ? 0 : membersOf(guild, row).filter(m => !target.roleId || !m.roles.cache.has(target.roleId)).length,
       used: uses.filter(u => u.ids.includes(role.id)).map(u => u.label) });
   }
   return out;

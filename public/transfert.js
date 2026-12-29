@@ -16,7 +16,7 @@ function transfertView() {
   const root = h("div", { "data-transfert": "1" });
   const key = `jdr-transfert-${state.gid}`;
   const path = `/guilds/${state.gid}/transfert`;
-  let data = null, draft = { roles: {}, channels: {}, copyAccess: true, copyPerms: true };
+  let data = null, draft = { roles: {}, channels: {}, copyAccess: true, copyPerms: true, cleanup: true };
   // brouillon gardé dans ce navigateur : une longue liste ne se perd pas en changeant de page
   try { draft = { ...draft, ...JSON.parse(localStorage.getItem(key)) }; } catch {}
   const track = h("div"), form = h("div"), result = h("div");
@@ -32,10 +32,10 @@ function transfertView() {
   // valeur d'une liste déroulante <-> destination envoyée au bot
   const toTarget = (d) => {
     const [kind, id] = d.to.split(":");
-    return kind === "new" ? { kind, name: d.name } : kind === "keep" ? { kind } : kind === "role" ? { kind, id } : kind === "group" ? { kind, id: Number(id) } : { kind, jdr: id };
+    return kind === "new" ? { kind, name: d.name } : kind === "keep" || kind === "delete" ? { kind } : kind === "role" ? { kind, id } : kind === "group" ? { kind, id: Number(id) } : { kind, jdr: id };
   };
   const plan = () => ({
-    copyAccess: draft.copyAccess, copyPerms: draft.copyPerms,
+    copyAccess: draft.copyAccess, copyPerms: draft.copyPerms, cleanup: draft.cleanup,
     roles: data.roles.filter(r => draft.roles[r.id]?.to).map(r => ({ from: r.id, to: toTarget(draft.roles[r.id]), fn: draft.roles[r.id].fn || null })),
     channels: data.channels.filter(c => draft.channels[c.id]?.name || draft.channels[c.id]?.jdr).map(c => ({ id: c.id, ...draft.channels[c.id] }))
   });
@@ -58,19 +58,19 @@ function transfertView() {
     track.replaceChildren(h("div", { class: "card cmd" },
       h("h3", { text: TR_STATUS[t.status] }),
       active ? h("div", {}, bar, sub(`${p.step}${p.total ? ` — ${p.done} / ${p.total}` : ""}. Tu peux fermer cette page, le bot continue.`)) : null,
-      t.status !== "undone" ? h("p", { text: `${n.create || 0} rôle(s) créé(s) · ${n.role || 0} attribution(s) · ${n.access || 0} accès de salon recopié(s) · ${n.channel || 0} salon(s) modifié(s)` }) : null,
+      t.status !== "undone" ? h("p", { text: `${n.create || 0} rôle(s) créé(s) · ${n.role || 0} attribution(s) · ${n.access || 0} accès de salon recopié(s) · ${n.channel || 0} salon(s) modifié(s)${n.del ? ` · ${n.del} ancien(s) rôle(s) supprimé(s)` : ""}${n.take ? ` · ${n.take} retrait(s)` : ""}` }) : null,
       p.failed ? h("details", { open: !active }, h("summary", { text: `⚠️ ${p.failed} échec(s)` }), h("ul", {}, p.errors.map(e => h("li", { text: e })))) : null,
       t.old.length ? h("div", {},
-        h("h4", { text: "🧹 Anciens rôles à supprimer sur Discord" }),
-        sub("Vérifie le résultat avant : une fois un ancien rôle supprimé, l’annulation n’est plus possible."),
+        h("h4", { text: t.cleanup || t.old.some(o => o.kept) ? "🧹 Anciens rôles encore présents" : "🧹 Anciens rôles à supprimer sur Discord" }),
+        sub("Si tu supprimes toi-même un ancien rôle dans Discord, l’annulation n’est plus possible."),
         h("ul", {}, t.old.map(o => h("li", {}, h("strong", { text: o.name }), ` → ${o.to} : `,
-          o.missing ? `⚠️ ${o.missing} membre(s) sans le nouveau rôle` : "✅ tout le monde a le nouveau rôle",
-          o.used.length ? ` · ⚠️ encore utilisé par le bot (${o.used.join(", ")})` : "")))) : null,
+          o.kept ? `⚠️ gardé, ${o.kept}` : o.missing ? `⚠️ ${o.missing} membre(s) sans le nouveau rôle` : "✅ tout le monde a le nouveau rôle",
+          o.used.length && !o.kept ? ` · ⚠️ encore utilisé par le bot (${o.used.join(", ")})` : "")))) : null,
       h("div", { class: "actions" },
         t.status === "running" ? act("stop", t.stopping ? "Pause demandée…" : "⏸️ Mettre en pause", "") : null,
         t.status === "stopped" ? act("resume", "▶️ Reprendre", "primary") : null,
-        t.status === "done" && (p.failed || t.old.some(o => o.missing)) ? act("resume", "🔁 Relancer pour les membres manquants", "primary") : null,
-        canUndo ? act("undo", "↩️ Tout annuler", "danger", "Annuler le transfert ? Les rôles donnés et créés, les accès et les salons modifiés reviennent à leur état d’avant.") : null)));
+        t.status === "done" && (p.failed || t.old.some(o => o.missing || o.kept)) ? act("resume", "🔁 Relancer ce qui manque", "primary") : null,
+        canUndo ? act("undo", "↩️ Tout annuler", "danger", `Annuler le transfert ? Les rôles donnés et créés, les accès et les salons modifiés reviennent à leur état d’avant.${n.del ? " Les rôles supprimés sont recréés et rendus à leurs membres : ils ont un nouvel identifiant." : ""}`) : null)));
   }
 
   let timer = null;
@@ -98,6 +98,7 @@ function transfertView() {
     const to = h("select", { "aria-label": `Nouveau rôle pour ${r.name}` },
       h("option", { value: "" }, "— Ne rien faire —"), h("option", { value: "new" }, "✨ Créer un nouveau rôle"),
       h("option", { value: "keep" }, "📌 Garder ce rôle, lui donner une fonction"),
+      r.removable ? h("option", { value: "delete" }, "🗑️ Supprimer ce rôle") : null,
       h("optgroup", { label: "Rôles existants" }, data.roles.filter(x => x.target && x.id !== r.id).map(x => h("option", { value: `role:${x.id}` }, x.name))), jdrGroups());
     const name = h("input", { type: "text", maxlength: 100, "aria-label": `Nom du nouveau rôle pour ${r.name}` });
     const fn = h("select", { "aria-label": `Fonction dans le bot pour ${r.name}` }, h("option", { value: "" }, "— Aucune —"), data.functions.map(f => h("option", { value: f.key }, f.label)));
@@ -153,7 +154,7 @@ function transfertView() {
       const r = await post({ action: "preview", plan: sent });
       const sure = h("input", { type: "checkbox" });
       const go = h("button", { class: "btn primary", type: "button", onclick: async () => {
-        if (r.sensitive.length && !sure.checked) return toast("Coche d’abord la confirmation des rôles à pouvoirs", "err");
+        if ((r.sensitive.length || r.removals.length) && !sure.checked) return toast("Coche d’abord la confirmation", "err");
         go.disabled = true;
         try {
           const x = await post({ action: "start", plan: sent, confirmed: sure.checked });
@@ -164,11 +165,13 @@ function transfertView() {
       const list = (title, items) => (items.length ? [h("h4", { text: title }), h("ul", {}, items.map(i => h("li", { text: i })))] : null);
       result.replaceChildren(h("div", { class: "card cmd" }, h("h3", { text: "🔍 Simulation (rien n’a encore changé)" }),
         list("⛔ À corriger avant de lancer", r.blockers), list("⚠️ À savoir", r.warnings),
-        list("Rôles", r.roles.map(x => (x.kind === "keep" ? `${x.from} : gardé` : `${x.from} → ${x.to}${x.kind === "new" ? " (créé)" : ""} : ${x.give} membre(s) le recevront${x.people - x.give ? `, ${x.people - x.give} l’ont déjà` : ""}`)
+        list("Rôles", r.roles.map(x => (x.kind === "keep" ? `${x.from} : gardé` : x.kind === "delete" ? `${x.from} : 🗑️ supprimé` : `${x.from} → ${x.to}${x.kind === "new" ? " (créé)" : ""} : ${x.give} membre(s) le recevront${x.people - x.give ? `, ${x.people - x.give} l’ont déjà` : ""}`)
+          + (x.kind === "delete" ? "" : { deleted: " · ancien rôle retiré puis supprimé", removed: " · ancien rôle retiré", kept: " · ⚠️ ancien rôle gardé" }[x.removal] || "")
           + (x.fn ? ` · fonction ${x.fn}` : "") + (x.access.length ? ` · accès recopiés dans ${x.access.length} salon(s) : ${x.access.slice(0, 6).join(", ")}${x.access.length > 6 ? "…" : ""}` : ""))),
         list("Salons", r.channels.map(x => x.from + (x.to ? ` → renommé « ${x.to} »` : "") + (x.jdr ? ` → rangé dans ${x.jdr}, avec les accès de ce JDR` : ""))),
-        r.sensitive.length ? h("div", { class: "tr-power" }, list("👑 Rôles à pouvoirs", r.sensitive.map(x => `${x.from} → ${x.to} : ${x.count} membre(s)`)),
-          h("label", { class: "check" }, sure, " J’ai vérifié : ces membres doivent bien recevoir ces droits")) : null,
+        r.sensitive.length || r.removals.length ? h("div", { class: "tr-power" }, list("👑 Rôles à pouvoirs", r.sensitive.map(x => `${x.from} → ${x.to} : ${x.count} membre(s)`)),
+          list("🗑️ Anciens rôles retirés et supprimés", r.removals.map(x => `${x.from} : ${x.count} membre(s)${x.erase ? ", sans nouveau rôle à la place" : x.stays ? " le perdent, mais le rôle reste sur le serveur" : ""}`)),
+          h("label", { class: "check" }, sure, ` J’ai vérifié ${[r.sensitive.length && "les droits donnés", r.removals.length && "les rôles retirés ou supprimés"].filter(Boolean).join(" et ")}`)) : null,
         r.blockers.length ? null : h("div", { class: "actions" }, go)));
       result.scrollIntoView({ behavior: "smooth" });
     } catch (err) { fail(err); }
@@ -189,13 +192,14 @@ function transfertView() {
         h("div", { class: "tbl-head" }, h("h3", { text: "🏷️ Ancien rôle → nouveau rôle" }), h("span", { class: "grow" }),
           btn("🎭 Créer un JDR", () => openCommand("jdr_create", { onDone: load })), btn("👥 Créer un groupe", () => openCommand("jdr_groupe_add", { onDone: load })), btn("🪄 Proposer", suggest),
           btn("Tout vider", () => { if (confirm("Vider toutes les correspondances ?")) { draft.roles = {}; draft.channels = {}; changed(); drawForm(); } })),
-        sub("Les membres gardent leur ancien rôle : le bot ajoute seulement le nouveau. Crée d’abord tes JDR et groupes pour pouvoir y envoyer leurs joueurs."),
+        sub("Le bot donne le nouveau rôle, puis retire et supprime l’ancien si l’option du bas est activée. Crée d’abord tes JDR et groupes pour pouvoir y envoyer leurs joueurs."),
         table(["Ancien rôle", "Devient", "Fonction dans le bot"], data.roles.map(roleRow))),
       h("details", { class: "card cmd tablecard", open: Object.values(draft.channels).some(c => c.name || c.jdr) },
         h("summary", {}, h("strong", { text: "📁 Salons existants : renommer, ranger dans un JDR (facultatif)" })),
         sub("Un salon rangé dans un JDR garde ses messages et prend les accès de ce JDR."),
         table(["Salon", "Nouveau nom", "Ranger dans"], data.channels.map(channelRow))),
       h("div", { class: "card cmd" }, h("h3", { text: "⚙️ Options" }),
+        option("cleanup", "Retirer et supprimer les anciens rôles", "Chaque membre reçoit d’abord le nouveau rôle. L’ancien est supprimé quand plus personne n’en a besoin. Coupé : les membres gardent aussi leur ancien rôle."),
         option("copyAccess", "Recopier les accès aux salons publics", "Le nouveau rôle voit les mêmes salons que l’ancien : rien ne se ferme quand tu supprimes l’ancien."),
         option("copyPerms", "Recopier les permissions du serveur", "Pour les rôles créés par le transfert."),
         h("div", { class: "actions" }, check)), result);
