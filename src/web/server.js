@@ -863,6 +863,7 @@ module.exports = function startWeb(client) {
 
   embed.apiRoutes(api, guildCtx, wrap);
   siteLists.apiRoutes(api, guildCtx, wrap, rateLimited);
+  require("./events").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./rss").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./transfer").apiRoutes(api, guildCtx, wrap, rateLimited);
 

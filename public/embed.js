@@ -41,6 +41,9 @@ const parisDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris",
 const parisKey = (ts) => { const o = {}; for (const p of parisDayFmt.formatToParts(new Date(ts))) o[p.type] = p.value; return `${o.year}-${o.month}-${o.day}`; };
 const fmtHM = (ts) => paris({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ts)).replace(":", "h");
 
+const endLabel = (s) => { const end = s.startTs + s.durationMin * 60000; return s.durationMin > 1440 ? fmtDate(end) : fmtHM(end); };
+const sessInfo = (s) => s.event ? `🎪 Événement${s.place ? ` · 📍 ${s.place}` : ""}` : `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)}`;
+
 function isoWeekNumber(d) {
   const thu = addDays(d, 3 - ((d.getUTCDay() + 6) % 7));
   const jan4 = new Date(Date.UTC(thu.getUTCFullYear(), 0, 4));
@@ -100,18 +103,18 @@ function draw() {
   const list = sessions.filter((s) => sel && dayKey(mondayOf(fromKey(parisKey(s.startTs)))) === sel);
   const items = list.map((s) => h("div", { class: "wk-sess" },
     h("div", { class: "wk-time" }, fmtDate(s.startTs).slice(0, -6).trim(),
-      h("div", { class: "sub", text: `${fmtHM(s.startTs)} → ${fmtHM(s.startTs + s.durationMin * 60000)}` })),
+      h("div", { class: "sub", text: `${fmtHM(s.startTs)} → ${endLabel(s)}` })),
     h("div", { class: "wk-body" },
       h("strong", { text: s.title }),
-      h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)}` }),
+      h("div", { class: "sub", text: sessInfo(s) }),
       s.description ? h("div", { class: "msg wk-desc" }, md(s.description)) : null)));
-  const empty = error || (sel ? "Aucune session prévue cette semaine." : "Clique sur une semaine pour voir ses sessions.");
+  const empty = error || (sel ? "Rien de prévu cette semaine." : "Clique sur une semaine pour voir ses sessions.");
 
   root.replaceChildren(head, grid, h("div", { class: "wk-list" },
     items.length ? items : h("div", { class: "empty-state" }, empty)), exportBox);
 }
 
-// export .ics : sans case cochée = tous les JDR
+// export .ics : sans case cochée = tout le calendrier
 const exportBox = h("details", {}, h("summary", { text: "📅 Ajouter à mon agenda (.ics)" }));
 async function buildExport() {
   const res = await fetch(`/embed/${token}/filtres`);

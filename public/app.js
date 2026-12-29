@@ -526,6 +526,46 @@ function sessionsView() {
   });
 }
 
+// ---------- événements du staff (salons, conventions…) ----------
+function eventsView() {
+  const root = h("div", { class: "card cmd tablecard" });
+  const local = (ts) => { const o = {}; for (const p of new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts))) o[p.type] = p.value; return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}`; };
+  const toBot = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : ""; };
+  const send = async (body, btn) => {
+    if (btn) btn.disabled = true;
+    try { const s = await api(`/guilds/${state.gid}/events`, { method: "POST", body }); toast(s.message, "ok"); draw(s); return true; }
+    catch (err) { if (err.code === 401) render(); else toast(err.message, "err"); return false; }
+    finally { if (btn) btn.disabled = false; }
+  };
+  function edit(e) {
+    const field = (label, control, req) => h("div", { class: "field" }, h("label", {}, label, req ? h("span", { class: "req" }, " *") : null), control);
+    const title = h("input", { type: "text", maxlength: 100, value: e?.title || "", "aria-label": "Titre", placeholder: "Salon du jeu de Lyon" });
+    const place = h("input", { type: "text", maxlength: 150, value: e?.place || "", "aria-label": "Lieu", placeholder: "Lyon, Eurexpo" });
+    const start = h("input", { type: "datetime-local", "aria-label": "Début", value: e ? local(e.startTs) : "" });
+    const end = h("input", { type: "datetime-local", "aria-label": "Fin", value: e ? local(e.startTs + e.durationMin * 60000) : "" });
+    // la fin suit le jour du début tant qu'elle n'est pas choisie
+    start.addEventListener("change", () => { if (start.value && (!end.value || end.value <= start.value)) end.value = /T2[1-3]/.test(start.value) ? `${start.value.slice(0, 11)}23:59` : `${start.value.slice(0, 11)}${pad2(Number(start.value.slice(11, 13)) + 3)}${start.value.slice(13, 16)}`; });
+    const text = rtField({ text: e?.description || "", placeholder: "Infos pratiques, programme…", max: 1500 });
+    const go = h("button", { class: "btn primary", type: "button", onclick: async () => {
+      if (await send({ action: e ? "save" : "add", id: e?.id, title: title.value, place: place.value, start: toBot(start.value), end: toBot(end.value), description: text.value }, go)) close();
+    } }, e ? "Enregistrer" : "Ajouter");
+    const close = openModal(e ? "Modifier l’événement" : "Ajouter un événement", h("div", { class: "card cmd" }, field("Titre", title, true), field("Lieu", place),
+      field("Début (heure de Paris)", start, true), field("Fin (heure de Paris)", end, true), field("Description", text), go));
+  }
+  function draw(s) {
+    root.replaceChildren(h("div", { class: "tbl-head" }, h("h3", { text: "🎪 Événements à venir" }), h("span", { class: "grow" }),
+      h("button", { class: "btn primary small", type: "button", disabled: s.events.length >= s.max, onclick: () => edit() }, "➕ Ajouter un événement")),
+    sub("Salons, conventions, soirées : ils s’affichent avec les sessions dans le calendrier Discord, la Semaine, le planning et le site."),
+    !s.events.length ? h("div", { class: "empty-state", text: "Aucun événement à venir" })
+      : h("div", { class: "tbl-wrap" }, h("table", {}, h("tr", {}, h("th", { text: "Début" }), h("th", { text: "Événement" }), h("th")),
+        s.events.map(e => h("tr", {}, h("td", {}, fmtDate(e.startTs)), h("td", {}, h("strong", { text: e.title }), sub(`${e.place ? `📍 ${e.place} · ` : ""}jusqu’à ${parisKey(e.startTs) === parisKey(e.startTs + e.durationMin * 60000) ? fmtHM(e.startTs + e.durationMin * 60000) : fmtDate(e.startTs + e.durationMin * 60000)}`)),
+          h("td", { class: "row-actions" }, rowBtn("✏️ Modifier", () => edit(e)), rowBtn("🗑 Supprimer", () => { if (confirm(`Supprimer l’événement « ${e.title} » ?`)) send({ action: "delete", id: e.id }); }, "danger")))))));
+  }
+  root.append(h("div", { class: "empty-state", text: "Chargement…" }));
+  api(`/guilds/${state.gid}/events`).then(draw).catch(err => { if (err.code === 401) return render(); root.replaceChildren(sub(err.message)); });
+  return root;
+}
+
 // confirmation simple d'une date du sondage (bouton « forcer » si conflit)
 function confirmDate(jdr, poll, choix, ts, reload) {
   let close = () => {};
@@ -1289,6 +1329,7 @@ const VIEWS = {
   __rappels: rappelsView,
   __notifs: notifsView,
   __rss: rssView,
+  __evenements: eventsView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
   __roles_sync: syncView, __comj: comjView, __roles_staff: () => rolesView("staff"), __roles_modo: () => rolesView("modo"),
   __roles_mjrole: () => rolesView("mjrole"), __roles_gestion: () => rolesView("gestion"), __roles_cm: () => rolesView("cm"), __roles_spec: () => rolesView("spec")
@@ -1335,6 +1376,9 @@ const rangeLabel = (monday) => {
 const parisDayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" });
 const parisKey = (ts) => { const o = {}; for (const p of parisDayFmt.formatToParts(new Date(ts))) o[p.type] = p.value; return `${o.year}-${o.month}-${o.day}`; };
 const fmtHM = (ts) => paris({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(ts)).replace(":", "h");
+
+const endLabel = (s) => { const end = s.startTs + s.durationMin * 60000; return s.durationMin > 1440 ? fmtDate(end) : fmtHM(end); };
+const sessInfo = (s) => s.event ? `🎪 Événement${s.place ? ` · 📍 ${s.place}` : ""}` : `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)}`;
 
 function isoWeekNumber(d) {
   const thu = addDays(d, 3 - ((d.getUTCDay() + 6) % 7));
@@ -1427,13 +1471,13 @@ function weekView() {
     const title = `Semaine ${isoWeekNumber(monday)} — ${rangeLabel(monday)}`;
 
     const head = h("div", { class: "wk-head" },
-      h("div", {}, h("h3", { text: `📅 ${title}` }), h("div", { class: "sub", text: `${list.length} session(s) · heure de Paris` })),
+      h("div", {}, h("h3", { text: `📅 ${title}` }), h("div", { class: "sub", text: `${list.filter(s => !s.event).length} session(s)${list.some(s => s.event) ? ` · ${list.filter(s => s.event).length} événement(s)` : ""} · heure de Paris` })),
       list.length ? h("button", { class: "btn small", onclick: () => copyText(weekText(title, list)) }, "📋 Copier pour Discord") : null);
 
     const note = limited ? h("div", { class: "sub", text: "Les descriptifs des JDR que tu ne gères pas ne sont pas affichés." }) : null;
 
     if (loading) return h("div", {}, head, h("div", { class: "empty-state" }, "Chargement…"));
-    if (!list.length) return h("div", {}, head, h("div", { class: "empty-state" }, "Aucune session prévue cette semaine."));
+    if (!list.length) return h("div", {}, head, h("div", { class: "empty-state" }, "Rien de prévu cette semaine."));
 
     const days = [];
     let lastDay = null;
@@ -1447,10 +1491,10 @@ function weekView() {
 
       const end = s.startTs + s.durationMin * 60000;
       days.push(h("div", { class: "wk-sess" },
-        h("div", { class: "wk-time" }, `${fmtHM(s.startTs)} → ${fmtHM(end)}`, parisKey(end) !== k ? h("small", { text: " (+1j)" }) : null),
+        h("div", { class: "wk-time" }, `${fmtHM(s.startTs)} → ${endLabel(s)}`, s.durationMin <= 1440 && parisKey(end) !== k ? h("small", { text: " (+1j)" }) : null),
         h("div", { class: "wk-body" },
           h("strong", { text: s.title }),
-          h("div", { class: "sub", text: `${s.jdrName}${s.groupName ? ` · 👥 ${s.groupName}` : ""} · ${fmtDur(s.durationMin)} · #${s.id}` }),
+          h("div", { class: "sub", text: sessInfo(s) + (s.event ? "" : ` · #${s.id}`) }),
           s.description ? h("div", { class: "msg wk-desc" }, md(s.description)) : null)));
     }
 
@@ -1462,8 +1506,8 @@ function weekView() {
     const blocks = list.map(s => {
       const d = fromKey(parisKey(s.startTs));
       const end = s.startTs + s.durationMin * 60000;
-      return `**${FULL_WEEK_DAYS[(d.getUTCDay() + 6) % 7]} ${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} · ${fmtHM(s.startTs)} → ${fmtHM(end)}${parisKey(end) !== parisKey(s.startTs) ? " (+1j)" : ""}**\n` +
-        `**${s.title}** — *${s.jdrName}*${s.groupName ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\`` + (s.description ? `\n${s.description}` : "");
+      return `**${FULL_WEEK_DAYS[(d.getUTCDay() + 6) % 7]} ${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} · ${fmtHM(s.startTs)} → ${endLabel(s)}${s.durationMin <= 1440 && parisKey(end) !== parisKey(s.startTs) ? " (+1j)" : ""}**\n` +
+        (s.event ? `🎪 **${s.title}** — *Événement*${s.place ? ` · 📍 ${s.place}` : ""}` : `**${s.title}** — *${s.jdrName}*${s.groupName ? ` · 👥 ${s.groupName}` : ""} \`#${s.id}\``) + (s.description ? `\n${s.description}` : "");
     });
     return [`📅 **${title}**`, ...blocks].join("\n\n");
   }
@@ -1488,7 +1532,7 @@ function weekView() {
         const day = addDays(monday, i), k = dayKey(day), n = (byDay.get(k) || []).length;
         row.append(h("button", {
           class: `cal-day${day.getUTCMonth() + 1 !== m ? " other" : ""}${k === todayKey ? " today" : ""}`,
-          title: n ? `${n} session(s)` : null,
+          title: n ? `${n} au programme` : null,
           onclick: () => pick(mk)
         }, h("span", { text: day.getUTCDate() }), n ? h("em", { text: n }) : null));
       }
@@ -1517,7 +1561,7 @@ function exportBox() {
       link.href = `/api/guilds/${gid}/ics/sessions.ics${query()}`;
       if (field) field.value = publicUrl + query();
     } }), ` ${label}`));
-    box.append(sub("Sans case cochée : tous les JDR."));
+    box.append(sub("Sans case cochée : tout le calendrier."));
     for (const j of jdrs) {
       box.append(...(j.groups.length
         ? [check(j.id, `${j.name} (tous les groupes)`), ...j.groups.map(g => check(`${j.id}.${g.id}`, `↳ ${g.name}`))]

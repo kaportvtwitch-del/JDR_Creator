@@ -25,7 +25,8 @@ async function build(client, token, year, month) {
     startTs: s.startTs,
     durationMin: s.durationMin,
     jdrName: s.jdrName,
-    groupName: s.groupName
+    groupName: s.groupName,
+    ...(s.event ? { event: true, place: await humanize(guild, s.place) } : {})
   })));
   return { name: guild.name, sessions };
 }
@@ -127,4 +128,4 @@ function apiRoutes(api, guildCtx, wrap) {
   }));
 }
 
-module.exports = { publicRoutes, apiRoutes };
+module.exports = { publicRoutes, apiRoutes, forget: () => cache.clear() };

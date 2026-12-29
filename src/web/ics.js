@@ -1,9 +1,11 @@
-// export .ics du calendrier public : ?s=jdrId,jdrId.groupeId (vide = tout)
+// export .ics du calendrier public : ?s=jdrId,jdrId.groupeId,evenements (vide = tout)
+const EVENTS = "evenements";
 const { sessionName } = require("../utils/sessionNumber");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getUpcomingSessions } = require("../database/sessionRepository");
 const { getGroupsByJdr } = require("../database/groupRepository");
 const { attachGroups } = require("../utils/groups");
+const { eventsAfter } = require("../database/eventRepository");
 const { humanize } = require("./gateway");
 const { plain } = require("../utils/richText");
 
@@ -21,10 +23,12 @@ function fold(line) {
 
 async function filters(guild) {
   const [jdrs, groups] = await Promise.all([getAllJdr(guild.id), getGroupsByJdr(guild.id)]);
-  return jdrs.map(j => ({
+  const list = jdrs.map(j => ({
     id: String(j.id), name: j.name,
     groups: (groups.get(j.id) || []).map(g => ({ id: g.id, name: g.name }))
   }));
+  if ((await eventsAfter(guild.id, Date.now())).length) list.push({ id: EVENTS, name: "🎪 Événements", groups: [] });
+  return list;
 }
 
 async function calendar(guild, selection, showDescriptions, ownIds = null) {
@@ -42,6 +46,14 @@ async function calendar(guild, selection, showDescriptions, ownIds = null) {
       `DTSTART:${stamp(s.startTs)}`, `DTEND:${stamp(s.startTs + s.durationMin * 60000)}`,
       `SUMMARY:${esc(`${name} : ${await humanize(guild, sessionName(s))}`)}`);
     if (showDescriptions && (!ownIds || ownIds.has(s.jdrId))) lines.push(`DESCRIPTION:${esc(await humanize(guild, plain(s.description)))}`);
+    lines.push("END:VEVENT");
+  }
+  const events = !wanted || wanted.some(([v]) => v === EVENTS) ? await eventsAfter(guild.id, Date.now() - 30 * 86400000) : [];
+  for (const e of events) {
+    lines.push("BEGIN:VEVENT", `UID:evenement-${e.id}@jdrchitecte`, `DTSTAMP:${stamp(Date.now())}`,
+      `DTSTART:${stamp(e.startTs)}`, `DTEND:${stamp(e.startTs + e.durationMin * 60000)}`, `SUMMARY:${esc(await humanize(guild, e.title))}`);
+    if (e.place) lines.push(`LOCATION:${esc(await humanize(guild, e.place))}`);
+    if (showDescriptions && e.description) lines.push(`DESCRIPTION:${esc(await humanize(guild, plain(e.description)))}`);
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

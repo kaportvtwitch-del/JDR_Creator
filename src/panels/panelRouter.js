@@ -6,6 +6,7 @@ const main = require("./mainPanel");
 const player = require("./playerPanel");
 const admin = require("./adminPanel");
 const gestion = require("./gestionPanel");
+const eventPanel = require("./eventPanel");
 const cm = require("./cmPanel");
 const mj = require("./mjPanel");
 
@@ -14,6 +15,7 @@ const actions = {
   ...player.actions,
   ...admin.actions,
   ...gestion.actions,
+  ...eventPanel.actions,
   ...cm.actions,
   ...mj.actions,
 

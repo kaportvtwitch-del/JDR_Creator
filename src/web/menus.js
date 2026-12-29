@@ -27,6 +27,7 @@ const MENUS = [
     sections: [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions"] },
+      { id: "evenements", label: "Événements", icon: "🎪", commands: ["__evenements"] },
       { id: "annonces", label: "Annonces & Twitch", icon: "📢", commands: [
         "__streamers",
         "jdr_twitch_liste", "jdr_twitch_add", "jdr_twitch_delete"

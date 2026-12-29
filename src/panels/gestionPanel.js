@@ -17,7 +17,7 @@ const back = (to = "ges") => row(button(cid(to), "⬅ Retour"));
 const actions = {
   async ges(interaction) {
     return render(interaction, {
-      embeds: [embed("🛠️ Panel Gestion", "Gestion des JDR, des sessions et de Twitch", 0x3498db)],
+      embeds: [embed("🛠️ Panel Gestion", "Gestion des JDR, des sessions, des événements et de Twitch", 0x3498db)],
       components: [
         row(
           button(cid("ges_create"), "➕ Créer un JDR", ButtonStyle.Success),
@@ -25,7 +25,8 @@ const actions = {
           button(cid("ges_delete"), "🗑 Supprimer un JDR", ButtonStyle.Danger)
         ),
         row(
-          button(cid("ges_sessions"), "🗓 Toutes les sessions")
+          button(cid("ges_sessions"), "🗓 Toutes les sessions"),
+          button(cid("ges_ev"), "🎪 Événements")
         ),
         row(
           button(cid("ges_style"), "🎨 Styles"),

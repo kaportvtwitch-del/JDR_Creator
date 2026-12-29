@@ -3,6 +3,7 @@ const { getAllJdr } = require("../database/jdrRepository");
 const { findOverlapping } = require("../database/sessionRepository");
 const { isoWeekOf, weekRange } = require("../utils/sessionUtils");
 const { attachGroups } = require("../utils/groups");
+const { eventsBetween } = require("../database/eventRepository");
 
 // Bornes [startTs, endTs[ de la grille d'un mois : du lundi de la 1re semaine au dimanche de la dernière
 function monthGridRange(year, month) {
@@ -43,6 +44,12 @@ async function getMonthSessions(guildId, year, month, ownIds = null) {
       jdrName: visible.get(s.jdrId).name,
       groupName: s.groupName || null
     }));
+
+  // événements du staff : publics, donc descriptif compris pour tous
+  for (const e of await eventsBetween(guildId, range.startTs, range.endTs)) {
+    sessions.push({ id: e.id, event: true, title: e.title, place: e.place, description: e.description, startTs: e.startTs, durationMin: e.durationMin, jdrId: null, jdrName: "Événement", groupName: null });
+  }
+  sessions.sort((a, b) => a.startTs - b.startTs);
 
   return { ...range, limited: !!ownIds, sessions };
 }

@@ -5,6 +5,7 @@ const { listPlannings, claimPlanning } = require("../database/planningRepository
 const { parisParts, isoWeekOf, weekRange } = require("./sessionUtils");
 const { buildWeekChunks, packWeek } = require("./calendar");
 const { attachGroups } = require("./groups");
+const { eventsBetween } = require("../database/eventRepository");
 
 // Un envoi en retard de plus d'une heure (bot arrêté) est abandonné
 const GRACE_MIN = 60;
@@ -35,22 +36,24 @@ async function buildWeekPlanning(guildId, year, week) {
     .filter(s => s.startTs >= range.startTs && s.startTs < range.endTs)
     .filter(s => visible.has(s.jdrId));
 
-  if (!sessions.length) return { range, count: 0, messages: [] };
+  const events = await eventsBetween(guildId, range.startTs, range.endTs);
+  const count = sessions.length + events.length;
+  if (!count) return { range, count: 0, messages: [] };
 
   await attachGroups(sessions);
-  const packed = packWeek(buildWeekChunks(sessions, visible));
+  const packed = packWeek(buildWeekChunks([...sessions, ...events], visible));
 
   const messages = packed.map((descs, mi) =>
     descs.map((d, i) => {
       const e = new EmbedBuilder().setColor(0x00aeff).setDescription(d);
       if (mi === 0 && i === 0) e.setTitle(`📅 Semaine ${week} — ${range.label}`);
       if (mi === packed.length - 1 && i === descs.length - 1) {
-        e.setFooter({ text: `${sessions.length} session(s) • heure de Paris` });
+        e.setFooter({ text: `${sessions.length} session(s)${events.length ? ` • ${events.length} événement(s)` : ""} • heure de Paris` });
       }
       return e;
     }));
 
-  return { range, count: sessions.length, messages };
+  return { range, count, messages };
 }
 
 async function publishPlanning(channel, guildId, offset) {

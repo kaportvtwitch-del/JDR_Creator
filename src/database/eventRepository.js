@@ -1,0 +1,25 @@
+const db = require("./mysql");
+
+// Événements du staff (salons, conventions…) : à part des sessions, donc sans joueurs, présences, rappels ni journal.
+let ready = null;
+const ensure = () => ready || (ready = db.query(`CREATE TABLE IF NOT EXISTS jdr_events (
+  id INT AUTO_INCREMENT PRIMARY KEY, guildId VARCHAR(32) NOT NULL, title VARCHAR(100) NOT NULL, place VARCHAR(150) NOT NULL DEFAULT '', description TEXT NOT NULL,
+  startTs BIGINT NOT NULL, durationMin INT NOT NULL, createdBy VARCHAR(32) NOT NULL, KEY (guildId, startTs)
+) DEFAULT CHARSET=utf8mb4`).catch(e => { ready = null; throw e; }));
+async function sql(q, p) { await ensure(); const [r] = await db.query(q, p); return r; }
+
+// même forme qu'une session, avec event: true, pour les affichages communs
+const shape = (r) => ({ id: r.id, event: true, title: r.title, place: r.place, description: r.description, startTs: Number(r.startTs), durationMin: r.durationMin, createdBy: r.createdBy, jdrId: null, groupId: null, groupName: null });
+
+// commencent entre deux instants
+const eventsBetween = async (guildId, from, to) => (await sql("SELECT * FROM jdr_events WHERE guildId = ? AND startTs >= ? AND startTs < ? ORDER BY startTs, id", [guildId, from, to])).map(shape);
+// pas encore terminés à cet instant
+const eventsAfter = async (guildId, ts) => (await sql("SELECT * FROM jdr_events WHERE guildId = ? AND startTs + durationMin * 60000 > ? ORDER BY startTs, id", [guildId, ts])).map(shape);
+const getEvent = async (guildId, id) => { const r = await sql("SELECT * FROM jdr_events WHERE guildId = ? AND id = ?", [guildId, id]); return r[0] ? shape(r[0]) : null; };
+const addEvent = async (guildId, userId, e) => (await sql("INSERT INTO jdr_events (guildId, title, place, description, startTs, durationMin, createdBy) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  [guildId, e.title, e.place, e.description, e.startTs, e.durationMin, userId])).insertId;
+const saveEvent = async (guildId, id, e) => (await sql("UPDATE jdr_events SET title = ?, place = ?, description = ?, startTs = ?, durationMin = ? WHERE guildId = ? AND id = ?",
+  [e.title, e.place, e.description, e.startTs, e.durationMin, guildId, id])).affectedRows > 0;
+const deleteEvent = async (guildId, id) => (await sql("DELETE FROM jdr_events WHERE guildId = ? AND id = ?", [guildId, id])).affectedRows > 0;
+
+module.exports = { eventsBetween, eventsAfter, getEvent, addEvent, saveEvent, deleteEvent };
