@@ -1,4 +1,4 @@
-// Événement Discord (onglet « Événements » du serveur) lié à un événement du staff, et ses rappels 24 h et 1 h avant.
+// Événement Discord (onglet « Événements » du serveur) lié à un événement du staff, et messages : annonce, rappels 24 h et 1 h avant, annulation.
 const { EmbedBuilder, PermissionFlagsBits: P, GuildScheduledEventEntityType: Type, GuildScheduledEventPrivacyLevel: Privacy } = require("discord.js");
 const repo = require("../database/eventRepository");
 const { REMINDER_KINDS } = require("../database/sessionRepository");
@@ -25,13 +25,14 @@ function voiceProblem(guild, id) {
 const voices = (guild) => [...guild.channels.cache.values()].filter(c => VOICE.includes(c.type)).sort((a, b) => (a.parent?.rawPosition ?? -1) - (b.parent?.rawPosition ?? -1) || a.rawPosition - b.rawPosition)
   .map(c => ({ id: c.id, name: c.name, parent: c.parent?.name || null }));
 
-// où partent les rappels, et qui est mentionné
-async function target(guild) {
-  const [{ generalChannelId }, specs] = await Promise.all([getGuildSettings(guild.id), getSpecRoles(guild.id)]);
-  const roles = specs.map(id => guild.roles.cache.get(id)).filter(Boolean);
-  const all = !!guild.members.me?.permissions.has(P.MentionEveryone);
-  return { channelId: generalChannelId, problem: generalChannelId ? channelProblem(guild, generalChannelId) : "Choisis d’abord le salon des notifications dans Admin, Notifications", roles, silent: roles.filter(r => !all && !r.mentionable) };
+// salon des messages, et rôles à mentionner (mention : identifiant d'un rôle, « spec » pour les rôles spectateurs, vide pour personne)
+async function target(guild, mention = "") {
+  const { generalChannelId: channelId } = await getGuildSettings(guild.id);
+  const ids = mention === "spec" ? await getSpecRoles(guild.id) : mention ? [mention] : [];
+  const roles = ids.map(id => guild.roles.cache.get(id)).filter(r => r && r.id !== guild.id);
+  return { channelId, problem: channelId ? channelProblem(guild, channelId) : "Choisis d’abord le salon des notifications dans Admin, Notifications", roles, silent: roles.filter(r => !canPing(guild, r)) };
 }
+const canPing = (guild, role) => role.mentionable || !!guild.members.me?.permissions.has(P.MentionEveryone);
 
 // crée, modifie ou retire l'événement Discord ; renvoie son identifiant (null : aucun)
 async function sync(guild, old, e) {
@@ -61,21 +62,23 @@ async function sync(guild, old, e) {
   return (await events.create({ ...data, scheduledStartTime: e.startTs })).id;
 }
 
-async function remind(guild, e, k) {
-  const t = await target(guild);
-  if (t.problem) return console.log(`[EVENEMENT] rappel impossible (#${e.id}) : ${t.problem}`);
-  const start = Math.floor(e.startTs / 1000);
-  const embed = new EmbedBuilder().setTitle(`⏰ Rappel : événement dans ${k.label}`).setColor(k.color)
-    .setDescription(`**${e.title}**${e.description ? `\n${cut(e.description, 500)}` : ""}`)
-    .addFields({ name: "📅 Début", value: `<t:${start}:F>\n(<t:${start}:R>)` });
+// message dans le salon des notifications ; intro : { title, color }
+async function notify(guild, e, { title, color }) {
+  const t = await target(guild, e.mention);
+  if (t.problem) throw new Error(t.problem);
+  const start = Math.floor(e.startTs / 1000), end = Math.floor(e.startTs / 1000 + e.durationMin * 60);
+  const embed = new EmbedBuilder().setTitle(title).setColor(color)
+    .setDescription(`**${e.title}**${e.description ? `\n${cut(e.description, 1000)}` : ""}`)
+    .addFields({ name: "📅 Début", value: `<t:${start}:F>\n(<t:${start}:R>)` }, { name: "🏁 Fin", value: `<t:${end}:${e.durationMin > 1440 ? "F" : "t"}>`, inline: true });
   if (e.voiceId) embed.addFields({ name: "🔊 Salon vocal", value: `<#${e.voiceId}>`, inline: true });
   if (e.placeText) embed.addFields({ name: "📍 Lieu", value: e.placeText, inline: true });
-  const mention = t.roles.map(r => `<@&${r.id}>`).join(" ");
   await guild.channels.cache.get(t.channelId).send({
-    content: [mention, e.discordId && link(guild.id, e.discordId)].filter(Boolean).join("\n") || undefined, // le lien affiche la carte « Intéressé·e »
+    content: [t.roles.map(r => `<@&${r.id}>`).join(" "), e.discordId && link(guild.id, e.discordId)].filter(Boolean).join("\n") || undefined, // le lien affiche la carte « Intéressé·e »
     embeds: [embed], allowedMentions: { roles: t.roles.map(r => r.id) }
   });
 }
+const announce = (guild, e) => notify(guild, e, { title: "🎪 Nouvel événement", color: 0x57f287 });
+const announceCancel = (guild, e) => notify(guild, { ...e, discordId: null }, { title: "❌ Événement annulé", color: 0xed4245 });
 
 // chaque minute
 async function checkEventReminders(client) {
@@ -84,10 +87,10 @@ async function checkEventReminders(client) {
     for (const e of await repo.dueReminders(k.kind, now + k.offset - GRACE_MS, now + k.offset)) {
       const guild = client.guilds.cache.get(e.guildId);
       if (!guild || !(await repo.claimReminder(e.id, k.kind))) continue; // réservé avant l'envoi : jamais de doublon
-      try { await remind(guild, e, k); }
+      try { await notify(guild, e, { title: `⏰ Rappel : événement dans ${k.label}`, color: k.color }); }
       catch (err) { console.log(`[EVENEMENT] rappel impossible (#${e.id}) :`, err.message); }
     }
   }
 }
 
-module.exports = { canManage, voiceProblem, voices, target, sync, link, checkEventReminders };
+module.exports = { canManage, voiceProblem, voices, target, canPing, sync, announce, announceCancel, checkEventReminders };

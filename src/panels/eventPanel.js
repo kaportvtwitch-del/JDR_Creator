@@ -1,10 +1,10 @@
 // Panel Gestion › Événements (admins et gestionnaires, contrôlé par panelRouter : actions « ges_ »)
 const events = require("../utils/events");
 const { escapeMarkdown } = require("discord.js");
-const { cid, button, row, embed, channelSelect, stringSelect, modal, stash, unstash, render, say, toInputDate, ButtonStyle } = require("./panelCore");
+const { cid, button, row, embed, channelSelect, roleSelect, stringSelect, modal, stash, unstash, render, say, toInputDate, ButtonStyle } = require("./panelCore");
 
 const COLOR = 0xe67e22;
-const line = (e) => `**${escapeMarkdown(e.title)}**\n📅 ${events.when(e)}${e.placeText ? `\n📍 ${escapeMarkdown(e.placeText)}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` · <#${e.voiceId}>` : ""}${e.remind ? " · ⏰ rappels" : ""}` : ""}`;
+const line = (e) => `**${escapeMarkdown(e.title)}**\n📅 ${events.when(e)}${e.placeText ? `\n📍 ${escapeMarkdown(e.placeText)}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` · <#${e.voiceId}>` : ""}` : ""}${e.announce ? "\n📣 Annoncé" : ""}${e.remind ? "\n⏰ Rappels 24 h et 1 h avant" : ""}`;
 
 const form = (action, arg, title, v = {}) => modal(cid(action, arg), title, [
   { id: "title", label: "Titre", placeholder: "ex : Salon du jeu de Lyon", max: 100, value: v.title },
@@ -52,15 +52,20 @@ const gone = (interaction) => list(interaction, "❌ Événement introuvable, il
 // un événement, avec ses options Discord
 async function detail(interaction, e, note = "") {
   const info = await events.info(interaction.guild);
-  let text = `${line(e)}${e.description ? `\n\n${e.description}` : ""}`;
-  if (!e.discord) text += "\n\n🎟️ **Événement Discord** : l’affiche aussi dans les événements du serveur, avec un salon vocal et des rappels si tu veux.";
-  else text += `\n\n⏰ **Rappels 24 h et 1 h avant** : ${info.problem ? `impossibles. ${info.problem}` : `dans #${info.channel}, ${info.roles.length ? `avec mention de ${info.roles.map(r => `@${r}`).join(", ")}` : "sans mention (aucun rôle spectateur défini)"}`}${info.silent.length ? `\n⚠️ Le bot ne peut pas mentionner ${info.silent.map(r => `@${r}`).join(", ")} : rends ce rôle mentionnable.` : ""}`;
+  const roles = e.mention === "spec" ? info.spec : info.roles.filter(r => r.id === e.mention), silent = roles.filter(r => !r.canPing);
+  const text = `${line(e)}${e.description ? `\n\n${e.description}` : ""}\n\n`
+    + (info.problem ? `⚠️ Messages impossibles. ${info.problem}.` : `**Messages** (annonce, rappels, annulation) dans #${info.channel}\n🔔 Mention : ${roles.map(r => `<@&${r.id}>`).join(" ") || (e.mention === "spec" ? "aucune, pas de rôle spectateur défini" : "aucune")}`)
+    + (silent.length ? `\n⚠️ Le bot ne peut pas mentionner ${silent.map(r => `@${r.name}`).join(", ")} : rends ce rôle mentionnable.` : "")
+    + (e.announce ? "" : "\n*Choisis le rôle avant d’annoncer : le message part aussitôt.*");
+  const toggle = (key, on, yes, no) => button(cid("ges_ev_set", `${e.id}:${key}:${on ? 0 : 1}`), on ? no : yes, on ? ButtonStyle.Secondary : ButtonStyle.Success);
   return render(interaction, {
     content: note, embeds: [embed("🎪 Événement", text, COLOR)],
     components: [
       row(button(cid("ges_ev_edit", e.id), "✏️ Modifier", ButtonStyle.Primary), button(cid("ges_ev_del", e.id), "🗑 Supprimer", ButtonStyle.Danger), button(cid("ges_ev"), "⬅ Retour")),
-      row(button(cid("ges_ev_set", `${e.id}:discord:${e.discord ? 0 : 1}`), e.discord ? "🎟️ Retirer l’événement Discord" : "🎟️ Créer l’événement Discord", e.discord ? ButtonStyle.Secondary : ButtonStyle.Success),
-        ...(e.discord ? [button(cid("ges_ev_set", `${e.id}:remind:${e.remind ? 0 : 1}`), e.remind ? "🔕 Couper les rappels" : "⏰ Activer les rappels"), ...(e.voiceId ? [button(cid("ges_ev_set", `${e.id}:voiceId:0`), "🔇 Sans salon vocal")] : [])] : [])),
+      row(toggle("discord", e.discord, "🎟️ Créer l’événement Discord", "🎟️ Retirer l’événement Discord"), toggle("remind", e.remind, "⏰ Activer les rappels", "🔕 Couper les rappels"),
+        ...(e.announce ? [] : [toggle("announce", false, "📣 Annoncer")])),
+      roleSelect(cid("ges_ev_role", e.id), "Choisir le rôle à mentionner"),
+      row(button(cid("ges_ev_set", `${e.id}:mention:spec`), "👁 Mentionner les spectateurs"), button(cid("ges_ev_set", `${e.id}:mention:0`), "🔕 Sans mention"), ...(e.voiceId ? [button(cid("ges_ev_set", `${e.id}:voiceId:0`), "🔇 Sans salon vocal")] : [])),
       ...(e.discord ? [channelSelect(cid("ges_ev_voice", e.id), e.voiceId ? "Changer de salon vocal" : "Choisir un salon vocal (facultatif)", [2, 13])] : [])
     ]
   });
@@ -83,9 +88,10 @@ const actions = {
     return detail(interaction, e);
   },
   async ges_ev_set(interaction, [id, key, on]) {
-    if (!["discord", "remind", "voiceId"].includes(key)) return gone(interaction);
-    return set(interaction, id, { [key]: key === "voiceId" ? "" : on === "1" });
+    if (!["discord", "remind", "announce", "voiceId", "mention"].includes(key)) return gone(interaction);
+    return set(interaction, id, { [key]: key === "voiceId" ? "" : key === "mention" ? (on === "spec" ? "spec" : "") : on === "1" });
   },
+  async ges_ev_role(interaction, args) { return set(interaction, args[0], { mention: interaction.values[0] }); },
   async ges_ev_voice(interaction, args) { return set(interaction, args[0], { voiceId: interaction.values[0] }); },
   async ges_ev_edit(interaction, args) {
     const e = await find(interaction, args[0]);
@@ -103,7 +109,7 @@ const actions = {
     const e = await find(interaction, args[0]);
     if (!e) return gone(interaction);
     return render(interaction, {
-      content: `Supprimer l’événement **${escapeMarkdown(e.title)}** ?`, embeds: [],
+      content: `Supprimer l’événement **${escapeMarkdown(e.title)}** ?${e.announce ? " Un message d’annulation sera envoyé dans le salon des notifications." : ""}`, embeds: [],
       components: [row(button(cid("ges_ev_del_ok", e.id), "✔ Oui", ButtonStyle.Danger), button(cid("ges_ev"), "❌ Non"))]
     });
   },

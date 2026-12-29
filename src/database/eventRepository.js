@@ -4,7 +4,8 @@ const db = require("./mysql");
 let ready = null;
 const ensure = () => ready || (ready = create().catch(e => { ready = null; throw e; }));
 // ajoutées après coup : créées toutes seules au premier accès
-const COLUMNS = { discord: "TINYINT(1) NOT NULL DEFAULT 0", discordId: "VARCHAR(32) NULL", voiceId: "VARCHAR(32) NULL", voiceName: "VARCHAR(100) NULL", remind: "TINYINT(1) NOT NULL DEFAULT 0", sent24h: "TINYINT(1) NOT NULL DEFAULT 0", sent1h: "TINYINT(1) NOT NULL DEFAULT 0" };
+const COLUMNS = { discord: "TINYINT(1) NOT NULL DEFAULT 0", discordId: "VARCHAR(32) NULL", voiceId: "VARCHAR(32) NULL", voiceName: "VARCHAR(100) NULL", remind: "TINYINT(1) NOT NULL DEFAULT 0", sent24h: "TINYINT(1) NOT NULL DEFAULT 0", sent1h: "TINYINT(1) NOT NULL DEFAULT 0", announce: "TINYINT(1) NOT NULL DEFAULT 0",
+  mention: "VARCHAR(32) NOT NULL DEFAULT 'spec'" }; // rôle mentionné : identifiant, « spec » (rôles spectateurs) ou vide
 async function create() {
   await db.query(`CREATE TABLE IF NOT EXISTS jdr_events (
   id INT AUTO_INCREMENT PRIMARY KEY, guildId VARCHAR(32) NOT NULL, title VARCHAR(100) NOT NULL, place VARCHAR(150) NOT NULL DEFAULT '', description TEXT NOT NULL,
@@ -17,14 +18,14 @@ async function sql(q, p) { await ensure(); const [r] = await db.query(q, p); ret
 
 // même forme qu'une session, avec event: true, pour les affichages communs
 // place : ce qui s'affiche (à défaut de lieu, le salon vocal) ; placeText : ce qui a été saisi
-const shape = (r) => ({ id: r.id, guildId: r.guildId, event: true, title: r.title, place: r.place || (r.voiceName ? `Vocal « ${r.voiceName} »` : ""), placeText: r.place, description: r.description, startTs: Number(r.startTs), durationMin: r.durationMin, createdBy: r.createdBy, discord: !!r.discord, discordId: r.discordId, voiceId: r.voiceId, voiceName: r.voiceName, remind: !!r.remind, jdrId: null, groupId: null, groupName: null });
+const shape = (r) => ({ id: r.id, guildId: r.guildId, event: true, title: r.title, place: r.place || (r.voiceName ? `Vocal « ${r.voiceName} »` : ""), placeText: r.place, description: r.description, startTs: Number(r.startTs), durationMin: r.durationMin, createdBy: r.createdBy, discord: !!r.discord, discordId: r.discordId, voiceId: r.voiceId, voiceName: r.voiceName, remind: !!r.remind, announce: !!r.announce, mention: r.mention, jdrId: null, groupId: null, groupName: null });
 
 // commencent entre deux instants
 const eventsBetween = async (guildId, from, to) => (await sql("SELECT * FROM jdr_events WHERE guildId = ? AND startTs >= ? AND startTs < ? ORDER BY startTs, id", [guildId, from, to])).map(shape);
 // pas encore terminés à cet instant
 const eventsAfter = async (guildId, ts) => (await sql("SELECT * FROM jdr_events WHERE guildId = ? AND startTs + durationMin * 60000 > ? ORDER BY startTs, id", [guildId, ts])).map(shape);
 const getEvent = async (guildId, id) => { const r = await sql("SELECT * FROM jdr_events WHERE guildId = ? AND id = ?", [guildId, id]); return r[0] ? shape(r[0]) : null; };
-const FIELDS = ["title", "place", "description", "startTs", "durationMin", "discord", "discordId", "voiceId", "voiceName", "remind", "sent24h", "sent1h"];
+const FIELDS = ["title", "place", "description", "startTs", "durationMin", "discord", "discordId", "voiceId", "voiceName", "remind", "sent24h", "sent1h", "announce", "mention"];
 const values = (e) => FIELDS.map(k => k === "place" ? e.placeText : typeof e[k] === "boolean" ? Number(e[k]) : e[k] ?? null);
 const addEvent = async (guildId, userId, e) => (await sql(`INSERT INTO jdr_events (guildId, createdBy, ${FIELDS.join(", ")}) VALUES (?, ?, ${FIELDS.map(() => "?").join(", ")})`, [guildId, userId, ...values(e)])).insertId;
 const saveEvent = async (guildId, id, e) => (await sql(`UPDATE jdr_events SET ${FIELDS.map(k => `${k} = ?`).join(", ")} WHERE guildId = ? AND id = ?`, [...values(e), guildId, id])).affectedRows > 0;
@@ -32,7 +33,7 @@ const deleteEvent = async (guildId, id) => (await sql("DELETE FROM jdr_events WH
 
 // rappels : kind = 24h ou 1h (REMINDER_KINDS)
 const sent = (kind) => ({ "24h": "sent24h", "1h": "sent1h" })[kind];
-const dueReminders = async (kind, from, to) => (await sql(`SELECT * FROM jdr_events WHERE discord = 1 AND remind = 1 AND ${sent(kind)} = 0 AND startTs > ? AND startTs <= ?`, [from, to])).map(shape);
+const dueReminders = async (kind, from, to) => (await sql(`SELECT * FROM jdr_events WHERE remind = 1 AND ${sent(kind)} = 0 AND startTs > ? AND startTs <= ?`, [from, to])).map(shape);
 const claimReminder = async (id, kind) => (await sql(`UPDATE jdr_events SET ${sent(kind)} = 1 WHERE id = ? AND ${sent(kind)} = 0`, [id])).affectedRows === 1;
 
 module.exports = { dueReminders, claimReminder, eventsBetween, eventsAfter, getEvent, addEvent, saveEvent, deleteEvent };

@@ -38,19 +38,22 @@ function check(b, old = null) {
   return { title, placeText: place, description, startTs, durationMin: Math.round((endTs - startTs) / 60000) };
 }
 
-// événement Discord, salon vocal et rappels ; une option absente garde sa valeur
+// options indépendantes : événement Discord (et son salon vocal), annonce, rappels, rôle mentionné ; une option absente garde sa valeur
 async function options(guild, b, old, e) {
   const pick = (v, before) => v === undefined ? !!before : v === true;
   const on = pick(b.discord, old?.discord);
-  if (!on) return { discord: false, voiceId: null, voiceName: null, remind: false };
+  const remind = pick(b.remind, old?.remind), announce = pick(b.announce, old?.announce);
+  if ((remind && !old?.remind) || (announce && !old?.announce)) { const { problem } = await discord.target(guild); if (problem) throw new Refus(`Messages impossibles. ${problem}`); }
+  const mention = b.mention === undefined ? old?.mention ?? "" : String(b.mention || "");
+  if (mention && mention !== "spec" && mention !== old?.mention && (mention === guild.id || !guild.roles.cache.has(mention))) throw new Refus("Rôle à mentionner introuvable : choisis-en un autre");
+  const messages = { remind, announce, mention };
+  if (!on) return { discord: false, voiceId: null, voiceName: null, ...messages };
   if (!discord.canManage(guild)) throw new Refus("Donne au rôle du bot la permission « Gérer les événements » pour créer un événement Discord");
   if (!old?.discordId && e.startTs <= Date.now()) throw new Refus("Trop tard pour créer un événement Discord : le début est déjà passé");
   const voiceId = (b.voiceId === undefined ? old?.voiceId : String(b.voiceId || "")) || null;
   const problem = voiceId && discord.voiceProblem(guild, voiceId);
   if (problem) throw new Refus(problem);
-  const remind = pick(b.remind, old?.remind);
-  if (remind && !old?.remind) { const t = await discord.target(guild); if (t.problem) throw new Refus(`Rappels impossibles. ${t.problem}`); }
-  return { discord: true, voiceId, voiceName: voiceId ? guild.channels.cache.get(voiceId).name : null, remind };
+  return { discord: true, voiceId, voiceName: voiceId ? guild.channels.cache.get(voiceId).name : null, ...messages };
 }
 // heure d'un rappel déjà passée : il ne part pas
 const reminders = (e) => ({ sent24h: e.startTs - 24 * 36e5 <= Date.now(), sent1h: e.startTs - 36e5 <= Date.now() });
@@ -78,7 +81,13 @@ function refresh(client, guildId) {
 // b : action (add, save, set, delete), id, title, place, description, start, end (heure de Paris), discord, voiceId, remind
 // set : change seulement les options Discord
 async function act(client, guild, userId, b, web) {
-  const log = (title, e) => record(guild, "sessions", { title, text: `🎪 ${e.title}\n📅 ${when(e)}${e.placeText ? `\n📍 ${e.placeText}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` dans <#${e.voiceId}>` : ""}${e.remind ? ", avec rappels" : ""}` : ""}`, userId, web });
+  const log = (title, e) => record(guild, "sessions", { title, text: `🎪 ${e.title}\n📅 ${when(e)}${e.placeText ? `\n📍 ${e.placeText}` : ""}${e.discord ? `\n🎟️ Événement Discord${e.voiceId ? ` dans <#${e.voiceId}>` : ""}` : ""}${e.announce ? "\n📣 Annoncé" : ""}${e.remind ? "\n⏰ Rappels 24 h et 1 h avant" : ""}`, userId, web });
+  const send = (fn, ev, what) => fn(guild, ev).then(() => true, err => { console.log("[EVENEMENT] message :", err.message); message += `. ⚠️ ${what} n’a pas pu être envoyée dans le salon des notifications`; return false; });
+  // annonce impossible : l'option est décochée, pour pouvoir réessayer
+  const publish = async (ev) => {
+    if (await send(discord.announce, ev, "L’annonce")) message += " et annoncé";
+    else { ev.announce = false; await repo.saveEvent(guild.id, ev.id, ev); }
+  };
   let message, e;
   if (b.action === "add") {
     e = check(b);
@@ -88,6 +97,7 @@ async function act(client, guild, userId, b, web) {
     try { e.id = await repo.addEvent(guild.id, userId, e); }
     catch (err) { if (e.discordId) await guild.scheduledEvents.delete(e.discordId).catch(() => {}); throw err; }
     log("Événement ajouté", e); message = "✅ Événement ajouté au calendrier";
+    if (e.announce) await publish(e);
   } else {
     const old = await repo.getEvent(guild.id, Number(b.id) || 0);
     if (!old) throw new Refus("Événement introuvable, il a peut-être été supprimé");
@@ -97,15 +107,26 @@ async function act(client, guild, userId, b, web) {
       e.discordId = await syncDiscord(guild, old, e);
       await repo.saveEvent(guild.id, old.id, e);
       log("Événement modifié", e); message = b.action === "set" ? "✅ Option enregistrée" : "✅ Événement modifié";
+      if (e.announce && !old.announce) await publish(e);
     } else if (b.action === "delete") {
       e = old;
       await repo.deleteEvent(guild.id, old.id);
       log("Événement supprimé", e); message = "✅ Événement supprimé";
       if (old.discordId) await discord.sync(guild, old, { discord: false }).catch(err => { console.log("[EVENEMENT] Discord :", err.message); message += ". ⚠️ Retire l’événement Discord à la main : le bot n’a pas pu le faire"; });
+      if (old.announce) await send(discord.announceCancel, old, "L’annulation");
     } else throw new Refus("Action inconnue");
   }
   await refresh(client, guild.id);
   return { message, event: e };
 }
 
-module.exports = { info: async (guild) => { const t = await discord.target(guild); return { canManage: discord.canManage(guild), voices: discord.voices(guild), problem: t.problem, channel: guild.channels.cache.get(t.channelId)?.name || null, roles: t.roles.map(r => r.name), silent: t.silent.map(r => r.name) }; }, act, when, endOf, Refus, MAX, listEvents: (guildId) => repo.eventsAfter(guildId, Date.now()), getEvent: repo.getEvent };
+// ce que les panels affichent autour des options
+async function info(guild) {
+  const t = await discord.target(guild, "spec"), shape = (r) => ({ id: r.id, name: r.name, canPing: discord.canPing(guild, r) });
+  return {
+    canManage: discord.canManage(guild), voices: discord.voices(guild), problem: t.problem, channel: guild.channels.cache.get(t.channelId)?.name || null, spec: t.roles.map(shape),
+    roles: [...guild.roles.cache.values()].filter(r => r.id !== guild.id && !r.managed).sort((a, b) => b.position - a.position).map(shape)
+  };
+}
+
+module.exports = { info, act, when, endOf, Refus, MAX, listEvents: (guildId) => repo.eventsAfter(guildId, Date.now()), getEvent: repo.getEvent };
