@@ -195,7 +195,7 @@ function messagesView() {
     picker.value = String(msg?.id || 0);
     const name = h("input", { type: "text", maxlength: 80, placeholder: "Nom de la sauvegarde (ex. Règlement)" });
     name.value = msg?.name || "";
-    const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), data.channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
+    const channel = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channelOptions(data.channels));
     channel.value = msg?.channelId || "";
     channel.disabled = !!msg?.published;
 

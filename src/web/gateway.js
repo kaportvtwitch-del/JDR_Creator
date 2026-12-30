@@ -1,4 +1,5 @@
 const { PermissionFlagsBits } = require("discord.js");
+const { shape, channelsIn } = require("../utils/channelOrder");
 const { META, FIELDS } = require("./menus");
 const { getAllJdr } = require("../database/jdrRepository");
 const { respondJdr } = require("../utils/autocomplete");
@@ -307,14 +308,10 @@ function listEmojis(guild) {
 
 function listChannels(guild) {
   const me = guild.members.me;
-  return [...guild.channels.cache.values()]
-    .filter(c => (c.isTextBased?.() && !c.isThread?.() && !c.isVoiceBased?.() && [0, 5].includes(c.type)) || c.type === 15)
-    .sort((a, b) => (a.rawPosition ?? 0) - (b.rawPosition ?? 0))
+  return channelsIn(guild, c => [0, 5, 15].includes(c.type))
     .map(c => ({
-      id: c.id,
-      name: c.name,
+      ...shape(c),
       type: c.type,
-      parent: c.parent?.name || null,
       canSend: !!me && c.permissionsFor(me)?.has(PermissionFlagsBits.SendMessages)
     }));
 }

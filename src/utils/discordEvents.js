@@ -6,6 +6,7 @@ const { getGuildSettings } = require("../database/guildSettingsRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { channelProblem } = require("./rss");
 const { cut } = require("./richText");
+const { shape, channelsIn } = require("./channelOrder");
 
 const GRACE_MS = 15 * 60 * 1000; // bot arrêté puis relancé : au-delà, un rappel n'est plus envoyé
 const VOICE = [2, 13]; // vocal, conférence
@@ -28,8 +29,7 @@ const audience = (guild, channel, spec) => {
   return { everyone: sees(guild.id), spec: spec.some(sees) };
 };
 const isOpen = (guild, channelId, mention, spec) => { const c = guild.channels.cache.get(channelId), a = c && audience(guild, c, spec); return !!a && (a.everyone || (a.spec && mention !== "spec" && !spec.includes(mention))); };
-const channelsOf = (guild, types, spec) => [...guild.channels.cache.values()].filter(c => types.includes(c.type)).sort((a, b) => (a.parent?.rawPosition ?? -1) - (b.parent?.rawPosition ?? -1) || a.rawPosition - b.rawPosition)
-  .map(c => ({ id: c.id, name: c.name, parent: c.parent?.name || null, ...audience(guild, c, spec) }));
+const channelsOf = (guild, types, spec) => channelsIn(guild, c => types.includes(c.type)).map(c => ({ ...shape(c), ...audience(guild, c, spec) }));
 const voices = (guild, spec) => channelsOf(guild, VOICE, spec);
 const texts = (guild, spec) => channelsOf(guild, [0, 5], spec);
 

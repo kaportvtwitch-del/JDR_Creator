@@ -3,6 +3,7 @@ const presence = require("../utils/presence");
 const journal = require("../utils/journal");
 const notifyMj = require("../utils/notifyMj");
 const { choices } = require("../utils/safeRoles");
+const { channelsIn, jdrChannels } = require("../utils/channelOrder");
 const messages = require("../utils/messages");
 const recrut = require("../utils/recrutement");
 const logs = require("../utils/logs");
@@ -445,7 +446,7 @@ module.exports = function startWeb(client) {
     const full = new Set(req.access.full.map(j => j.id));
     res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
       id: j.id, name: j.name, notify: await notifyMj.getChannel(`r:${j.id}`, req.member.id) || "",
-      channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name })), 
+      channels: jdrChannels(req.guild, j), 
       slots: await Promise.all((await recrut.state(j)).map(async s => ({ ...s,
         canToggle: s.id !== 0 || full.has(j.id),
         openedBy: s.openedBy ? (await req.guild.members.fetch(s.openedBy).catch(() => null))?.displayName || "Membre parti" : null }))),
@@ -487,7 +488,7 @@ module.exports = function startWeb(client) {
   api.get("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
     res.json({ jdrs: await Promise.all(req.access.manageable.map(async j => ({
       id: j.id, name: j.name, cfg: await journal.config(j.id), targets: await journal.targets(j.id), notify: await notifyMj.getChannel(j.id, req.member.id), entries: (await journal.entries(j.id)).map(e => ({ ...e, name: sessionName(e) })), played: await played(j.id),
-      channels: [...req.guild.channels.cache.values()].filter(c => c.type === 0 && c.parentId === j.categoryId).map(c => ({ id: c.id, name: c.name }))
+      channels: jdrChannels(req.guild, j)
     }))) });
   }));
   api.post("/guilds/:gid/journal", guildCtx, wrap(async (req, res) => {
@@ -858,10 +859,8 @@ module.exports = function startWeb(client) {
       played: (await played(jdr.id)).map(({ name, n }) => ({ name, n })),
       styles: (await getStyles(guild.id)).map(s => ({ value: s.key, label: `${s.emoji} ${s.label}` })),
       // un MJ ne peut choisir qu'un salon de la catégorie de son JDR
-      salons: [...guild.channels.cache.values()]
-        .filter(c => c.type === 0 && (access.staff || c.parentId === jdr.categoryId))
-        .sort((a, b) => a.rawPosition - b.rawPosition)
-        .map(c => ({ value: c.id, label: `#${c.name}`, group: c.parent?.name || "Sans catégorie" }))
+      salons: channelsIn(guild, c => c.type === 0 && (access.staff || c.parentId === jdr.categoryId))
+        .map(c => ({ value: c.id, label: `# ${c.name}`, group: c.parent?.name || "Sans catégorie", groupId: c.parentId }))
     });
   }));
 

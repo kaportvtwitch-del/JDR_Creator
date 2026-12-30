@@ -529,7 +529,6 @@ function sessionsView() {
 // ---------- événements du staff (salons, conventions…) ----------
 function eventsView() {
   let info = null;
-  const voiceOptions = (list) => { const g = new Map(); for (const c of list) { const k = c.parent || "Sans catégorie"; if (!g.has(k)) g.set(k, []); g.get(k).push(c); } return [...g].map(([k, l]) => h("optgroup", { label: k }, l.map(c => h("option", { value: c.id }, `🔊 ${c.name}`)))); };
   const root = h("div", { class: "card cmd tablecard" });
   const local = (ts) => { const o = {}; for (const p of new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ts))) o[p.type] = p.value; return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}`; };
   const toBot = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(v); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}` : ""; };
@@ -553,7 +552,7 @@ function eventsView() {
     // options indépendantes ; le salon vocal n'apparaît qu'avec l'événement Discord, le rôle qu'avec un message
     const box = (label, on) => { const i = h("input", { type: "checkbox" }); i.checked = !!on; return [i, h("label", { class: "check" }, i, ` ${label}`)]; };
     const [disc, discL] = box("Créer aussi un événement Discord", e?.discord), [ann, annL] = box(poll ? "Annoncer la date retenue" : e?.announce ? "Annoncé (un message partira si tu le supprimes)" : "Annoncer l’événement maintenant", poll || e?.announce), [priv, privL] = box("🔒 Événement privé", e?.private), [rem, remL] = box("Rappels 24 h et 1 h avant", e?.remind);
-    const voice = h("select", { "aria-label": "Salon vocal" }, h("option", { value: "" }, "— aucun salon vocal —"), voiceOptions(info.voices));
+    const voice = h("select", { "aria-label": "Salon vocal" }, h("option", { value: "" }, "— aucun salon vocal —"), channelOptions(info.voices, "🔊"));
     voice.value = e?.voiceId || ""; if (voice.selectedIndex < 0) voice.value = "";
     const names = (l) => l.map(r => `@${r.name}`).join(", ");
     const role = h("select", { "aria-label": "Rôle à mentionner" }, h("option", { value: "" }, "— aucun rôle —"), h("option", { value: "spec" }, `Rôles spectateurs (${names(info.spec) || "aucun défini"})`), info.roles.map(r => h("option", { value: r.id }, `@${r.name}`)));
@@ -700,7 +699,7 @@ function recrutementView() {
     const inputs = [];
     const box = h("div", { class: "recrut-item" }, h("h4", { text: j.name }));
     const where = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), h("option", { value: "forum" }, "Sujet du forum (public)"),
-      j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
+      channelOptions(j.channels));
     where.value = j.notify;
     for (const s of slots) {
       const sw = h("input", { type: "checkbox", role: "switch", class: "switch" });
@@ -801,7 +800,7 @@ function journalView() {
     const head = h("div", { class: "tbl-head" }, h("h3", { text: "📖 Journal" }), h("span", { class: "grow" }),
       jdrSelect(jdrs, pj, (v) => { pj = v; draw(); }));
     if (!j) return card.replaceChildren(head, h("div", { class: "empty-state", text: "Choisis un JDR" }));
-    const channel = h("select", {}, h("option", { value: "" }, "Sujet du forum"), j.channels.map(c => h("option", { value: c.id }, `#${c.name}`)));
+    const channel = h("select", {}, h("option", { value: "" }, "Sujet du forum"), channelOptions(j.channels));
     channel.value = j.cfg.channelId || "";
     const reminder = h("input", { type: "checkbox", role: "switch", class: "switch" });
     reminder.checked = !!j.cfg.reminder;
@@ -810,7 +809,7 @@ function journalView() {
       input.checked = t.on;
       return { id: t.id, input, row: h("label", { class: "recrut-line" }, t.id ? `👥 ${t.name}` : t.name, input) };
     });
-    const notify = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), j.channels.map(c => h("option", { value: c.id }, `Salon #${c.name}`)));
+    const notify = h("select", {}, h("option", { value: "" }, "Message privé (MP)"), channelOptions(j.channels));
     notify.value = j.notify || "";
     card.replaceChildren(head, sub("Où recevoir MES messages du journal pour ce JDR :"), notify,
       sub("⚠️ Pour les MP : autorise les messages privés des membres de ce serveur. Choisis de préférence un salon réservé aux MJ."),
@@ -1078,14 +1077,14 @@ function streamersView() {
 }
 
 // options d'un sélecteur de salons, rangées sous le nom de leur catégorie
-function channelOptions(channels) {
+function channelOptions(channels, icon = "#") {
   const groups = new Map();
   for (const c of channels) {
-    const k = c.parent || "Sans catégorie";
+    const k = c.parentId || ""; // deux catégories peuvent porter le même nom
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(c);
   }
-  return [...groups].map(([parent, chans]) => h("optgroup", { label: parent }, chans.map(c => h("option", { value: c.id }, `# ${c.name}`))));
+  return [...groups.values()].map(chans => h("optgroup", { label: chans[0].parent || "Sans catégorie" }, chans.map(c => h("option", { value: c.id }, `${icon} ${c.name}`))));
 }
 
 // tableau « Réglage / Actuel / Modifier » pour les salons, le rôle et le terme
@@ -1266,10 +1265,11 @@ function jdrSettingsCard(title, defs, { single = false, played = false } = {}) {
     const grouped = (options) => {
       const groups = new Map();
       for (const o of options) {
-        if (!groups.has(o.group)) groups.set(o.group, []);
-        groups.get(o.group).push(o);
+        const k = o.groupId || o.group;
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(o);
       }
-      return [...groups].map(([name, list]) => name ? h("optgroup", { label: name }, list.map(toOption)) : list.map(toOption));
+      return [...groups.values()].map(list => list[0].group ? h("optgroup", { label: list[0].group }, list.map(toOption)) : list.map(toOption));
     };
 
     const table = h("div", { class: "tbl-wrap" }, h("table", {},

@@ -1,5 +1,6 @@
 // Rôles qu'un membre peut prendre lui-même avec un bouton, et choix proposés dans le panel
 const { PermissionFlagsBits: P } = require("discord.js");
+const { shape, channelsIn } = require("./channelOrder");
 const { getAccessRoleIds } = require("./accessRoles");
 const { getCmRoles } = require("../database/sessionRepository");
 const { record } = require("./logs");
@@ -26,7 +27,7 @@ async function choices(guild) {
   const ok = await safeFor(guild);
   return {
     roles: [...guild.roles.cache.values()].filter(ok).sort((a, b) => b.position - a.position).map(r => ({ id: r.id, name: r.name })),
-    channels: [...guild.channels.cache.values()].filter(c => c.type === 0 || c.type === 5).sort((a, b) => a.rawPosition - b.rawPosition).map(c => ({ id: c.id, name: c.name }))
+    channels: channelsIn(guild, c => c.type === 0 || c.type === 5).map(shape)
   };
 }
 
