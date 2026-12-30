@@ -20,7 +20,7 @@ const HELP_LEVELS = {
 };
 
 const HELP_MENUS = {
-  admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps. **Configuration** règle le bot (rôles, accueil, site, logs, transfert) ; **Communauté** règle ce que voient les membres (notifications, planning, forum, réseaux, messages, tickets).",
+  admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps. **Configuration** règle le bot (rôles, accueil, site, logs, transfert) ; **Communauté** règle ce que voient les membres (notifications, planning, forum, réseaux, messages, tickets, vocaux temporaires).",
   staff: "La vie du serveur au quotidien : les JDR, toutes les sessions, les streamers et les styles.",
   mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
   semaine: "Tes sessions, tes réponses, le planning et le journal des parties.",
@@ -139,6 +139,16 @@ const HELP_SECTIONS = {
     ],
     bon: ["Le bot doit pouvoir lire les messages pour les archiver : active **Message Content Intent** dans le portail Discord (Bot › Privileged Gateway Intents). La page prévient si c’est à faire.", "Dans un ticket, l’équipe a quatre boutons : **Prendre en charge**, **Fil de l’équipe**, **Ajouter ou retirer** un membre et **Fermer**. La personne qui l’a ouvert peut aussi le fermer.", "Le fil de l’équipe est invisible pour la personne qui a ouvert le ticket. Ne la mentionne pas dedans : Discord l’y ajouterait.", "Sans salon d’archives, les fichiers et captures sont perdus à la fermeture. Le texte est toujours gardé.", "Si le salon d’un ticket est supprimé à la main, sa conversation n’est pas archivée : utilise **Fermer**."]
   },
+  "admin/vocaux": {
+    but: "Laisser chaque membre créer son propre vocal, supprimé tout seul quand il est vide.",
+    actions: [
+      "**Ajouter un hub** : choisis un salon vocal existant, ou laisse le bot en créer un.",
+      "Choisis la catégorie des vocaux créés, leur nom, leur nombre de places et s’ils sont fermés au départ.",
+      "Un membre rejoint le hub : son vocal est créé, il y est déplacé, et un panneau de gestion apparaît dans la discussion du vocal.",
+      "**Boutons du panneau** : ouvrir ou fermer, masquer, changer le nom ou les places, **Liste blanche**, **Bloquer**, **Micro**, **Expulser**, **Donner la gestion**. Si la personne qui gère est partie, un membre présent peut **Reprendre la gestion**."
+    ],
+    bon: ["Les vocaux créés reprennent les permissions du hub : règle-les sur ce salon.", "Les membres qui peuvent gérer les salons peuvent aussi utiliser le panneau. L’équipe du serveur ne peut être ni bloquée, ni expulsée, ni rendue muette.", "Un micro coupé l’est seulement dans ce vocal : il est rendu dès que la personne va ailleurs.", "Discord limite à 2 changements de nom toutes les 10 minutes.", "Si un autre bot gère déjà des vocaux temporaires, désactive-le avant ou utilise un autre salon."]
+  },
   "tickets/ouverts": {
     but: "Voir les demandes en cours et qui s’en occupe.",
     actions: ["**Ouvrir dans Discord** mène au salon du ticket."],
@@ -150,9 +160,9 @@ const HELP_SECTIONS = {
     bon: ["Les archives sont effacées toutes seules après la durée choisie dans Admin › Communauté › Tickets.", "Les messages supprimés avant la fermeture n’y figurent pas."]
   },
   "admin/logs": {
-    but: "Garder une trace de ce qui est fait avec le bot : qui, quoi et quand.",
-    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Chaque log indique **qui** a fait l’action, **quand**, et si c’était depuis Discord ou le panel. Pour un message du bot, il donne aussi le salon et le lien.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, tickets, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
-    bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Le contenu des tickets n’est jamais recopié dans les logs, seulement le sujet, le titre et la raison de fermeture : lis la conversation dans **Tickets › Archives**.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
+    but: "Garder une trace de ce qui est fait sur le serveur, avec le bot ou à la main dans Discord : qui, quoi et quand.",
+    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Chaque log indique **qui** a fait l’action, **quand**, et si c’était depuis Discord ou le panel. Pour un message du bot, il donne aussi le salon et le lien.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, tickets, messages, rôles pris par les membres, vocaux temporaires.", "**Fait à la main dans Discord** : salons, rôles, modération et réglages du serveur ont chacun leur interrupteur.", "**Enregistrer** envoie un message de confirmation dans le salon."],
+    bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies sont notées.", "Pour les actions à la main, le bot a besoin de la permission **Voir les logs du serveur**. Plusieurs actions d’affilée de la même personne sont regroupées dans un seul message.", "Les actions des autres bots, les pseudos changés par les membres eux-mêmes et le déplacement d’un salon ou d’un rôle dans la liste ne sont pas notés.", "Le contenu des tickets n’est jamais recopié dans les logs, seulement le sujet, le titre et la raison de fermeture : lis la conversation dans **Tickets › Archives**.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
   },
   "admin/transfert": {
     but: "Installer le bot sur un serveur déjà actif : donner les nouveaux rôles à ceux qui ont les anciens, sans passer membre par membre.",

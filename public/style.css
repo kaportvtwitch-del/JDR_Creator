@@ -399,3 +399,4 @@ nav > a { margin-top: .2rem; padding: .6rem .7rem; font-weight: 600; }
 img.emo { width: 1.4em; height: 1.4em; object-fit: contain; vertical-align: -.35em; }
 .emoji-grid img.emo { width: 1.7rem; height: 1.7rem; vertical-align: middle; }
 .spoil:not(.open) img.emo { visibility: hidden; }
+.card .log-group { margin: 1.4rem 0 .3rem; }

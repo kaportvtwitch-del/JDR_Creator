@@ -7,6 +7,7 @@ const { getSpecRoles } = require("../database/specRepository");
 const { channelProblem } = require("./rss");
 const { cut } = require("./richText");
 const { shape, channelsIn } = require("./channelOrder");
+const { isRoom } = require("./voiceHub");
 
 const GRACE_MS = 15 * 60 * 1000; // bot arrêté puis relancé : au-delà, un rappel n'est plus envoyé
 const VOICE = [2, 13]; // vocal, conférence
@@ -30,7 +31,7 @@ const audience = (guild, channel, spec) => {
 };
 const isOpen = (guild, channelId, mention, spec) => { const c = guild.channels.cache.get(channelId), a = c && audience(guild, c, spec); return !!a && (a.everyone || (a.spec && mention !== "spec" && !spec.includes(mention))); };
 const channelsOf = (guild, types, spec) => channelsIn(guild, c => types.includes(c.type)).map(c => ({ ...shape(c), ...audience(guild, c, spec) }));
-const voices = (guild, spec) => channelsOf(guild, VOICE, spec);
+const voices = (guild, spec) => channelsOf(guild, VOICE, spec).filter(c => !isRoom(c.id)); // sans les vocaux temporaires
 const texts = (guild, spec) => channelsOf(guild, [0, 5], spec);
 
 // salon des messages, et rôles à mentionner (mention : identifiant d'un rôle, « spec » pour les rôles spectateurs, vide pour personne)

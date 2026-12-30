@@ -15,7 +15,8 @@ const { createLock, removeLock } = require("./src/utils/lock");
 createLock();
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildExpressions],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildExpressions,
+    GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildVoiceStates], // logs du serveur, vocaux temporaires
   partials: [Partials.GuildMember] // départ d'un membre que le bot n'avait pas en mémoire
 });
 
@@ -33,6 +34,8 @@ for (const file of commandFiles) {
 require("./src/events/ready")(client);
 require("./src/events/interactionCreate")(client);
 require("./src/utils/welcome").start(client);
+require("./src/utils/serverLogs").start(client);
+require("./src/utils/voiceHub").start(client);
 require("./src/utils/scheduler")(client);
 require("./src/web/server")(client); // panel web (actif si DISCORD_CLIENT_SECRET et WEB_SESSION_SECRET sont définis)
 

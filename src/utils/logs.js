@@ -12,12 +12,19 @@ const KINDS = [
   ["joueurs", "👥", "Joueurs, groupes et MJ secondaires", "Ajouts, retraits, groupes, candidatures", /^jdr_(joueur_(add|del)|groupe_(add|del|joueur_add|joueur_del|salon_add|fil)|mj2_(add|del))$/, 0x1abc9c],
   ["profil", "📖", "Profil des JDR", "Style, statut, description, recrutement, places, rappels, salon d’annonces", /^jdr_(profil|rappel|annonce_salon)$/, 0x9b59b6],
   ["journal", "📝", "Journal des parties", "Résumés publiés ou supprimés, réglages", null, 0xc9a227],
-  ["config", "⚙️", "Réglages du serveur", "Forum, calendrier, planning, notifications, Twitch, flux RSS, réseaux sociaux, accueil et départs, styles", /^jdr_(forum_(set|sync)|calendrier_set|liste_send|planning|annonce|notification_\w+|twitch_(add|delete|terme)|style_(add|delete)|panel)$/, 0x95a5a6],
+  ["config", "⚙️", "Réglages du serveur", "Forum, calendrier, planning, notifications, Twitch, flux RSS, réseaux sociaux, accueil et départs, vocaux temporaires, styles", /^jdr_(forum_(set|sync)|calendrier_set|liste_send|planning|annonce|notification_\w+|twitch_(add|delete|terme)|style_(add|delete)|panel)$/, 0x95a5a6],
   ["tickets", "🎫", "Tickets", "Ouvertures, prises en charge, membres ajoutés ou retirés, fermetures, réglages, archives supprimées", null, 0xe67e22],
   ["messages", "✉️", "Messages du bot", "Qui enregistre, envoie, modifie, retire ou supprime un message, avec son salon", /^jdr_message$/, 0x3498db],
-  ["boutons", "🔘", "Rôles pris par les membres", "Chaque clic qui donne ou retire un rôle (peut être fréquent)", null, 0xf1c40f]
-].map(([key, icon, label, help, commands, color]) => ({ key, icon, label, help, commands, color }));
+  ["boutons", "🔘", "Rôles pris par les membres", "Chaque clic qui donne ou retire un rôle (peut être fréquent)", null, 0xf1c40f],
+  ["vocaux", "🔊", "Vocaux temporaires", "Création, nom, gestion donnée ou reprise, membres bloqués, expulsés ou rendus muets", null, 0x00b0f4],
+  // faits à la main dans Discord : lus dans le journal d'audit (serverLogs.js)
+  ["salons", "📁", "Salons et catégories", "Création, modification, suppression, permissions", null, 0x3ba55d, true],
+  ["srvroles", "🏷️", "Rôles", "Création, modification, suppression, permissions, rôles donnés ou retirés à un membre", null, 0xe91e63, true],
+  ["moderation", "🛡️", "Modération", "Expulsions, bannissements, exclusions temporaires, pseudos, micros, messages supprimés par l’équipe", null, 0xed4245, true],
+  ["serveur", "🏠", "Serveur Discord", "Nom, icône, émojis, webhooks, bots ajoutés, événements Discord, AutoMod", null, 0x7289da, true]
+].map(([key, icon, label, help, commands, color, manual]) => ({ key, icon, label, help, commands, color, manual: !!manual }));
 
+const OLD_KINDS = ["jdr", "roles", "sessions", "joueurs", "profil", "journal", "config", "messages", "boutons"]; // rubriques d'avant les tickets
 const TITLES = { jdr_delete: "Supprimer un JDR", jdr_mj_perms: "Permissions des MJ", jdr_panel: "Publier le bouton du panel", jdr_sondage_valider: "Valider ou annuler un sondage" };
 
 let ready = null;
@@ -28,15 +35,15 @@ async function config(guildId) {
   const [r] = await db.execute("SELECT channelId, kinds FROM jdr_logs WHERE guildId = ?", [guildId]);
   if (!r.length) return { channelId: null, kinds: KINDS.map(k => k.key) };
   // une rubrique ajoutée au bot après le dernier enregistrement est active, au lieu de manquer en silence.
-  // Ancien format (simple liste) : « tickets » est la seule rubrique arrivée depuis
+  // Ancien format : une simple liste, sans les rubriques connues
   const saved = JSON.parse(r[0].kinds);
-  const { on, known } = Array.isArray(saved) ? { on: saved, known: KINDS.map(k => k.key).filter(k => k !== "tickets") } : saved;
+  const { on, known } = Array.isArray(saved) ? { on: saved, known: OLD_KINDS } : saved;
   return { channelId: r[0].channelId, kinds: KINDS.map(k => k.key).filter(k => on.includes(k) || !known.includes(k)) };
 }
 
 const post = (channel, embed) => channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
 
-async function write(guild, key, { title, text, userId, web, jdr }) {
+async function write(guild, key, { title, text, userId, web, jdr, from }) {
   const cfg = await config(guild.id);
   if (!cfg.channelId || !cfg.kinds.includes(key)) return;
   const channel = guild.channels.cache.get(cfg.channelId);
@@ -46,7 +53,8 @@ async function write(guild, key, { title, text, userId, web, jdr }) {
     .addFields({ name: "Par", value: `<@${userId}>`, inline: true });
   if (text) embed.setDescription(String(text).slice(0, 1500));
   if (jdr && !String(text).includes(jdr.name)) embed.addFields({ name: "JDR", value: String(jdr.name).slice(0, 1024), inline: true });
-  if (web !== undefined) embed.addFields({ name: "Depuis", value: web ? "Panel web" : "Discord", inline: true });
+  if (from) embed.addFields({ name: "Depuis", value: from, inline: true });
+  else if (web !== undefined) embed.addFields({ name: "Depuis", value: web ? "Panel web" : "Discord", inline: true });
   await post(channel, embed);
 }
 // un log impossible ne bloque et n'annule jamais l'action
@@ -92,7 +100,7 @@ function wrap(command) {
 // ---------- réglages (admin) ----------
 async function state(guild) {
   const cfg = await config(guild.id);
-  return { channelId: guild.channels.cache.has(cfg.channelId) ? cfg.channelId : "", kinds: KINDS.map(({ key, icon, label, help }) => ({ key, label: `${icon} ${label}`, help, on: cfg.kinds.includes(key) })) };
+  return { channelId: guild.channels.cache.has(cfg.channelId) ? cfg.channelId : "", canAudit: !!guild.members.me?.permissions.has(P.ViewAuditLog), kinds: KINDS.map(({ key, icon, label, help, manual }) => ({ key, manual, label: `${icon} ${label}`, help, on: cfg.kinds.includes(key) })) };
 }
 
 async function save(guild, userId, body) {

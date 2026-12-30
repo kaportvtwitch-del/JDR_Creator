@@ -23,7 +23,8 @@ const MENUS = [
       { id: "forum", group: "commu", label: "Forum des JDR", icon: "📚", commands: ["__forum", "jdr_forum_set", "jdr_forum_sync"] },
       { id: "reseaux", group: "commu", label: "Réseaux sociaux", icon: "📱", commands: ["__reseaux"] },
       { id: "message", group: "commu", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
-      { id: "tickets", group: "commu", label: "Tickets", icon: "🎫", commands: ["__tickets"] }
+      { id: "tickets", group: "commu", label: "Tickets", icon: "🎫", commands: ["__tickets"] },
+      { id: "vocaux", group: "commu", label: "Vocaux temporaires", icon: "🔊", commands: ["__voice"] }
     ]
   },
   {

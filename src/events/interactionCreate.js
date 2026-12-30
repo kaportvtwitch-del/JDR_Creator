@@ -80,6 +80,10 @@ module.exports = (client) => {
       return require("../utils/tickets").handle(interaction);
     }
 
+    if (interaction.customId?.startsWith("voc:") && interaction.guild) {
+      return require("../utils/voiceHub").handle(interaction);
+    }
+
     if (isPanelId(interaction)) return handlePanelInteraction(interaction);
 
     // ==================================================

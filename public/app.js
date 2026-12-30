@@ -657,7 +657,7 @@ function permmjView() {
 
 // logs : salon, puis un interrupteur par rubrique
 function logsView() {
-  const card = h("div", { class: "card cmd" }, h("h3", { text: "📋 Logs du bot" }));
+  const card = h("div", { class: "card cmd" }, h("h3", { text: "📋 Logs" }));
   api(`/guilds/${state.gid}/logs`).then((d) => {
     const channel = h("select", { "aria-label": "Salon des logs" }, h("option", { value: "" }, "— Logs désactivés —"),
       channelOptions(state.ctx.channels.filter(c => [0, 5].includes(c.type))));
@@ -665,7 +665,7 @@ function logsView() {
     const boxes = d.kinds.map(k => {
       const input = h("input", { type: "checkbox", role: "switch", class: "switch" });
       input.checked = k.on;
-      return { key: k.key, input, row: h("label", { class: "recrut-line" }, h("span", {}, h("strong", { text: k.label }), sub(k.help)), input) };
+      return { key: k.key, manual: k.manual, input, row: h("label", { class: "recrut-line" }, h("span", {}, h("strong", { text: k.label }), sub(k.help)), input) };
     });
     const all = (on) => h("button", { class: "btn small", type: "button", onclick: () => boxes.forEach(b => { b.input.checked = on; }) }, on ? "Tout activer" : "Tout couper");
     const save = h("button", { class: "btn primary", type: "button" }, "Enregistrer");
@@ -677,8 +677,10 @@ function logsView() {
       } catch (err) { toast(err.message, "err"); }
       save.disabled = false;
     });
-    card.append(sub("Le bot note dans ce salon qui a fait quoi, depuis Discord ou le panel. Choisis un salon réservé à ton équipe."), channel,
-      h("div", { class: "recrut-actions" }, all(true), all(false)), ...boxes.map(b => b.row), h("div", { class: "actions" }, save));
+    card.append(sub("Le bot note dans ce salon qui a fait quoi, avec lui ou directement dans Discord. Choisis un salon réservé à ton équipe."), channel,
+      h("div", { class: "recrut-actions" }, all(true), all(false)), h("h3", { class: "log-group", text: "🤖 Fait avec le bot" }), ...boxes.filter(b => !b.manual).map(b => b.row),
+      h("h3", { class: "log-group", text: "✋ Fait à la main dans Discord" }), d.canAudit ? sub("Les actions des autres bots ne sont pas notées.") : h("div", { class: "tk-alert" }, "⚠️ Donne au rôle du bot la permission « Voir les logs du serveur » : sans elle, ces rubriques restent vides."),
+      ...boxes.filter(b => b.manual).map(b => b.row), h("div", { class: "actions" }, save));
   }).catch(err => { if (err.code === 401) return render(); card.append(sub(err.message)); });
   return card;
 }
@@ -1407,6 +1409,7 @@ const VIEWS = {
   __rss: () => rssView(),
   __reseaux: () => rssView(true),
   __welcome: () => welcomeView(),
+  __voice: () => voiceView(),
   __tickets: () => ticketSettingsView(), __tickets_ouverts: () => ticketOpenView(), __tickets_archives: () => ticketArchivesView(),
   __evenements: eventsView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
