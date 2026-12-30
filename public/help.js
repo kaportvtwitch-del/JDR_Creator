@@ -151,8 +151,8 @@ const HELP_SECTIONS = {
   },
   "admin/logs": {
     but: "Garder une trace de ce qui est fait avec le bot : qui, quoi et quand.",
-    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, tickets, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
-    bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
+    actions: ["Choisis le salon qui reçoit les logs, ou **Logs désactivés**.", "Chaque log indique **qui** a fait l’action, **quand**, et si c’était depuis Discord ou le panel. Pour un message du bot, il donne aussi le salon et le lien.", "Active ou coupe chaque rubrique : JDR, rôles, sessions, joueurs, profil, journal, réglages, tickets, messages, rôles pris par les membres.", "**Enregistrer** envoie un message de confirmation dans le salon."],
+    bon: ["Choisis un salon réservé à ton équipe.", "Seules les actions réussies faites avec le bot sont notées, depuis Discord ou le panel ; pas les changements faits directement dans Discord.", "Le contenu des tickets n’est jamais recopié dans les logs, seulement le sujet, le titre et la raison de fermeture : lis la conversation dans **Tickets › Archives**.", "Couper ou déplacer les logs laisse une trace dans l’ancien salon."]
   },
   "admin/transfert": {
     but: "Installer le bot sur un serveur déjà actif : donner les nouveaux rôles à ceux qui ont les anciens, sans passer membre par membre.",

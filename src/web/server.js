@@ -556,8 +556,11 @@ module.exports = function startWeb(client) {
     const r = b.action === "save" ? await messages.save(req.guild, b)
       : b.action === "send" ? await messages.send(req.guild, b)
         : await messages.remove(req.guild, b.id, b.action === "delete");
-    if (r.message.startsWith("✅")) logs.record(req.guild, "messages", { title: "Message du bot", text: `**${name}**\n${r.message}`, userId: req.member.id, web: true });
-    res.json(r);
+    const ok = r.message.startsWith("✅");
+    // envoi refusé : le texte a quand même été enregistré
+    const done = ok && b.action === "send" ? (r.message.includes("mis à jour") ? "modifié" : "envoyé") : (ok && r.done) || (r.id && (ok || b.action === "send") ? "enregistré" : "");
+    if (done) logs.record(req.guild, "messages", { title: `Message du bot ${done}`, text: `**${r.name || name}**${r.where ? `\n${r.where}` : ""}${!ok ? "\n⚠️ L’envoi sur Discord a échoué" : ""}`, userId: req.member.id, web: true });
+    res.json({ id: r.id, message: r.message });
   }));
 
   // logs : salon et rubriques (admin)

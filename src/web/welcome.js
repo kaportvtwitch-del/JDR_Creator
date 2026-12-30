@@ -25,6 +25,7 @@ function apiRoutes(api, guildCtx, wrap, rateLimited) {
     }
     if (action === "nobg") {
       await repo.deleteBackground(req.guild.id);
+      record(req.guild, "config", { title: "Accueil et départs", text: "Image de fond d’origine remise", userId: req.member.id, web: true });
       return res.json({ message: "✅ Fond d’origine remis", ...await view(req.guild) });
     }
     if (action !== "save" && action !== "test") return res.status(400).json({ error: "Action inconnue" });

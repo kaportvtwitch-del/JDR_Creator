@@ -234,6 +234,8 @@ async function transcript(channel, t, target) {
   return out;
 }
 
+const log = (guild, t, title, userId, more = "") => record(guild, "tickets", { title, text: `**#${t.num} · ${t.subject}**\n<#${t.channelId}>${more}`, userId, web: false });
+
 // renvoie un texte d'erreur, ou null si le ticket est fermé
 async function close(guild, t, member, reason) {
   const cfg = (await config(guild)).data;
@@ -258,7 +260,7 @@ async function close(guild, t, member, reason) {
     if (reason) embed.addFields({ name: "Raison", value: reason });
     await target.send({ embeds: [embed], allowedMentions: { parse: [] } }).catch(e => console.log("[TICKET]", e.message));
   }
-  record(guild, "tickets", { title: "Ticket fermé", text: `**#${t.num} · ${t.subject}**${reason ? `\nRaison : ${reason}` : ""}`, userId: member.id, web: false });
+  record(guild, "tickets", { title: "Ticket fermé", text: `**#${t.num} · ${t.subject}**\n${escapeMarkdown(t.title)}\nOuvert par <@${t.userId}>${reason ? `\nRaison : ${reason}` : ""}`, userId: member.id, web: false });
   if (t.userId !== member.id) {
     const user = await guild.client.users.fetch(t.userId).catch(() => null);
     await user?.send({ content: `🔒 Ton ticket #${t.num} « ${escapeMarkdown(t.title)} » sur **${escapeMarkdown(guild.name)}** est fermé.${reason ? `\nRaison : ${reason}` : ""}`, allowedMentions: { parse: [] } }).catch(() => {}); // messages privés fermés
@@ -317,6 +319,7 @@ async function handle(interaction) {
     if (action === "claim") {
       const mine = t.claimedBy === member.id;
       await repo.setClaim(t.id, mine ? null : { id: member.id, name: member.displayName });
+      log(guild, t, mine ? "Ticket : prise en charge arrêtée" : "Ticket pris en charge", member.id);
       const embed = EmbedBuilder.from(interaction.message.embeds[0]), fields = (embed.data.fields || []).filter(f => f.name !== "🙋 Pris en charge par");
       embed.setFields(mine ? fields : [...fields, { name: "🙋 Pris en charge par", value: `<@${member.id}>` }]);
       await interaction.update({ embeds: [embed] });
@@ -338,6 +341,7 @@ async function handle(interaction) {
       if (!target || target.user.bot || id === t.userId) return await say("❌ Choisis un autre membre du serveur");
       const over = interaction.channel.permissionOverwrites, out = over.cache.has(id);
       if (out) await over.delete(id); else await over.create(id, SHOWN);
+      log(guild, t, out ? "Membre retiré d’un ticket" : "Membre ajouté à un ticket", member.id, `\n${out ? "➖" : "➕"} <@${id}>`);
       await interaction.channel.send({ content: out ? `➖ <@${id}> a été retiré du ticket.` : `➕ <@${id}> a été ajouté au ticket.`, allowedMentions: { users: out ? [] : [id] } });
       return await say(out ? "✅ Membre retiré" : "✅ Membre ajouté");
     }

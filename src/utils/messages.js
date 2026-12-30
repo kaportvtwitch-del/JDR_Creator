@@ -117,7 +117,7 @@ async function send(guild, body) {
     if (old) {
       if (body.channelId && body.channelId !== row.channelId) return fail("Déjà publié dans un autre salon : « Retirer de Discord » avant de changer de salon");
       await old.edit(payload);
-      return { id: saved.id, message: "✅ Message mis à jour sur Discord" };
+      return { id: saved.id, where: `<#${row.channelId}>\n${old.url}`, message: "✅ Message mis à jour sur Discord" };
     }
     const channel = guild.channels.cache.get(String(body.channelId));
     if (!channel || (channel.type !== 0 && channel.type !== 5)) return fail("Choisis un salon");
@@ -125,7 +125,7 @@ async function send(guild, body) {
     if (!perms?.has(P.ViewChannel) || !perms.has(P.SendMessages)) return fail("Le bot ne peut pas écrire dans ce salon");
     const sent = await channel.send(payload);
     await sql("UPDATE jdr_messages SET channelId = ?, messageId = ? WHERE id = ?", [channel.id, sent.id, saved.id]);
-    return { id: saved.id, message: "✅ Message envoyé" };
+    return { id: saved.id, where: `<#${channel.id}>\n${sent.url}`, message: "✅ Message envoyé" };
   } catch (e) {
     console.log("[MESSAGE]", e.message);
     return fail("Discord a refusé le message : vérifie les droits du bot et les liens");
@@ -145,7 +145,7 @@ async function remove(guild, id, erase) {
   }
   if (erase) await sql("DELETE FROM jdr_messages WHERE id = ?", [row.id]);
   else await sql("UPDATE jdr_messages SET channelId = NULL, messageId = NULL WHERE id = ?", [row.id]);
-  return { id: erase ? null : row.id, message: erase ? "✅ Message supprimé" : "✅ Retiré de Discord (la sauvegarde reste)" };
+  return { id: erase ? null : row.id, name: row.name, where: row.messageId ? `<#${row.channelId}>` : "", done: erase ? "supprimé" : "retiré de Discord", message: erase ? "✅ Message supprimé" : "✅ Retiré de Discord (la sauvegarde reste)" };
 }
 
 // rôle réglé en « rôle unique » dans un message publié : aucun bouton du serveur ne permet au membre de le retirer

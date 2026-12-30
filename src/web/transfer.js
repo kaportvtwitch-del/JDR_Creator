@@ -1,6 +1,10 @@
 // Admin › Transfert du serveur : réservé aux administrateurs Discord, vérifié à chaque requête
 const transfer = require("../utils/transfer");
 const { UserError } = require("./gateway");
+const { record } = require("../utils/logs");
+
+// la fin est notée par transfer.js : ici, qui a lancé et quand
+const STARTED = { start: "Transfert du serveur lancé", resume: "Transfert du serveur repris", undo: "Annulation du transfert lancée", stop: "Pause du transfert demandée" };
 
 function apiRoutes(api, guildCtx, wrap, rateLimited) {
   const admin = (req, res, next) => (req.access.admin ? next() : res.status(403).json({ error: "Réservé aux administrateurs" }));
@@ -26,6 +30,7 @@ function apiRoutes(api, guildCtx, wrap, rateLimited) {
     else if (action === "undo") await transfer.undo(req.guild, req.member);
     else if (action === "stop") transfer.stop(req.guild);
     else throw new UserError("Action inconnue");
+    record(req.guild, "roles", { title: STARTED[action], userId: req.member.id, web: true });
     return { transfer: await transfer.summary(req.guild) };
   }));
 }

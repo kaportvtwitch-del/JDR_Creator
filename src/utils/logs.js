@@ -7,14 +7,14 @@ const { META } = require("../web/menus");
 // clé, icône, libellé, détail affiché dans le panel, commandes concernées, couleur
 const KINDS = [
   ["jdr", "🎭", "JDR", "Création, suppression, changement de propriétaire", /^jdr_(create|delete|proprietaire)$/, 0x5865f2],
-  ["roles", "🧩", "Gestion des rôles", "Gestionnaires, staff, modérateurs, CM, spectateurs, rôle MJ, permissions des MJ, synchronisation", /^jdr_((gestion|staff|modo|cm|spec|mjrole)_(add|del)|acces_sync|mj_perms)$/, 0xe74c3c],
+  ["roles", "🧩", "Gestion des rôles", "Gestionnaires, staff, modérateurs, CM, spectateurs, rôle MJ, permissions des MJ, synchronisation, transfert du serveur", /^jdr_((gestion|staff|modo|cm|spec|mjrole)_(add|del)|acces_sync|mj_perms)$/, 0xe74c3c],
   ["sessions", "🗓️", "Sessions, sondages et événements", "Ajout, modification, suppression, sondages de date, événements du staff", /^jdr_(session_(add|edit|del)|sondage_(add|valider))$/, 0x57f287],
   ["joueurs", "👥", "Joueurs, groupes et MJ secondaires", "Ajouts, retraits, groupes, candidatures", /^jdr_(joueur_(add|del)|groupe_(add|del|joueur_add|joueur_del|salon_add|fil)|mj2_(add|del))$/, 0x1abc9c],
   ["profil", "📖", "Profil des JDR", "Style, statut, description, recrutement, places, rappels, salon d’annonces", /^jdr_(profil|rappel|annonce_salon)$/, 0x9b59b6],
   ["journal", "📝", "Journal des parties", "Résumés publiés ou supprimés, réglages", null, 0xc9a227],
   ["config", "⚙️", "Réglages du serveur", "Forum, calendrier, planning, notifications, Twitch, flux RSS, réseaux sociaux, accueil et départs, styles", /^jdr_(forum_(set|sync)|calendrier_set|liste_send|planning|annonce|notification_\w+|twitch_(add|delete|terme)|style_(add|delete)|panel)$/, 0x95a5a6],
-  ["tickets", "🎫", "Tickets", "Ouvertures, fermetures, réglages, archives supprimées", null, 0xe67e22],
-  ["messages", "✉️", "Messages du bot", "Messages composés dans le panel : enregistrement, envoi, suppression", /^jdr_message$/, 0x3498db],
+  ["tickets", "🎫", "Tickets", "Ouvertures, prises en charge, membres ajoutés ou retirés, fermetures, réglages, archives supprimées", null, 0xe67e22],
+  ["messages", "✉️", "Messages du bot", "Qui enregistre, envoie, modifie, retire ou supprime un message, avec son salon", /^jdr_message$/, 0x3498db],
   ["boutons", "🔘", "Rôles pris par les membres", "Chaque clic qui donne ou retire un rôle (peut être fréquent)", null, 0xf1c40f]
 ].map(([key, icon, label, help, commands, color]) => ({ key, icon, label, help, commands, color }));
 
@@ -26,7 +26,12 @@ const ensure = () => ready || (ready = db.query("CREATE TABLE IF NOT EXISTS jdr_
 async function config(guildId) {
   await ensure();
   const [r] = await db.execute("SELECT channelId, kinds FROM jdr_logs WHERE guildId = ?", [guildId]);
-  return r.length ? { channelId: r[0].channelId, kinds: JSON.parse(r[0].kinds) } : { channelId: null, kinds: KINDS.map(k => k.key) };
+  if (!r.length) return { channelId: null, kinds: KINDS.map(k => k.key) };
+  // une rubrique ajoutée au bot après le dernier enregistrement est active, au lieu de manquer en silence.
+  // Ancien format (simple liste) : « tickets » est la seule rubrique arrivée depuis
+  const saved = JSON.parse(r[0].kinds);
+  const { on, known } = Array.isArray(saved) ? { on: saved, known: KINDS.map(k => k.key).filter(k => k !== "tickets") } : saved;
+  return { channelId: r[0].channelId, kinds: KINDS.map(k => k.key).filter(k => on.includes(k) || !known.includes(k)) };
 }
 
 const post = (channel, embed) => channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
@@ -106,7 +111,7 @@ async function save(guild, userId, body) {
     try { await post(channel, note(`Les logs arrivent dans ce salon.\n\n${list}`)); }
     catch (e) { console.log("[LOGS]", e.message); return "❌ Envoi impossible dans ce salon : vérifie les droits du bot"; }
   }
-  await db.execute("REPLACE INTO jdr_logs (guildId, channelId, kinds) VALUES (?, ?, ?)", [guild.id, channel?.id || null, JSON.stringify(kinds)]);
+  await db.execute("REPLACE INTO jdr_logs (guildId, channelId, kinds) VALUES (?, ?, ?)", [guild.id, channel?.id || null, JSON.stringify({ on: kinds, known: KINDS.map(k => k.key) })]);
   // l'ancien salon garde une trace de l'arrêt ou du déplacement
   const before = old.channelId && old.channelId !== channel?.id && guild.channels.cache.get(old.channelId);
   if (before) await post(before, note(channel ? `Les logs sont maintenant envoyés dans <#${channel.id}>.` : "Les logs sont désactivés.")).catch(() => {});
