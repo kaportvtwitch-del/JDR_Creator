@@ -109,6 +109,7 @@ const HELP_SECTIONS = {
     actions: [
       "Choisis **Nouveau message** ou une sauvegarde, donne un nom et un salon.",
       "Sélectionne du texte puis clique : gras, italique, souligné, barré, encadré ou spoil.",
+      "**# Insérer un salon** ajoute un salon cliquable à l’endroit du curseur.",
       "Active l’**embed** si besoin, ajoute des boutons **rôle** et des boutons **lien**, avec le texte de ton choix (sans texte, un bouton rôle affiche le nom du rôle).",
       "Pour chaque bouton rôle : **Classique** (un clic donne le rôle, un autre le retire, idéal pour les notifications) ou **Rôle unique** (le rôle est donné et le membre ne peut pas le retirer, idéal pour un règlement).",
       "**Enregistrer** garde le brouillon ; **Envoyer** publie ; **Mettre à jour** modifie le message déjà publié."
@@ -296,6 +297,7 @@ const HELP_PAGES = {
     blocks: [
       ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, réseaux sociaux, accueil et départs, tickets, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
       ["Se repérer dans le menu", ["Clique sur un menu (Admin, Gestion, MJ, Joueur…) pour le déplier. Un seul reste ouvert à la fois.", "Le menu **Admin** contient deux sous-menus : **⚙️ Configuration** et **💬 Communauté**.", "La page affichée est en couleur, et son chemin est écrit sous son titre.", "Sur téléphone, le bouton **☰** ouvre le menu.", "Dans l’aide, la recherche déplie seule les menus qui correspondent."]],
+      ["Écrire un texte", ["Sélectionne du texte, puis clique sur un bouton pour le mettre en forme.", "Sur ordinateur, le bouton **😀** ouvre les émojis : choisis une catégorie ou cherche un mot (dragon, fête, cœur…). Les derniers utilisés sont gardés en premier.", "Sur téléphone et tablette, utilise les émojis du clavier."]],
       ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin › Configuration › Gestion des rôles).", "Il choisit les salons : notifications (Admin › Communauté › Notifications), calendrier et liste (Admin › Configuration › Intégration site/Discord), et forum si besoin (Admin › Communauté › Forum des JDR).", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
     ]
   },

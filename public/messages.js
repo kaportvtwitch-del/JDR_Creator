@@ -81,7 +81,8 @@ function rtToggle(editor, key) {
 
 // éditeur complet : boutons, zone de texte et compteur. runs() = morceaux, value = markdown Discord
 // max : nombre ou fonction ; les marques de mise en forme comptent, comme sur Discord
-function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000 }) {
+// channels : ajoute la liste « Insérer un salon »
+function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000, channels = false }) {
   const editor = h("div", { class: "rt-editor", contenteditable: "true", role: "textbox", "aria-multiline": "true", "aria-label": placeholder, "data-placeholder": placeholder });
   rtWrite(editor, runs || RichText.fromMarkdown(text || ""));
   const count = h("div", { class: "rt-count" });
@@ -117,11 +118,14 @@ function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000 }
   };
   const cmd = (c) => [() => document.execCommand(c), () => document.queryCommandState(c)];
   const mark = (key) => [() => rtToggle(editor, key), () => !!rtInside(editor, key)];
+  const [emoji, emojis] = emojiPicker((x) => insert(x));
+  const salon = channels ? h("select", { class: "rt-salon", "aria-label": "Insérer un salon", onchange: () => { if (salon.value) insert(`<#${salon.value}>`); salon.value = ""; } },
+    h("option", { value: "" }, "# Insérer un salon…"), channelOptions(state.ctx.channels)) : null;
   const box = h("div", { class: "rt-field" }, h("div", { class: "rt-bar" },
     tool("G", "Gras", "rt-b", ...cmd("bold")), tool("I", "Italique", "rt-i", ...cmd("italic")),
     tool("S", "Souligné", "rt-u", ...cmd("underline")), tool("ab", "Barré", "rt-s", ...cmd("strikeThrough")),
     tool("Encadré", "Surligné sur fond gris", "", ...mark("c")),
-    tool("👁 Spoil", "Texte masqué", "", ...mark("p"))), editor, count);
+    tool("👁 Spoil", "Texte masqué", "", ...mark("p")), emoji, salon), emojis, editor, count);
   paint();
   // position du curseur gardée quand on passe par une liste ou un bouton
   let caret = null;
@@ -188,11 +192,11 @@ function messagesView() {
 
     const embed = h("input", { type: "checkbox", role: "switch", class: "switch", onchange: () => { embedBox.hidden = !embed.checked; editor.refresh(); } });
     embed.checked = d.embed;
-    const editor = rtField({ runs: d.runs, max: () => (embed.checked ? 4096 : 2000) });
-    const title = h("input", { type: "text", maxlength: 256, placeholder: "Titre de l’embed (facultatif)" });
+    const editor = rtField({ runs: d.runs, channels: true, max: () => (embed.checked ? 4096 : 2000) });
+    const title = h("input", { type: "text", maxlength: 256, placeholder: "Titre de l’embed (facultatif)", "aria-label": "Titre de l’embed" });
     title.value = d.title;
     const color = h("input", { type: "color", value: d.color });
-    const embedBox = h("div", {}, title, h("label", { class: "recrut-line" }, "Couleur de la bande", color));
+    const embedBox = h("div", {}, withEmoji(title), h("label", { class: "recrut-line" }, "Couleur de la bande", color));
     embedBox.hidden = !d.embed;
 
     // une ligne par bouton rôle : texte modifiable, sinon le nom du rôle

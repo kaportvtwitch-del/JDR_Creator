@@ -29,11 +29,10 @@ function welcomeView() {
     };
     const pick = (value) => { const e = h("select", {}, h("option", { value: "" }, "— choisir un salon —"), channelOptions(texts)); e.value = value; return e; };
 
-    // boutons qui écrivent une variable ou un salon à l'endroit du curseur
+    // boutons qui écrivent une variable à l'endroit du curseur
     const VARS = [["{membre}", "Le membre"], ["{pseudo}", "Son pseudo"], ["{serveur}", "Nom du serveur"], ["{nombre}", "Nombre de membres"]];
-    const tools = (editor, channels) => {
-      const list = h("select", { "aria-label": "Insérer un salon", onchange: () => { const x = texts.find(t => t.id === list.value); if (x) editor.insert(`<#${x.id}>`); list.value = ""; } }, h("option", { value: "" }, "# Insérer un salon…"), channelOptions(texts));
-      return h("div", { class: "tk-chips" }, VARS.map(([v, label]) => h("button", { type: "button", class: "btn small", onmousedown: (e) => e.preventDefault(), onclick: () => editor.insert(v) }, `+ ${label}`)), channels ? list : null);
+    const tools = (editor) => {
+      return h("div", { class: "tk-chips" }, VARS.map(([v, label]) => h("button", { type: "button", class: "btn small", onmousedown: (e) => e.preventDefault(), onclick: () => editor.insert(v) }, `+ ${label}`)));
     };
 
     // ---------- arrivée ----------
@@ -43,11 +42,11 @@ function welcomeView() {
     const [embed, embedRow] = toggle(c.embed, "Message en embed", paint);
     const [img, imgRow] = toggle(c.image, "Image dans le message", () => { paint(); preview(); });
     const [dark, darkRow] = toggle(c.dark, "Assombrir le fond (texte plus lisible)", () => preview());
-    const channel = pick(c.channelId), title = input(c.title, 200), bar = color(c.color);
+    const channel = pick(c.channelId), title = h("input", { type: "text", maxlength: 200, value: c.title, "aria-label": "Titre de l’embed" }), bar = color(c.color);
     channel.addEventListener("change", paint);
     const seen = sub("⚠️ Un nouveau membre ne voit pas ce salon : il ne lira pas son message de bienvenue.");
-    const text = rtField({ text: c.text, max: s.max.text, placeholder: "Texte de bienvenue" });
-    const embedBox = h("div", {}, field("Titre de l’embed (facultatif)", title), h("label", { class: "recrut-line" }, "Couleur de la bande", bar));
+    const text = rtField({ text: c.text, max: s.max.text, placeholder: "Texte de bienvenue", channels: true });
+    const embedBox = h("div", {}, h("div", { class: "site-field" }, "Titre de l’embed (facultatif)", withEmoji(title)), h("label", { class: "recrut-line" }, "Couleur de la bande", bar));
 
     const line1 = input(c.line1, 80), line2 = input(c.line2, 80), tint = color(c.tint);
     const position = h("select", {}, [["center", "Au centre, texte en dessous"], ["left", "À gauche"], ["right", "À droite"]].map(([v, l]) => h("option", { value: v }, l)));
@@ -101,9 +100,9 @@ function welcomeView() {
     };
     const btn = (label, cls, body) => { const b = h("button", { type: "button", class: `btn ${cls}`, onclick: () => post(b, body) }, label); return b; };
 
-    const hi = h("div", {}, field("Salon", channel), seen, mentionRow, embedRow, embedBox, h("div", { class: "site-field" }, "Texte"), tools(text, true), text, imgRow, imageBox,
+    const hi = h("div", {}, field("Salon", channel), seen, mentionRow, embedRow, embedBox, h("div", { class: "site-field" }, "Texte"), tools(text), text, imgRow, imageBox,
       h("div", { class: "recrut-actions" }, btn("🧪 Envoyer un essai", "small", { action: "test", kind: "hi" })));
-    const bye = h("div", {}, field("Salon", byeChannel), tools(byeText, false), byeText, sub("Le pseudo est écrit en toutes lettres : après un départ, Discord n’affiche plus les mentions correctement. Le message part aussi après une expulsion ou un bannissement."),
+    const bye = h("div", {}, field("Salon", byeChannel), tools(byeText), byeText, sub("Le pseudo est écrit en toutes lettres : après un départ, Discord n’affiche plus les mentions correctement. Le message part aussi après une expulsion ou un bannissement."),
       h("div", { class: "recrut-actions" }, btn("🧪 Envoyer un essai", "small", { action: "test", kind: "bye" })));
     root.replaceChildren(
       h("div", { class: "card cmd" }, h("h3", { text: "👋 Arrivée d’un membre" }), onRow, hi),

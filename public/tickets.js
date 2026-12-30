@@ -11,7 +11,7 @@ function ticketSettingsView() {
   function draw(s) {
     const c = s.cfg, texts = state.ctx.channels.filter(x => [0, 5].includes(x.type));
     const roles = (none) => [option("", none), state.ctx.roles.map(r => option(r.id, `@${r.name}`))];
-    const title = h("input", { type: "text", maxlength: 200, value: c.title });
+    const title = h("input", { type: "text", maxlength: 200, value: c.title, "aria-label": "Titre du message" });
     const text = rtField({ text: c.text, max: 3000, placeholder: "Texte du message" });
     const color = h("input", { type: "color", value: c.color });
     const placeholder = h("input", { type: "text", maxlength: 100, value: c.placeholder });
@@ -88,7 +88,7 @@ function ticketSettingsView() {
         field("Rôle à mentionner à l’ouverture", mention, "Tu peux en choisir un autre pour un sujet précis."),
         s.silent.length ? sub("ℹ️ Un rôle non mentionnable ne reçoit pas de notification du bot : rends-le mentionnable dans Discord.") : null),
       h("div", { class: "card cmd rss-feed" }, h("h3", { text: "2. Les sujets" }), sub(`De 1 à ${s.max} choix dans le menu.`), list, h("div", { class: "recrut-actions" }, add)),
-      h("div", { class: "card cmd rss-feed" }, h("h3", { text: "3. Le message" }), field("Salon du message", channel), field("Titre", title), text,
+      h("div", { class: "card cmd rss-feed" }, h("h3", { text: "3. Le message" }), field("Salon du message", channel), h("div", { class: "site-field" }, "Titre", withEmoji(title)), text,
         h("label", { class: "recrut-line" }, "Couleur de la bande", color), field("Texte du menu", placeholder)),
       h("div", { class: "card cmd rss-feed" }, h("h3", { text: "4. Le ticket" }), field("Catégorie des tickets", category, "Les salons des tickets y sont créés. Une catégorie Discord contient 50 salons au plus."),
         h("div", { class: "site-field" }, "Message d’accueil"), welcome, field("Tickets ouverts en même temps par membre", max)),

@@ -579,7 +579,7 @@ function eventsView() {
     const go = h("button", { class: "btn primary", type: "button", onclick: async () => {
       if (await send({ action: poll ? "poll" : e ? "save" : "add", id: e?.id, title: title.value, place: place.value, ...(poll ? { dates: dates.getValue(), duration: duration.value } : { start: toBot(start.value), end: toBot(end.value) }), private: priv.checked, channelId: chan.value, description: text.value, discord: disc.checked, voiceId: voice.value, announce: ann.checked, remind: rem.checked, mention: role.value }, go)) close();
     } }, poll ? "Publier le sondage" : e ? "Enregistrer" : "Ajouter");
-    const close = openModal(poll ? "Sondage de date" : e ? "Modifier l’événement" : "Ajouter un événement", h("div", { class: "card cmd" }, field("Titre", title, true), field("Lieu", place),
+    const close = openModal(poll ? "Sondage de date" : e ? "Modifier l’événement" : "Ajouter un événement", h("div", { class: "card cmd" }, field("Titre", withEmoji(title), true), field("Lieu", place),
       ...(poll ? [dates.el, field("Durée", duration, true)] : [field("Début (heure de Paris)", start, true), field("Fin (heure de Paris)", end, true)]), field("Description", text),
       h("div", { class: "field" }, discL, sub(info.canManage ? "Il s’affiche dans les événements du serveur, où les membres peuvent se dire intéressés." : "⚠️ Donne au rôle du bot la permission « Gérer les événements » pour l’utiliser."), voiceBox),
       h("div", { class: "field" }, privL, sub("Il n’apparaît ni sur le site ni dans les calendriers publics.")),
@@ -792,7 +792,7 @@ function journalView() {
     if (e) num.value = e.num ?? ""; else suggest();
     num.addEventListener("input", () => { typed = num.value !== ""; });
     if (group) group.addEventListener("change", suggest);
-    return h("div", {}, group, h("label", { class: "recrut-line" }, "N° de session", num), title, summary, note, h("button", { class: "btn primary small", type: "button",
+    return h("div", {}, group, h("label", { class: "recrut-line" }, "N° de session", num), withEmoji(title), summary, note, h("button", { class: "btn primary small", type: "button",
       onclick: () => group && group.value === "" ? toast("Choisis le groupe du résumé", "err")
         : summary.tooLong ? toast("Résumé trop long : la mise en forme compte aussi", "err") : post({ id: e?.id, groupId: group ? Number(group.value) : null, num: num.value, title: title.value, summary: summary.value, note: note.value }) }, "Publier"));
   };
