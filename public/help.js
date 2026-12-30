@@ -122,7 +122,7 @@ const HELP_SECTIONS = {
       "**Message de bienvenue** : active-le et choisis son salon. La mention, l’embed et l’image s’activent séparément.",
       "**Texte** : les boutons au-dessus ajoutent le membre, le nom du serveur, le nombre de membres ou un **salon** cliquable, par exemple celui du règlement.",
       "**Image** : choisis un fond, la place de la photo de profil et deux lignes de texte. L’aperçu utilise ta photo.",
-      "**Message de départ** : un texte simple, dans le salon de ton choix.",
+      "**Message de départ** : un texte dans le salon de ton choix, avec si tu veux une image. Elle a son propre fond et ses propres lignes.",
       "**Envoyer un essai** publie le message avec ton compte. **Enregistrer** applique les réglages."
     ],
     bon: ["Choisis un salon visible par les nouveaux membres : la page prévient si ce n’est pas le cas.", "Les bots ne sont pas annoncés.", "Si beaucoup de membres arrivent en même temps, certains messages partent sans image.", "Si un autre bot accueille déjà les membres, désactive son message pour éviter les doublons."]

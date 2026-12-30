@@ -13,8 +13,10 @@ async function get(guildId) {
   return row ? JSON.parse(row.data) : null;
 }
 const save = (guildId, data) => sql("INSERT INTO jdr_welcome (guildId, data) VALUES (?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data)", [guildId, JSON.stringify(data)]);
-const getBackground = async (guildId) => (await sql("SELECT image FROM jdr_welcome_bg WHERE guildId = ?", [guildId]))[0]?.image || null;
-const saveBackground = (guildId, image) => sql("REPLACE INTO jdr_welcome_bg (guildId, image) VALUES (?, ?)", [guildId, image]);
-const deleteBackground = (guildId) => sql("DELETE FROM jdr_welcome_bg WHERE guildId = ?", [guildId]);
+// deux fonds par serveur : arrivée (« hi ») et départ (« bye »), distingués par la clé
+const key = (guildId, kind) => (kind === "bye" ? `bye:${guildId}` : guildId);
+const getBackground = async (guildId, kind) => (await sql("SELECT image FROM jdr_welcome_bg WHERE guildId = ?", [key(guildId, kind)]))[0]?.image || null;
+const saveBackground = (guildId, image, kind) => sql("REPLACE INTO jdr_welcome_bg (guildId, image) VALUES (?, ?)", [key(guildId, kind), image]);
+const deleteBackground = (guildId, kind) => sql("DELETE FROM jdr_welcome_bg WHERE guildId = ?", [key(guildId, kind)]);
 
 module.exports = { get, save, getBackground, saveBackground, deleteBackground };
