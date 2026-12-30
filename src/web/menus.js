@@ -27,6 +27,13 @@ const MENUS = [
     ]
   },
   {
+    id: "tickets", label: "Tickets", icon: "🎫", level: "ticket",
+    sections: [
+      { id: "ouverts", label: "Tickets ouverts", icon: "📬", commands: ["__tickets_ouverts"] },
+      { id: "archives", label: "Archives", icon: "🗃️", commands: ["__tickets_archives"] }
+    ]
+  },
+  {
     id: "staff", label: "Gestion", icon: "🛠️", level: "staff",
     sections: [
       { id: "jdr", label: "JDR", icon: "🎭", commands: ["__jdrs", "jdr_create", "jdr_proprietaire", "jdr_historique"] },
@@ -64,13 +71,6 @@ const MENUS = [
     id: "recrut", label: "Rejoindre un JDR", icon: "🔎", level: "recrut",
     sections: [
       { id: "ouverts", label: "Recrutements ouverts", icon: "✋", commands: ["__recrut_ouverts"] }
-    ]
-  },
-  {
-    id: "tickets", label: "Tickets", icon: "🎫", level: "ticket",
-    sections: [
-      { id: "ouverts", label: "Tickets ouverts", icon: "📬", commands: ["__tickets_ouverts"] },
-      { id: "archives", label: "Archives", icon: "🗃️", commands: ["__tickets_archives"] }
     ]
   },
   {
