@@ -2,6 +2,7 @@ const { PermissionFlagsBits: P } = require("discord.js");
 const { getAllJdr } = require("../database/jdrRepository");
 const { getSpecRoles } = require("../database/specRepository");
 const { listGroups } = require("../database/groupRepository");
+const { specAccess } = require("../database/channelAccessRepository");
 
 // Spectateur = lit les salons et se connecte aux vocaux. Écriture et parole refusées :
 // les MJ et les joueurs gardent leurs droits (un « autoriser » l'emporte toujours sur un « refuser » entre rôles).
@@ -68,12 +69,15 @@ async function forEachJdrChannel(guild, fn) {
 // Donne le rôle aux JDR déjà existants
 // (salons privés des groupes : toujours cachés aux spectateurs)
 async function applySpecRole(guild, roleId) {
-  const hidden = new Set();
-  for (const jdr of await getAllJdr(guild.id)) {
+  const hidden = new Set(), jdrs = await getAllJdr(guild.id);
+  const chosen = await specAccess(jdrs.map(j => j.id)); // accès choisis par les MJ (Accès aux salons)
+  for (const jdr of jdrs) {
     for (const g of await listGroups(jdr.id)) hidden.add(g.textChannelId).add(g.voiceChannelId);
   }
-  return forEachJdrChannel(guild, (ch) =>
-    ch.permissionOverwrites.edit(roleId, hidden.has(ch.id) ? { ViewChannel: false } : EDIT));
+  return forEachJdrChannel(guild, (ch) => {
+    const own = chosen.get(ch.id) || (hidden.has(ch.id) ? null : chosen.get(ch.parentId)); // salon ajouté depuis : comme sa catégorie
+    return ch.permissionOverwrites.edit(roleId, own ? { ...EDIT, ...own } : hidden.has(ch.id) ? { ViewChannel: false } : EDIT);
+  });
 }
 
 // Retire le rôle des JDR existants

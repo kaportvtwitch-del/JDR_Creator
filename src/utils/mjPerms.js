@@ -4,7 +4,7 @@ const { PermissionFlagsBits: P } = require("discord.js");
 const db = require("../database/mysql");
 
 const LIST = [ // [clé Discord, libellé, coché par défaut]
-  ["ManageChannels", "Gérer les salons", 1], ["ManageRoles", "Gérer les permissions", 1],
+  ["ManageChannels", "Gérer les salons", 1], ["ManageRoles", "Gérer les permissions (staff compris)", 0],
   ["ManageMessages", "Gérer les messages", 1], ["SendMessages", "Envoyer des messages", 1],
   ["ReadMessageHistory", "Voir l’historique des messages", 1], ["ManageThreads", "Gérer les fils", 1],
   ["CreatePublicThreads", "Créer des fils publics", 1], ["CreatePrivateThreads", "Créer des fils privés", 1],

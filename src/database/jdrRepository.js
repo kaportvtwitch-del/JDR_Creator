@@ -55,6 +55,7 @@ async function deleteJdr(guildId, id) {
   // Supprime aussi sessions, rappels et réglages du JDR (ne bloque jamais la suppression)
   try {
     await require("./jdrExtraRepository").purgeJdrData(id);
+    await require("./channelAccessRepository").removeSpecAccess(id);
   } catch (err) {
     console.log("[JDR] nettoyage des sessions impossible :", err.message);
   }

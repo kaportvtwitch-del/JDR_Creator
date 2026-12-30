@@ -40,12 +40,12 @@ const HELP_SECTIONS = {
       "**Rôles spectateurs** : ils lisent les salons des JDR et rejoignent les vocaux.",
       "**Synchroniser les salons** : réapplique ces accès aux JDR déjà créés."
     ],
-    bon: ["Après avoir modifié les permissions d’un de ces rôles sur Discord, relance la synchronisation."]
+    bon: ["Après avoir modifié les permissions d’un de ces rôles sur Discord, relance la synchronisation.", "La synchronisation garde les accès des spectateurs choisis par les MJ dans **Accès aux salons**."]
   },
   "admin/permmj": {
-    but: "Permettre aux MJ de régler eux-mêmes les permissions dans la catégorie de leur JDR.",
+    but: "Choisir ce que les MJ peuvent faire dans la catégorie de leur JDR.",
     actions: ["Coche les permissions à donner aux MJ.", "**Enregistrer et synchroniser** les applique à tous les JDR ; les nouveaux les reçoivent aussi."],
-    bon: ["Le bot doit avoir le droit « Gérer les rôles » et ne peut donner que les droits qu’il possède.", "Décocher retire l’autorisation dans la catégorie et ses salons.", "« Administrateur » n’est jamais proposé et « Voir le salon » reste actif."]
+    bon: ["Le bot doit avoir le droit « Gérer les rôles » et ne peut donner que les droits qu’il possède.", "Décocher retire l’autorisation dans la catégorie et ses salons.", "« Administrateur » n’est jamais proposé et « Voir le salon » reste actif.", "**Gérer les permissions** est décochée au départ : elle laisserait un MJ couper l’accès du staff. Les MJ règlent leurs joueurs, groupes et spectateurs dans MJ › Accès aux salons."]
   },
   "admin/forum": {
     but: "Présenter chaque JDR dans un sujet d’un salon forum, avec des tags de statut et de style.",
@@ -260,6 +260,15 @@ const HELP_SECTIONS = {
       "Le rappel d’un groupe reprend son dernier résumé, ou un plus récent destiné à tous les joueurs."
     ],
     bon: ["Les MJ secondaires ont les mêmes accès.", "La note privée n’est jamais publiée.", "La visibilité des résumés dépend des permissions du salon choisi."]
+  },
+  "mj/acces": {
+    but: "Choisir ce que tes joueurs, tes groupes et les spectateurs peuvent faire dans les salons de ton JDR.",
+    actions: [
+      "**Salon à régler** : un seul salon, ou **Toute la catégorie** pour en régler plusieurs d’un coup.",
+      "Active ou coupe : voir, écrire, répondre dans les fils, créer des fils, se connecter, parler.",
+      "**Toute la catégorie** : les salons cochés prennent tous ces réglages. Les salons privés 🔒 sont décochés au départ."
+    ],
+    bon: ["Le staff, les modérateurs et les MJ gardent toujours leurs accès.", "Un droit donné aux joueurs vaut aussi pour les groupes : pour réserver un salon à un groupe, coupe-le aux joueurs.", "Un fil suit les réglages de son salon.", "Page réservée au MJ principal et aux gestionnaires."]
   },
   "mj/mj2": {
     but: "Te faire aider par un autre MJ.",

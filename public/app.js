@@ -649,7 +649,7 @@ function permmjView() {
       } catch (err) { toast(err.message, "err"); }
       save.disabled = false;
     });
-    card.append(sub("« Voir le salon » reste toujours actif. S’applique aux salons de chaque JDR."),
+    card.append(sub("« Voir le salon » reste toujours actif. S’applique aux salons de chaque JDR. « Gérer les permissions » permet aussi à un MJ de couper l’accès du staff à ses salons : laisse-la décochée, les MJ ont la page « Accès aux salons » pour leurs joueurs et spectateurs."),
       ...boxes.map(b => h("div", {}, h("label", { class: "check" }, b.input, ` ${b.label}`))), save, out);
   }).catch(err => card.append(sub(err.message)));
   return card;
@@ -1410,6 +1410,7 @@ const VIEWS = {
   __reseaux: () => rssView(true),
   __welcome: () => welcomeView(),
   __voice: () => voiceView(),
+  __access: () => accessView(),
   __tickets: () => ticketSettingsView(), __tickets_ouverts: () => ticketOpenView(), __tickets_archives: () => ticketArchivesView(),
   __evenements: eventsView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,

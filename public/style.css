@@ -400,3 +400,4 @@ img.emo { width: 1.4em; height: 1.4em; object-fit: contain; vertical-align: -.35
 .emoji-grid img.emo { width: 1.7rem; height: 1.7rem; vertical-align: middle; }
 .spoil:not(.open) img.emo { visibility: hidden; }
 .card .log-group { margin: 1.4rem 0 .3rem; }
+.acc-role { border: 1px solid var(--line, #3a3b55); border-radius: 8px; padding: .4rem .8rem .7rem; margin: .8rem 0; min-width: 0; } .acc-role legend { font-weight: 700; padding: 0 .3rem; }

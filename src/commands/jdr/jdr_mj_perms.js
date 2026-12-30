@@ -2,7 +2,7 @@ const { SlashCommandBuilder, PermissionFlagsBits } = require("discord.js");
 const { isAdmin } = require("../../utils/permissions");
 const { getAllJdr } = require("../../database/jdrRepository");
 
-// Donne à chaque rôle MJ le droit « Gérer les permissions » sur la catégorie (et les salons) de son JDR, et nulle part ailleurs.
+// Applique à chaque rôle MJ les permissions choisies (Permissions des MJ) dans la catégorie de son JDR, et nulle part ailleurs.
 // Les nouveaux JDR l'ont dès leur création (create.js) ; cette commande met à niveau les JDR déjà existants.
 const P = PermissionFlagsBits;
 const { applyTo } = require("../../utils/mjPerms");
@@ -11,7 +11,7 @@ const list = (names) => names.slice(0, 15).join(", ") + (names.length > 15 ? ` �
 module.exports = {
   data: new SlashCommandBuilder()
     .setName("jdr_mj_perms")
-    .setDescription("Donner aux MJ la gestion des permissions dans la catégorie de leur JDR (admin)"),
+    .setDescription("Appliquer les permissions des MJ dans la catégorie de leur JDR (admin)"),
 
   async execute(interaction) {
     if (!interaction.guild) {

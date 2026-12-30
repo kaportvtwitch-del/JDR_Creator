@@ -870,6 +870,7 @@ module.exports = function startWeb(client) {
   require("./rss").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./welcome").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./tickets").apiRoutes(api, guildCtx, wrap, rateLimited);
+  require("./channelAccess").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./voice").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./transfer").apiRoutes(api, guildCtx, wrap, rateLimited);
 

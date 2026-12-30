@@ -102,9 +102,10 @@ async function ensureGroupChannels(guild, jdr, group, wanted = { text: true, voi
   const specIds = (await getSpecRoles(guild.id).catch(() => [])).filter(id => guild.roles.cache.has(id) && !accessIds.includes(id));
   const botId = guild.members.me?.id || guild.client?.user?.id;
 
-  // la base : les droits de la catégorie (MJ, @everyone…), sans le rôle des joueurs ni les spectateurs
+  // la base : les droits de la catégorie (MJ, @everyone…), sans les joueurs, les autres groupes ni les spectateurs
+  const groupIds = (await listGroups(jdr.id)).map(g => g.roleId);
   const overwrites = [...category.permissionOverwrites.cache.values()]
-    .filter(o => o.id !== jdr.playersRoleId && !specIds.includes(o.id))
+    .filter(o => o.id !== jdr.playersRoleId && !groupIds.includes(o.id) && !specIds.includes(o.id))
     .map(o => ({ id: o.id, type: o.type, allow: o.allow, deny: o.deny }));
 
   overwrites.push({ id: jdr.playersRoleId, type: OverwriteType.Role, deny: [P.ViewChannel] });

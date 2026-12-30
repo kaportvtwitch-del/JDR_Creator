@@ -53,6 +53,7 @@ const MENUS = [
       { id: "sessions", label: "Sessions", icon: "🗓️", commands: ["__sessions", "__sondages", "jdr_session_add", "jdr_session_edit", "jdr_session_del", "jdr_sondage_add", "jdr_sondage_valider"] },
       { id: "joueurs", label: "Joueurs", icon: "👥", commands: ["__players", "jdr_joueur_list", "jdr_joueur_add", "jdr_joueur_del"] },
       { id: "groupes", label: "Groupes", icon: "👥", commands: ["__groups", "jdr_groupe_list", "jdr_groupe_add", "jdr_groupe_del", "jdr_groupe_joueur_add", "jdr_groupe_joueur_del", "jdr_groupe_salon_add", "jdr_groupe_fil"] },
+      { id: "acces", label: "Accès aux salons", icon: "🔐", level: "mjfull", commands: ["__access"] },
       { id: "recrutement", label: "Recrutement", icon: "✋", commands: ["__recrutement"] },
       { id: "journal", label: "Journal", icon: "📖", commands: ["__journal"] },
       { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
@@ -131,7 +132,7 @@ const META = {
   jdr_cm_add: { label: "Ajouter un rôle CM" },
   jdr_cm_del: { label: "Retirer un rôle CM", danger: true },
 
-  jdr_mj_perms: { label: "Donner aux MJ la gestion des permissions de leur catégorie" },
+  jdr_mj_perms: { label: "Appliquer les permissions des MJ à leur catégorie" },
 
   jdr_spec_list: { label: "Liste des rôles spectateurs", auto: true },
   jdr_spec_add: { label: "Ajouter un rôle spectateur" },
