@@ -396,5 +396,6 @@ nav > a { margin-top: .2rem; padding: .6rem .7rem; font-weight: 600; }
 .emoji-grid .sub { grid-column: 1 / -1; margin: .4rem; }
 .emoji-grid button:hover, .emoji-tabs button:hover, .emoji-grid button:focus-visible { background: var(--line); }
 .emoji-field .tk-row { align-items: center; margin-top: .3rem; } .emoji-field .tk-row > input { margin-top: 0; }
-/* téléphone et tablette : le clavier a déjà ses émojis */
-@media (hover: none), (pointer: coarse) { .emoji-btn, .emoji-panel { display: none; } }
+img.emo { width: 1.4em; height: 1.4em; object-fit: contain; vertical-align: -.35em; }
+.emoji-grid img.emo { width: 1.7rem; height: 1.7rem; vertical-align: middle; }
+.spoil:not(.open) img.emo { visibility: hidden; }

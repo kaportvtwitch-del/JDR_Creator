@@ -85,10 +85,21 @@ const RichText = (() => {
     return runs;
   }
 
+  // émojis du serveur : <:nom:id>, ou <a:nom:id> s'il est animé
+  const EMOJI = /(<a?:\w+:\d+>)/;
+  function emoji(raw) {
+    const [, anim, name, id] = raw.match(/^<(a?):(\w+):(\d+)>$/);
+    const img = document.createElement("img");
+    img.className = "emo"; img.loading = "lazy"; img.referrerPolicy = "no-referrer";
+    img.alt = img.title = `:${name}:`;
+    img.src = `https://cdn.discordapp.com/emojis/${id}.${anim ? "gif" : "png"}?size=48`;
+    return img;
+  }
+
   // sans aucune marque (agenda .ics) ; un spoil n'y serait pas masqué, son contenu est donc retiré
   const plain = (text) => {
     const runs = fromMarkdown(text || "");
-    return runs.map((r, k) => (!r.p ? r.t : runs[k - 1]?.p ? "" : "[spoil]")).join("");
+    return runs.map((r, k) => (!r.p ? r.t.replace(/<a?(:\w+:)\d+>/g, "$1") : runs[k - 1]?.p ? "" : "[spoil]")).join("");
   };
 
   // raccourcit à max caractères sans laisser de marque ouverte (« **gra… »)
@@ -100,7 +111,8 @@ const RichText = (() => {
       const part = [];
       for (const r of runs) {
         if (left <= 0) break;
-        part.push({ ...r, t: r.t.slice(0, left) });
+        // un émoji du serveur ou une mention coupé en deux s'afficherait en code : on l'enlève
+        part.push({ ...r, t: r.t.length > left ? r.t.slice(0, left).replace(/<[^<>\s]*$/, "") : r.t });
         left -= r.t.length;
       }
       const out = toMarkdown(part).trimEnd();
@@ -115,7 +127,8 @@ const RichText = (() => {
     const frag = document.createDocumentFragment();
     let spoil = null; // morceaux masqués qui se suivent : un seul bouton
     for (const r of fromMarkdown(String(text ?? ""))) {
-      let node = document.createTextNode(r.t);
+      let node = document.createDocumentFragment();
+      node.append(...(r.c ? [r.t] : r.t.split(EMOJI).map((x, k) => (k % 2 ? emoji(x) : x))));
       for (const [key, tag] of [["c", "code"], ["i", "em"], ["b", "strong"], ["s", "s"], ["u", "u"], ["p", "span"]]) {
         if (!r[key]) continue;
         const el = document.createElement(tag);
@@ -133,7 +146,7 @@ const RichText = (() => {
     return frag;
   }
 
-  return { toMarkdown, fromMarkdown, plain, cut, render };
+  return { toMarkdown, fromMarkdown, plain, cut, render, emoji };
 })();
 
 if (typeof module !== "undefined") module.exports = RichText;

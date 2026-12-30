@@ -316,7 +316,8 @@ module.exports = function startWeb(client) {
       menus,
       commands,
       roles: access.mj ? G.listRoles(guild) : [],
-      channels: access.mj ? G.listChannels(guild) : []
+      channels: access.mj ? G.listChannels(guild) : [],
+      emojis: G.listEmojis(guild)
     });
   }));
 

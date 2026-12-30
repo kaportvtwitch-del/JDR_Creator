@@ -296,6 +296,15 @@ function listRoles(guild) {
     .map(r => ({ id: r.id, name: r.name, color: r.hexColor === "#000000" ? null : r.hexColor }));
 }
 
+// émojis du serveur que le bot peut écrire
+function listEmojis(guild) {
+  const me = guild.members.me;
+  return [...guild.emojis.cache.values()]
+    .filter(e => e.available !== false && (!e.roles.cache.size || e.roles.cache.some(r => me?.roles.cache.has(r.id))))
+    .map(e => ({ id: e.id, name: e.name, animated: !!e.animated }))
+    .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+}
+
 function listChannels(guild) {
   const me = guild.members.me;
   return [...guild.channels.cache.values()]
@@ -332,6 +341,7 @@ module.exports = {
   autocomplete,
   listRoles,
   listChannels,
+  listEmojis,
   searchMembers,
   humanize
 };

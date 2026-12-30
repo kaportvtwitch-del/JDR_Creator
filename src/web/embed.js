@@ -37,7 +37,7 @@ function publicRoutes(app, client) {
   app.get("/embed/:token", (req, res) => {
     res.removeHeader("X-Frame-Options");
     res.set("Content-Security-Policy",
-      "default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'");
+      "default-src 'self'; img-src 'self' https://cdn.discordapp.com; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'");
     res.set("Referrer-Policy", "no-referrer");
     res.sendFile(path.join(__dirname, "..", "..", "public", "embed.html"));
   });

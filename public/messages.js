@@ -16,7 +16,7 @@ function rtRead(root) {
       if (c.nodeType === 3) { if (c.data) push(c.data.replace(/\u00a0/g, " "), marks); continue; }
       if (c.nodeType !== 1) continue;
       if (c.tagName === "BR") { push("\n", {}); continue; }
-      if (c.dataset.raw) { push(c.dataset.raw, marks); continue; } // salon : écrit <#id> sur Discord
+      if (c.dataset.raw) { push(c.dataset.raw, marks); continue; } // salon ou émoji du serveur : écrit <#id> ou <:nom:id> sur Discord
       const block = /^(DIV|P|LI)$/.test(c.tagName);
       if (block && text && !text.endsWith("\n")) push("\n", {});
       const own = RT_TAGS[c.tagName] || c.dataset.s;
@@ -31,6 +31,15 @@ function rtRead(root) {
 // salon mentionné : son nom, d’un seul bloc
 const rtChannel = (raw) => h("span", { class: "rt-chan", contenteditable: "false", "data-raw": raw }, `#${state.ctx?.channels.find(c => c.id === raw.slice(2, -1))?.name || "salon"}`);
 
+// salon ou émoji du serveur, d’un seul bloc
+const RT_BLOCK = /(<#\d+>|<a?:\w+:\d+>)/;
+function rtBlock(raw) {
+  if (raw.startsWith("<#")) return rtChannel(raw);
+  const img = RichText.emoji(raw);
+  img.dataset.raw = raw;
+  return img;
+}
+
 // morceaux enregistrés -> éditeur (construit sans HTML interprété)
 function rtWrite(root, runs) {
   root.replaceChildren();
@@ -39,7 +48,7 @@ function rtWrite(root, runs) {
       if (k) root.append(document.createElement("br"));
       if (!t) return;
       let node = document.createDocumentFragment();
-      node.append(...t.split(/(<#\d+>)/).map((part, n) => (n % 2 ? rtChannel(part) : part)));
+      node.append(...t.split(RT_BLOCK).map((part, n) => (n % 2 ? rtBlock(part) : part)));
       for (const [key, tag] of [["i", "i"], ["b", "b"], ["s", "s"], ["u", "u"], ["p", "span"], ["c", "span"]]) {
         if (!r[key]) continue;
         const el = document.createElement(tag);
@@ -95,7 +104,7 @@ function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000, 
   };
   editor.addEventListener("paste", (e) => { e.preventDefault(); document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); });
   editor.addEventListener("input", () => {
-    if (!editor.textContent && editor.querySelectorAll("br").length < 2) editor.replaceChildren(); // de nouveau vide : l’indication revient
+    if (!editor.textContent && !editor.querySelector("img") && editor.querySelectorAll("br").length < 2) editor.replaceChildren(); // de nouveau vide : l’indication revient
     paint(); sync();
   });
   // boutons allumés : styles du texte sélectionné, ou de ce qu’on va taper
@@ -118,7 +127,7 @@ function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000, 
   };
   const cmd = (c) => [() => document.execCommand(c), () => document.queryCommandState(c)];
   const mark = (key) => [() => rtToggle(editor, key), () => !!rtInside(editor, key)];
-  const [emoji, emojis] = emojiPicker((x) => insert(x));
+  const [emoji, emojis] = emojiPicker((x) => insert(x), true);
   const salon = channels ? h("select", { class: "rt-salon", "aria-label": "Insérer un salon", onchange: () => { if (salon.value) insert(`<#${salon.value}>`); salon.value = ""; } },
     h("option", { value: "" }, "# Insérer un salon…"), channelOptions(state.ctx.channels)) : null;
   const box = h("div", { class: "rt-field" }, h("div", { class: "rt-bar" },
@@ -136,9 +145,9 @@ function rtField({ runs, text = "", placeholder = "Ton message…", max = 2000, 
     const range = caret && editor.contains(caret.startContainer) ? caret : document.createRange();
     if (range !== caret) { range.selectNodeContents(editor); range.collapse(false); }
     range.deleteContents();
-    const end = document.createTextNode(/^<#\d+>$/.test(t) ? " " : t);
+    const end = document.createTextNode(RT_BLOCK.test(t) ? " " : t);
     range.insertNode(end);
-    if (end.data !== t) end.before(rtChannel(t));
+    if (end.data !== t) end.before(rtBlock(t));
     range.setStartAfter(end); range.collapse(true);
     caret = range.cloneRange();
     editor.focus();

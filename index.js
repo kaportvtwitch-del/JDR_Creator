@@ -15,7 +15,7 @@ const { createLock, removeLock } = require("./src/utils/lock");
 createLock();
 
 const client = new Client({
-  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers],
+  intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildExpressions],
   partials: [Partials.GuildMember] // départ d'un membre que le bot n'avait pas en mémoire
 });
 

@@ -1,4 +1,4 @@
-// Sélecteur d'émojis des éditeurs de texte (ordinateur seulement : un téléphone a déjà les siens sur son clavier)
+// Sélecteur d'émojis des éditeurs de texte. Sur téléphone, le clavier a déjà les classiques : seuls ceux du serveur sont proposés
 // une entrée = l'émoji puis ses mots de recherche ; émojis assez anciens pour s'afficher partout
 const EMOJIS = [
   ["🎲", "Jeu de rôle", "🎲 de dice jeu|⚔️ epees combat bataille|🗡️ dague poignard|🛡️ bouclier defense|🏹 arc fleche archer|🪓 hache|🔨 marteau|🪄 baguette magie|🔮 boule cristal magie voyance|🧙 mage sorcier magicien|🧝 elfe|🧛 vampire|🧟 zombie mort vivant|🧞 genie|🧚 fee|🧜 sirene|🧌 troll|🦸 heros|🦹 vilain mechant|🥷 ninja voleur|🐉 dragon|🐲 dragon tete|👹 ogre demon|👺 gobelin masque|👻 fantome|💀 crane mort|☠️ crane os danger|👽 alien extraterrestre|🤖 robot|👾 monstre jeu video|🏰 chateau|🏯 forteresse japon|⛺ tente camp|🗺️ carte|🧭 boussole|📜 parchemin quete|📖 livre ouvert|📚 livres regles|🕯️ bougie|🔥 feu|⚗️ alchimie potion|🧪 potion fiole|💎 gemme diamant tresor|👑 couronne roi reine|🪙 piece or|💰 sac argent or|🗝️ cle ancienne|🔑 cle|🚪 porte|⛓️ chaines prison|🏴‍☠️ pirate drapeau|🎭 theatre masque roleplay|🧩 puzzle enigme|♟️ echecs pion strategie|🃏 joker carte|🎴 carte|🎯 cible objectif|🍺 biere taverne|🍻 bieres sante taverne|🍷 vin"],
@@ -16,9 +16,14 @@ const emojiRecent = {
 };
 
 // bouton 😀 et panneau qui s'ouvre sous lui ; insert(émoji) l'écrit. Le panneau reste ouvert pour en mettre plusieurs
-function emojiPicker(insert) {
+// custom : avec les émojis du serveur (pas dans un titre : le champ n'afficherait que leur code)
+function emojiPicker(insert, custom = false) {
+  const touch = matchMedia("(hover: none), (pointer: coarse)").matches;
+  const own = custom ? (state.ctx?.emojis || []).map(e => [`<${e.animated ? "a" : ""}:${e.name}:${e.id}>`, `${e.name} ${e.name.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2")}`, e.name]) : [];
+  const known = new Map(own.map(x => [x[0], x]));
+  const sets = [...(own.length ? [{ icon: "🏠", label: "Émojis du serveur", list: own }] : []), ...(touch ? [] : EMOJIS)];
   const panel = h("div", { class: "emoji-panel", hidden: true });
-  const button = h("button", { type: "button", class: "btn small emoji-btn", title: "Émojis", "aria-label": "Émojis", "aria-expanded": "false", onmousedown: (e) => e.preventDefault(), onclick: () => toggle(panel.hidden) }, "😀");
+  const button = h("button", { type: "button", class: "btn small emoji-btn", title: "Émojis", "aria-label": "Émojis", "aria-expanded": "false", hidden: !sets.length, onmousedown: (e) => e.preventDefault(), onclick: () => toggle(panel.hidden) }, "😀");
   const toggle = (open) => {
     if (open) build();
     panel.hidden = !open;
@@ -32,12 +37,12 @@ function emojiPicker(insert) {
   const search = h("input", { type: "text", placeholder: "Chercher un émoji…", "aria-label": "Chercher un émoji", oninput: () => paint(0) });
   const tabs = h("div", { class: "emoji-tabs" }), grid = h("div", { class: "emoji-grid" });
   const norm = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-  const cell = ([x, words]) => h("button", { type: "button", title: words, "aria-label": `${x} ${words}`, onmousedown: (e) => e.preventDefault(), onclick: () => { emojiRecent.add(x); insert(x); } }, x);
+  const cell = ([x, words, name]) => h("button", { type: "button", title: name || words, "aria-label": name || `${x} ${words}`, onmousedown: (e) => e.preventDefault(), onclick: () => { emojiRecent.add(x); insert(x); } }, name ? RichText.emoji(x) : x);
   function paint(tab) {
-    const q = norm(search.value), recent = emojiRecent.get();
-    const groups = [...(recent.length ? [{ icon: "🕘", label: "Récents", list: recent.map(x => [x, "récent"]) }] : []), ...EMOJIS];
+    const q = norm(search.value), recent = emojiRecent.get().filter(x => (x.startsWith("<") ? known.has(x) : !touch));
+    const groups = [...(recent.length ? [{ icon: "🕘", label: "Récents", list: recent.map(x => known.get(x) || [x, "récent"]) }] : []), ...sets];
     const words = q.split(/\s+/);
-    const list = q ? EMOJIS.flatMap(g => g.list).filter(([, w]) => words.every(p => w.split(" ").some(z => z.startsWith(p)))) : groups[tab].list;
+    const list = q ? sets.flatMap(g => g.list).filter(([, w]) => words.every(p => norm(w).split(" ").some(z => z.startsWith(p)))) : groups[tab].list;
     tabs.hidden = !!q;
     tabs.replaceChildren(...groups.map((g, k) => h("button", { type: "button", class: k === tab ? "on" : "", title: g.label, "aria-label": g.label, "aria-pressed": String(k === tab), onmousedown: (e) => e.preventDefault(), onclick: () => paint(k) }, g.icon)));
     grid.replaceChildren(...(list.length ? list.map(cell) : [h("span", { class: "sub", text: "Aucun émoji trouvé." })]));
