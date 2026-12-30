@@ -1,6 +1,6 @@
 # Panel web — jdrcreate.heritagedesmj.fr
 
-Connexion avec Discord, choix du serveur, puis tous les menus (Admin, Gestion, MJ, Semaine, Aide) avec leurs sous-menus.
+Connexion avec Discord, choix du serveur, puis tous les menus (Admin, Gestion, MJ, Joueur, Aide), à déplier. Admin est rangé en deux sous-menus : Configuration et Communauté.
 Le panel tourne **dans la même application Node.js que le bot** : mêmes commandes, mêmes contrôles de droits, mêmes annonces.
 
 ## Mise en route (une seule fois)

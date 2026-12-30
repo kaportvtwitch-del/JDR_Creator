@@ -15,12 +15,12 @@ const HELP_LEVELS = {
   week: "Gestionnaires, CM, MJ et joueurs",
   player: "Joueurs d’un JDR",
   recrut: "Spectateurs, joueurs, équipe et membres qui voient le forum des JDR ; tous les membres si la liste des recrutements est affichée sur un site",
-  ticket: "Rôles qui gèrent les tickets (choisis dans Admin › Tickets) et admins",
+  ticket: "Rôles qui gèrent les tickets (choisis dans Admin › Communauté › Tickets) et admins",
   all: "Tout le monde"
 };
 
 const HELP_MENUS = {
-  admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps.",
+  admin: "La configuration du serveur. À faire une fois à l’installation, puis de temps en temps. **Configuration** règle le bot (rôles, accueil, site, logs, transfert) ; **Communauté** règle ce que voient les membres (notifications, planning, forum, réseaux, messages, tickets).",
   staff: "La vie du serveur au quotidien : les JDR, toutes les sessions, les streamers et les styles.",
   mj: "La gestion de ses parties : sessions, joueurs, groupes, présentation et rappels.",
   semaine: "Tes sessions, tes réponses, le planning et le journal des parties.",
@@ -79,7 +79,7 @@ const HELP_SECTIONS = {
     actions: [
       "**Salon des notifications** : reçoit « Session en cours ! » et les lives.",
       "**Rôles notifiés** : un pour les lives, un pour les débuts de session, un pour l’ouverture d’un recrutement, un pour les réseaux sociaux (flux RSS).",
-      "**Boutons pour prendre ces rôles** : compose le message dans Admin › Messages du bot, avec un bouton rôle « Classique » par notification.",
+      "**Boutons pour prendre ces rôles** : compose le message dans Admin › Communauté › Messages du bot, avec un bouton rôle « Classique » par notification.",
       "**Terme recherché** : le mot que le titre ou les tags d’un live doivent contenir."
     ],
     bon: ["Sans salon défini, aucune de ces annonces n’est envoyée. Les flux RSS ont chacun leur salon.", "Le rôle mentionné doit être mentionnable, ou le bot autorisé à mentionner tous les rôles."]
@@ -89,7 +89,7 @@ const HELP_SECTIONS = {
     actions: [
       "Colle l’adresse du **flux RSS** (ou celle du site, s’il annonce son flux), choisis le salon puis **Ajouter le flux**. 5 flux au maximum par serveur.",
       "**Phrase d’annonce** : le texte placé au-dessus de l’article.",
-      "**Mentionner le rôle réseaux sociaux** : à activer flux par flux. Le rôle se choisit dans Admin › Notifications.",
+      "**Mentionner le rôle réseaux sociaux** : à activer flux par flux. Le rôle se choisit dans Admin › Communauté › Notifications.",
       "**Envoyer un test** publie le dernier article dans le salon, sans mention."
     ],
     bon: ["Les nouveaux articles sont annoncés en une dizaine de minutes, une seule fois chacun.", "Les articles déjà en ligne à l’ajout, ou parus pendant une pause, ne sont pas annoncés.", "Au plus 5 articles sont annoncés à la fois : les plus récents.", "Le bot doit pouvoir voir le salon, y écrire et y intégrer des liens."]
@@ -146,7 +146,7 @@ const HELP_SECTIONS = {
   "tickets/archives": {
     but: "Relire les tickets fermés, y compris le fil de l’équipe.",
     actions: ["Cherche par numéro, pseudo, sujet ou titre.", "**Lire** affiche toute la conversation.", "**Supprimer l’archive** l’efface définitivement (admins)."],
-    bon: ["Les archives sont effacées toutes seules après la durée choisie dans Admin › Tickets.", "Les messages supprimés avant la fermeture n’y figurent pas."]
+    bon: ["Les archives sont effacées toutes seules après la durée choisie dans Admin › Communauté › Tickets.", "Les messages supprimés avant la fermeture n’y figurent pas."]
   },
   "admin/logs": {
     but: "Garder une trace de ce qui est fait avec le bot : qui, quoi et quand.",
@@ -185,12 +185,12 @@ const HELP_SECTIONS = {
   "staff/evenements": {
     but: "Ajouter au calendrier ce qui n’est pas une partie : salon, convention, soirée, assemblée…",
     actions: ["**Ajouter un événement** : titre, lieu, début, fin et description. Le lieu et la description sont facultatifs.", "**Créer aussi un événement Discord** : il s’affiche dans les événements du serveur. Tu peux choisir un **salon vocal**.", "**Annoncer** : un message part dans le salon choisi, et un autre si tu supprimes l’événement.", "**Sondage de date** : propose 2 à 10 dates. Les membres votent avec les boutons du message, puis tu valides une date et l’événement est créé.", "**Événement privé** 🔒 : choisis le rôle concerné et le salon des messages. Seuls les membres de ce rôle voient l’événement dans leur calendrier.", "**Rappels** 24 h et 1 h avant, avec ou sans événement Discord.", "**Rôle à mentionner** dans ces messages : un rôle au choix, les spectateurs, ou personne.", "Modifie ou supprime un événement à venir : l’événement Discord suit."],
-    bon: ["Il apparaît avec les sessions, marqué 🎪, dans le calendrier Discord, la Semaine, le planning, l’export .ics et sur ton site.", "Tout le monde peut voir un événement public, description comprise. Le calendrier public la masque si l’affichage des descriptions y est coupé.", "Sans salon choisi, les messages partent dans celui des notifications (Admin, Notifications).", "Un événement privé n’apparaît ni sur le site, ni dans le calendrier Discord, ni dans le planning de la semaine. Les membres du rôle le voient dans la Semaine du panel web et dans leur export .ics téléchargé. Les gestionnaires voient tous les événements dans ce menu.", "Avec un événement Discord privé, choisis un salon vocal que seul ce rôle peut voir. Discord montre l’événement à tous ceux qui voient le salon.", "Un sondage privé n’accepte que les votes du rôle concerné.", "Le bot a besoin de la permission « Gérer les événements » pour créer un événement Discord.", "Avec un salon vocal, c’est à toi de démarrer l’événement dans Discord le moment venu.", "Il n’a ni joueurs ni présences, et ne bloque aucun créneau.", "7 jours maximum. Il s’affiche au jour du début.", "Aussi dans Discord : panel, Gestion, Événements."]
+    bon: ["Il apparaît avec les sessions, marqué 🎪, dans le calendrier Discord, la Semaine, le planning, l’export .ics et sur ton site.", "Tout le monde peut voir un événement public, description comprise. Le calendrier public la masque si l’affichage des descriptions y est coupé.", "Sans salon choisi, les messages partent dans celui des notifications (Admin › Communauté › Notifications).", "Un événement privé n’apparaît ni sur le site, ni dans le calendrier Discord, ni dans le planning de la semaine. Les membres du rôle le voient dans la Semaine du panel web et dans leur export .ics téléchargé. Les gestionnaires voient tous les événements dans ce menu.", "Avec un événement Discord privé, choisis un salon vocal que seul ce rôle peut voir. Discord montre l’événement à tous ceux qui voient le salon.", "Un sondage privé n’accepte que les votes du rôle concerné.", "Le bot a besoin de la permission « Gérer les événements » pour créer un événement Discord.", "Avec un salon vocal, c’est à toi de démarrer l’événement dans Discord le moment venu.", "Il n’a ni joueurs ni présences, et ne bloque aucun créneau.", "7 jours maximum. Il s’affiche au jour du début.", "Aussi dans Discord : panel, Gestion, Événements."]
   },
   "staff/annonces": {
     but: "Choisir les chaînes Twitch surveillées.",
     actions: ["Ajoute un streamer avec son pseudo ou le lien de sa chaîne.", "Retire ceux que tu ne veux plus suivre."],
-    bon: ["Un live est annoncé une fois s’il est dans la catégorie « Tabletop RPGs » et contient le terme recherché.", "Le salon, le terme et le rôle mentionné se règlent dans Admin, Notifications."]
+    bon: ["Un live est annoncé une fois s’il est dans la catégorie « Tabletop RPGs » et contient le terme recherché.", "Le salon, le terme et le rôle mentionné se règlent dans Admin › Communauté › Notifications."]
   },
   "staff/styles": {
     but: "Gérer les genres proposés aux JDR (fantasy, horreur…).",
@@ -283,7 +283,7 @@ const HELP_SECTIONS = {
   "semaine/semaine": {
     but: "Voir d’un coup d’œil les sessions du serveur.",
     actions: ["Change de mois avec les flèches.", "Clique sur une semaine ou un jour.", "**Copier pour Discord** prépare le texte de l’annonce.", "**Ajouter à mon agenda (.ics)** : coche des JDR ou des groupes (rien = tous), puis télécharge le fichier ou copie le lien d’abonnement."],
-    bon: ["Les joueurs d’un JDR ont aussi accès à la Semaine et à l’export.", "Joueurs et MJ voient tout le planning, mais seulement les descriptions de leurs JDR.", "**S’abonner** ou **Copier le lien** suit les changements de planning.", "Le lien d’abonnement demande que le **Calendrier sur un site** soit activé (Admin, Intégration site/Discord).", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
+    bon: ["Les joueurs d’un JDR ont aussi accès à la Semaine et à l’export.", "Joueurs et MJ voient tout le planning, mais seulement les descriptions de leurs JDR.", "**S’abonner** ou **Copier le lien** suit les changements de planning.", "Le lien d’abonnement demande que le **Calendrier sur un site** soit activé (Admin › Configuration › Intégration site/Discord).", "Les descriptions ne sont exportées que si le calendrier public les affiche."]
   },
   "aide/aide": { but: "Le rappel des commandes pour les MJ et les joueurs." },
   "aide/aide_staff": { but: "Le rappel des commandes pour les admins, les gestionnaires et les CM." }
@@ -295,7 +295,8 @@ const HELP_PAGES = {
     title: "Comment marche JDR Creator",
     blocks: [
       ["Le principe", ["JDR Creator organise les parties de jeu de rôle d’un serveur Discord. Le panel web et les commandes Discord suivent les mêmes droits.", "Certains réglages se font seulement dans le panel web : flux RSS, réseaux sociaux, accueil et départs, tickets, transfert du serveur, liens pour un site, et messages avec embed et boutons."]],
-      ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin, Gestion des rôles).", "Il choisit les salons : notifications (Admin, Notifications), calendrier et liste (Admin, Intégration site/Discord), et forum si besoin (Admin, Forum des JDR).", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
+      ["Se repérer dans le menu", ["Clique sur un menu (Admin, Gestion, MJ, Joueur…) pour le déplier. Un seul reste ouvert à la fois.", "Le menu **Admin** contient deux sous-menus : **⚙️ Configuration** et **💬 Communauté**.", "La page affichée est en couleur, et son chemin est écrit sous son titre.", "Sur téléphone, le bouton **☰** ouvre le menu.", "Dans l’aide, la recherche déplie seule les menus qui correspondent."]],
+      ["Pour démarrer un serveur", ["Un admin définit les rôles (Admin › Configuration › Gestion des rôles).", "Il choisit les salons : notifications (Admin › Communauté › Notifications), calendrier et liste (Admin › Configuration › Intégration site/Discord), et forum si besoin (Admin › Communauté › Forum des JDR).", "Un gestionnaire crée les JDR et désigne leur MJ.", "Chaque MJ ajoute ses joueurs, remplit son profil et planifie ses sessions."]]
     ]
   },
   "bot/droits": {
@@ -348,9 +349,9 @@ function helpView(key, ctx) {
   const groups = [
     h("div", {}, h("h4", { text: "🤖 Le bot" }),
       Object.entries(HELP_PAGES).map(([k, p]) => navLink(k, p.title, p.blocks.flat(2).join(" ")))),
-    ...menus.map(m => h("div", {}, h("h4", { text: `${m.icon} ${m.label}` }),
-      m.sections.map(s => navLink(s.key, `${s.icon} ${s.label}`, `${m.label} ${textOf(s)} ${s.commands.map(c => `${c.name} ${c.label} ${c.description}`).join(" ")}`))))
+    ...navMenus(menus, (m, s, label) => navLink(s.key, label, `${menuPath(m, s)} ${textOf(s)} ${s.commands.map(c => `${c.name} ${c.label} ${c.description}`).join(" ")}`), (m, s) => s === section)
   ];
+  const folds = groups.flatMap(g => [g, ...g.querySelectorAll("details")]).filter(d => d.tagName === "DETAILS").map(d => [d, d.open]);
   const nav = h("nav", { id: "nav" }, search, groups, none);
 
   search.addEventListener("input", () => {
@@ -362,6 +363,8 @@ function helpView(key, ctx) {
       g.hidden = !shown;
       total += shown;
     }
+    // recherche : tout ce qui correspond est déplié ; champ vidé : le menu redevient comme avant
+    for (const [d, open] of folds) { d.hidden = !d.querySelector("a:not([hidden])"); d.open = q ? true : open; }
     none.hidden = !!total;
   });
   nav.addEventListener("click", (e) => { if (e.target.tagName === "A") nav.classList.remove("open"); });
@@ -372,7 +375,7 @@ function helpView(key, ctx) {
     const level = section.level || menu.level;
     main.append(
       h("h1", { text: `${section.icon} ${section.label}` }),
-      h("p", { class: "sub", text: `${menu.icon} ${menu.label} : ${HELP_MENUS[menu.id] || ""}` }),
+      h("p", { class: "sub" }, `${menuPath(menu, section)} : `, md(HELP_MENUS[menu.id] || "")),
       helpCard("À quoi ça sert", h("p", { text: t.but || "Explication à venir. Les actions disponibles sont listées plus bas." }),
         h("p", {}, h("strong", { text: "Accès : " }), HELP_LEVELS[level] || level)));
     if (t.actions) main.append(helpCard("Ce que tu peux faire", helpList(t.actions)));
@@ -390,8 +393,9 @@ function helpView(key, ctx) {
     main.append(h("h1", { text: page.title }), ...page.blocks.map(([title, items]) => helpCard(title, helpList(items))));
     if (current === "") {
       main.append(h("h2", { text: "Les menus du panel" }), h("div", { class: "help-menus" }, menus.map(m =>
-        h("div", { class: "card" }, h("h3", { text: `${m.icon} ${m.label}` }), h("p", { class: "sub", text: HELP_MENUS[m.id] || "" }),
-          h("ul", {}, m.sections.map(s => h("li", {}, h("a", { href: helpLink(s.key) }, `${s.icon} ${s.label}`))))))));
+        h("div", { class: "card" }, h("h3", { text: `${m.icon} ${m.label}` }), h("p", { class: "sub" }, md(HELP_MENUS[m.id] || "")),
+          (m.groups || [{}]).map(g => [g.label ? h("h4", { text: `${g.icon} ${g.label}` }) : null,
+            h("ul", {}, m.sections.filter(s => s.group === g.id).map(s => h("li", {}, h("a", { href: helpLink(s.key) }, `${s.icon} ${s.label}`))))])))));
     }
   }
 

@@ -1216,7 +1216,7 @@ function rssView(net = false) {
     const full = s.feeds.length >= s.max;
     root.replaceChildren(h("div", { class: "card cmd" }, h("h3", { text: `📰 Flux RSS (${s.feeds.length}/${s.max})` }),
       sub("Le bot annonce chaque nouvel article d’un site dans le salon choisi : titre, résumé, lien et image s’il en trouve une. Il regarde toutes les 10 minutes environ. Les articles déjà en ligne ne sont pas annoncés."),
-      !s.role ? sub("🔕 Aucun rôle réseaux sociaux : choisis-le dans Admin › Notifications pour pouvoir le mentionner.")
+      !s.role ? sub("🔕 Aucun rôle réseaux sociaux : choisis-le dans Admin › Communauté › Notifications pour pouvoir le mentionner.")
         : !s.role.canPing ? sub(`⚠️ Le bot ne peut pas mentionner @${s.role.name} : rends ce rôle mentionnable, ou donne au bot la permission « Mentionner @everyone, @here et tous les rôles ».`) : null,
       full ? sub("Nombre maximum de flux atteint : supprimes-en un pour en ajouter un autre.")
         : [h("label", { class: "site-field" }, "Adresse du flux, ou du site s’il annonce son flux", url), ...add.rows,
@@ -1820,21 +1820,41 @@ function guildSelect() {
   }, state.me.guilds.map(g => h("option", { value: g.id, selected: g.id === state.gid }, g.name)));
 }
 
+// ---------- menu de gauche : chaque menu se déplie, un seul ouvert à la fois ----------
+const menuPath = (m, s) => { const g = m.groups?.find(x => x.id === s.group); return `${m.icon} ${m.label}${g ? ` › ${g.icon} ${g.label}` : ""}`; };
+function navFold(label, open, content, cls = "") {
+  const box = h("details", { class: `nav-fold ${cls}` }, h("summary", { onclick: () => { if (!box.open) for (const d of box.parentElement.children) if (d !== box && d.tagName === "DETAILS") d.open = false; } }, label), h("div", {}, content));
+  box.open = open;
+  return box;
+}
+// link(menu, section, libellé) crée le lien ; current(section) : page affichée ; alone : une entrée seule devient un lien direct
+function navMenus(menus, link, current, alone) {
+  const single = (m) => alone && m.sections.length === 1;
+  const only = menus.filter(m => !single(m)).length === 1; // un seul menu à déplier : autant l'ouvrir
+  return menus.map(m => {
+    if (single(m)) return link(m, m.sections[0], `${m.icon} ${m.label}`);
+    const links = (list) => list.map(s => link(m, s, `${s.icon} ${s.label}`));
+    const here = (list) => list.some(s => current(m, s));
+    const inside = (g) => m.sections.filter(s => s.group === g.id);
+    return navFold(`${m.icon} ${m.label}`, only || here(m.sections), [
+      ...(m.groups || []).filter(g => inside(g).length).map(g => navFold(`${g.icon} ${g.label}`, here(inside(g)), links(inside(g)), "nav-sub")),
+      ...links(m.sections.filter(s => !m.groups?.some(g => g.id === s.group)))
+    ]);
+  });
+}
+
 function shell() {
   const { ctx } = state;
   const menu = ctx.menus.find(m => m.id === state.menu);
   const section = menu?.sections.find(s => s.id === state.section);
 
   const nav = h("nav", { id: "nav" }, h("a", { href: `#/${state.gid}`, class: !section ? "on" : "" }, "🏠 Accueil"),
-    ctx.menus.flatMap(m => [
-      h("h4", { text: `${m.icon} ${m.label}` }),
-      m.sections.map(s => h("a", { href: `#/${state.gid}/${m.id}/${s.id}`, class: state.menu === m.id && state.section === s.id ? "on" : "" }, `${s.icon} ${s.label}`))
-    ]));
+    navMenus(ctx.menus, (m, s, label) => h("a", { href: `#/${state.gid}/${m.id}/${s.id}`, class: s === section ? "on" : "", "aria-current": s === section ? "page" : null }, label), (m, s) => s === section, true));
 
   const main = h("main");
   if (!section) main.append(...homeView());
   else {
-    main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menu.icon} ${menu.label} · `,
+    main.append(h("h1", {}, `${section.icon} ${section.label}`), h("p", { class: "sub" }, `${menuPath(menu, section)} · `,
       h("a", { href: helpLink(`${menu.id}/${section.id}`) }, "Comment ça marche ?")));
     for (const c of section.commands) {
       if (c.startsWith("__")) main.append(...specialViews(c));

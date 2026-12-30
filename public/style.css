@@ -74,7 +74,7 @@ textarea { min-height: 90px; resize: vertical; }
 .hp { position: absolute; left: -9999px; }
 
 /* ---------- application ---------- */
-.shell { display: grid; grid-template-columns: 260px 1fr; grid-template-rows: auto 1fr; height: 100%; }
+.shell { display: grid; grid-template-columns: 290px 1fr; grid-template-rows: auto 1fr; height: 100%; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: .8rem; padding: .6rem 1rem; background: var(--panel); border-bottom: 1px solid var(--line); }
 header .grow { flex: 1; }
 header img { width: 30px; height: 30px; border-radius: 50%; }
@@ -369,3 +369,19 @@ input[type=search] { width: 100%; background: var(--bg); border: 1px solid var(-
 .wl-preview { display: block; width: 100%; height: auto; border-radius: 8px; background: var(--bg); margin: .6rem 0; }
 .rt-chan { background: #5865f244; color: #c9cdfb; border-radius: 4px; padding: 0 .2rem; }
 .tk-chips > select { width: auto; max-width: 100%; }
+
+/* ---------- menu de gauche à déplier ---------- */
+.nav-fold { margin-top: .2rem; }
+.nav-fold > summary { display: flex; align-items: center; gap: .5rem; padding: .6rem .7rem; border-radius: 8px; font-weight: 600; cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
+.nav-fold > summary::-webkit-details-marker { display: none; }
+.nav-fold > summary::after { content: "›"; margin-left: auto; color: var(--muted); font-size: 1.2rem; line-height: 1; transition: transform .15s; }
+.nav-fold[open] > summary::after { transform: rotate(90deg); }
+.nav-fold > summary:hover { background: var(--panel2); }
+.nav-fold > summary:focus-visible, nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.nav-fold > div { margin: .1rem 0 .4rem .9rem; padding-left: .5rem; border-left: 1px solid var(--line); }
+.nav-sub > summary { font-weight: 500; padding: .5rem .7rem; }
+.nav-sub > div { margin-left: .5rem; padding-left: .3rem; }
+nav > a { margin-top: .2rem; padding: .6rem .7rem; font-weight: 600; }
+.help-menus h4 { margin: .8rem 0 .2rem; }
+@media (pointer: coarse) { .nav-fold > summary { min-height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .nav-fold > summary::after { transition: none; } }

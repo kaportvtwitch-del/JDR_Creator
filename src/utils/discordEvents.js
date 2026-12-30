@@ -38,7 +38,7 @@ async function target(guild, mention = "", chosen = null) {
   const channelId = chosen || (await getGuildSettings(guild.id)).generalChannelId;
   const ids = mention === "spec" ? await getSpecRoles(guild.id) : mention ? [mention] : [];
   const roles = ids.map(id => guild.roles.cache.get(id)).filter(r => r && r.id !== guild.id);
-  return { channelId, problem: channelId ? channelProblem(guild, channelId) : "Choisis un salon, ou définis celui des notifications dans Admin, Notifications", roles, silent: roles.filter(r => !canPing(guild, r)) };
+  return { channelId, problem: channelId ? channelProblem(guild, channelId) : "Choisis un salon, ou définis celui des notifications dans Admin › Communauté › Notifications", roles, silent: roles.filter(r => !canPing(guild, r)) };
 }
 const canPing = (guild, role) => role.mentionable || !!guild.members.me?.permissions.has(P.MentionEveryone);
 
