@@ -1,4 +1,4 @@
-// Listes publiques à intégrer sur un site (WordPress…) : tous les JDR, ceux qui recrutent, les streamers, ou les rôles Discord
+// Listes publiques à intégrer sur un site (WordPress…) : tous les JDR, ceux qui recrutent, les streamers, les fiches des MJ, ou les rôles Discord
 const path = require("path");
 const crypto = require("crypto");
 const CFG = require("./config");
@@ -14,12 +14,14 @@ const { STATUS, RECRUIT } = require("../utils/jdrStatus");
 const { played } = require("../utils/sessionNumber");
 const { record } = require("../utils/logs");
 const recrut = require("../utils/recrutement");
+const cards = require("../utils/mjCards");
+const imageRepo = require("../database/mjCardRepository");
 
 const TTL = 10e3; // 10 secondes : à jour, sans relire la base à chaque visiteur
 const cache = new Map();
 const TOKEN = /^[a-f0-9]{48}$/;
 const INVITE = /^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]{2,40}$/;
-const NAMES = { jdr: "Liste des JDR sur un site", recrut: "Recrutements sur un site", streamers: "Streamers sur un site", roles: "Rôles Discord pour le site" };
+const NAMES = { jdr: "Liste des JDR sur un site", recrut: "Recrutements sur un site", streamers: "Streamers sur un site", mj: "Fiches des MJ sur un site", roles: "Rôles Discord pour le site" };
 
 async function build(client, token) {
   const cfg = await repo.getListByToken(token);
@@ -37,13 +39,23 @@ async function build(client, token) {
     return { kind: "roles", roles: roles.map(r => ({ id: r.id, name: r.name })) };
   }
 
+  // fiches remplies, et que le MJ accepte de montrer sur le site
+  if (cfg.kind === "mj") {
+    const list = (await cards.visible(guild)).filter(c => c.site);
+    return { kind: "mj", mjs: await Promise.all(list.map(async c => ({
+      id: crypto.createHash("sha256").update(`${token}:${c.userId}`).digest("hex").slice(0, 12), // repère pour les liens, sans donner l'identifiant Discord
+      name: c.name, photo: cards.url(c.photo) || c.member.displayAvatarURL({ extension: "png", size: 256 }), text: await humanize(guild, c.text), main: c.main, co: c.co
+    }))) };
+  }
+
+  const images = await imageRepo.getImages(guild.id);
   const [jdrs, profiles, styles, coMjs] = await Promise.all([getAllJdr(guild.id), getProfilesByGuild(guild.id), getStyles(guild.id), getCoMjsByJdr(guild.id)]);
   const name = async (id) => (guild.members.cache.get(id) || (await guild.members.fetch(id).catch(() => null)))?.displayName;
   const base = async (j) => {
     const p = profiles.get(j.id);
     const style = styles.find(s => s.key === p?.style);
     return {
-      id: j.id, name: j.name,
+      id: j.id, name: j.name, image: cards.url(images.get(imageRepo.jdrKey(j.id))),
       style: style ? `${style.emoji} ${style.label}` : null,
       status: STATUS[p?.status] ? { key: p.status, ...STATUS[p.status] } : null,
       description: await humanize(guild, p?.description || ""),

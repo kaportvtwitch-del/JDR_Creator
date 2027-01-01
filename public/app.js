@@ -1240,7 +1240,7 @@ function rssView(net = false) {
 
 // même tableau « Réglage / Actuel / Modifier », pour un JDR choisi dans la liste
 // single : un seul bouton « Enregistrer » pour tout le tableau (seuls les champs modifiés sont envoyés)
-function jdrSettingsCard(title, defs, { single = false, played = false } = {}) {
+function jdrSettingsCard(title, defs, { single = false, played = false, extra = null } = {}) {
   const root = h("div", { class: "card cmd tablecard" });
   let seq = 0;
 
@@ -1308,7 +1308,7 @@ function jdrSettingsCard(title, defs, { single = false, played = false } = {}) {
       quickRun(defs[0].cmd, { jdr: s.jdr, ...values }, "Profil enregistré", load);
     };
     const count = played ? h("p", {}, "🎲 Sessions déjà jouées : ", s.played.map((p, k) => [k ? " · " : "", p.name ? `${p.name} : ` : "", h("strong", { text: p.n })])) : null;
-    root.replaceChildren(head, ...(count ? [count] : []), table, ...(single ? [h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: saveAll }, "Enregistrer"))] : []));
+    root.replaceChildren(head, ...(count ? [count] : []), table, ...(single ? [h("div", { class: "actions" }, h("button", { class: "btn primary", type: "button", onclick: saveAll }, "Enregistrer"))] : []), ...(extra ? [extra(s.jdr)] : []));
   }
 
   root.append(h("h3", { text: title }), "Chargement…");
@@ -1323,7 +1323,7 @@ const profilView = () => jdrSettingsCard("📖 Profil du JDR", [
   { key: "statut", label: "Statut", cmd: "jdr_profil", options: fixed(["en_cours", "🟢 En cours"], ["a_venir", "🔜 À venir"], ["none", "Aucun statut"]) },
   { key: "recrutement", label: "Recrutement", cmd: "jdr_profil", options: fixed(["ouvert", "📣 Recrutement ouvert"], ["ferme", "🚫 Recrutement fermé"], ["none", "Aucun statut de recrutement"]) },
   { key: "description", label: "Description", cmd: "jdr_profil" }
-], { single: true, played: true });
+], { single: true, played: true, extra: jdrImageBox });
 
 const rappelsView = () => jdrSettingsCard("⏰ Rappels & annonces", [
   { key: "etat", label: "Rappels (24 h et 1 h avant)", cmd: "jdr_rappel", options: fixed(["on", "🔔 Activés"], ["off", "🔕 Désactivés"]) },
@@ -1411,6 +1411,7 @@ const VIEWS = {
   __welcome: () => welcomeView(),
   __voice: () => voiceView(),
   __access: () => accessView(),
+  __mjcard: () => mjCardView(), __mjcards: () => mjSettingsView(),
   __tickets: () => ticketSettingsView(), __tickets_ouverts: () => ticketOpenView(), __tickets_archives: () => ticketArchivesView(),
   __evenements: eventsView,
   __jdrs: jdrsView, __sessions: sessionsView, __sondages: sondagesView, __permmj: permmjView, __recrutement: recrutementView, __messages: messagesView, __logs: logsView, __journal: journalView, __journal_lecture: journalLectureView, __mes_sessions: mesSessionsView, __recrut_ouverts: recrutOuvertsView, __players: playersView, __groups: groupsView, __styles: stylesView, __streamers: streamersView,
@@ -1436,7 +1437,7 @@ const COVERED = new Set([
 ]);
 
 function specialViews(which) {
-  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut"), siteCard("streamers"), siteCard("roles")];
+  if (which === "__calendrier") return [calendarView(), embedCard(), siteCard("jdr"), siteCard("recrut"), siteCard("streamers"), siteCard("mj"), siteCard("roles")];
   if (which === "__semaine") return [weekView()];
   return VIEWS[which] ? [VIEWS[which]()] : [];
 }
@@ -1720,6 +1721,7 @@ function siteCard(kind) {
     jdr: ["🎭 Liste des JDR sur un site", "Liste des JDR", "Tous les JDR du serveur. Un clic ouvre la fiche : statut, recrutement, style, description et sessions jouées."],
     recrut: ["✋ JDR qui recrutent sur un site", "JDR qui recrutent", "Les JDR dont le recrutement est ouvert. « Je postule » ouvre le panel, la connexion Discord, puis la page des recrutements."],
     streamers: ["📺 Streamers sur un site", "Streamers", "Les streamers Twitch suivis par le bot sur ce serveur, avec un lien vers leur chaîne."],
+    mj: ["🎙️ Fiches des MJ sur un site", "Nos MJ", "Les MJ qui ont rempli leur fiche et accepté de la montrer sur le site : photo, présentation, JDR et groupes."],
     roles: ["🔑 Rôles Discord pour le site", "Rôles", "Donne à ton site le nom des rôles du serveur, pour choisir qui peut le gérer. Le lien ne montre que les noms et les identifiants des rôles, jamais les membres. Garde-le pour toi."]
   }[kind];
   const root = h("div", { class: "card cmd" });
@@ -1739,7 +1741,7 @@ function siteCard(kind) {
     root.replaceChildren(h("h3", { text: title }),
       sub(about),
       h("label", { class: "recrut-line" }, h("strong", { text: kind === "roles" ? (c.enabled ? "Activé" : "Désactivé") : c.enabled ? "Activée" : "Désactivée" }), on),
-      kind === "streamers" || kind === "roles" ? "" : h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
+      kind === "streamers" || kind === "roles" || kind === "mj" ? "" : h("label", {}, mj, " Afficher le nom des MJ (visible par tout le monde)"),
       recrut ? h("label", { class: "site-field" }, "Invitation au serveur Discord, pour les visiteurs qui n’en sont pas membres (facultatif)", invite) : "",
       ...(c.enabled ? [...(kind === "roles" ? linkBox(c.url) : iframeBox(c.url, name)),
         h("button", { class: "btn small", onclick: () => confirm("L’ancien code ne fonctionnera plus. Continuer ?") && save({ regenerate: true }) }, "Nouveau lien")] : [])

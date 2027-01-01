@@ -56,6 +56,8 @@ async function deleteJdr(guildId, id) {
   try {
     await require("./jdrExtraRepository").purgeJdrData(id);
     await require("./channelAccessRepository").removeSpecAccess(id);
+    const images = require("./mjCardRepository");
+    await images.deleteImage(images.jdrKey(id));
   } catch (err) {
     console.log("[JDR] nettoyage des sessions impossible :", err.message);
   }

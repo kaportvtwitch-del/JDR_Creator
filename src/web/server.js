@@ -131,6 +131,7 @@ module.exports = function startWeb(client) {
   app.use(express.json({ limit: "50kb" }));
   embed.publicRoutes(app, client);
   siteLists.publicRoutes(app, client);
+  require("./mjCards").publicRoutes(app, limiter(900));
   contactRoute(app, { limiter, baseUrl: CFG.BASE_URL });
 
   // ---------- structure du panel pour la page d'aide (publique : aucune donnée de serveur) ----------
@@ -871,6 +872,7 @@ module.exports = function startWeb(client) {
   require("./welcome").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./tickets").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./channelAccess").apiRoutes(api, guildCtx, wrap, rateLimited);
+  require("./mjCards").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./voice").apiRoutes(api, guildCtx, wrap, rateLimited);
   require("./transfer").apiRoutes(api, guildCtx, wrap, rateLimited);
 

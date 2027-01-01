@@ -15,6 +15,7 @@ const STATUS_TAGS = [
   ["en_cours", STATUS.en_cours], ["a_venir", STATUS.a_venir],
   ["ouvert", RECRUIT.ouvert], ["ferme", RECRUIT.ferme]
 ];
+const mjCards = () => require("./mjCards"); // chargé à l'usage : les deux fichiers s'appellent
 const MAX_FORUM_TAGS = 20; // limite Discord par forum
 const tagName = (label) => { // limite Discord : 20 caractères ("A / B" trop long => "A")
   const s = String(label);
@@ -97,6 +98,7 @@ function buildEmbed(jdr, profile, styles, coMjs = [], playedList = []) {
 
 // crée (ou met à jour) le sujet d'un JDR ; null = pas de forum défini
 async function syncJdrPost(guild, jdr) {
+  mjCards().soon(guild); // JDR, MJ ou groupe changé : les fiches des MJ suivent
   try {
     let forum = await getForum(guild);
     if (!forum) return null;
@@ -114,7 +116,8 @@ async function syncJdrPost(guild, jdr) {
     if (!applied.length && requireTag) applied = [tags.a_venir || forum.availableTags[0]?.id].filter(Boolean);
 
     const embed = buildEmbed(jdr, profile, styles, coMjs, playedList);
-    const components = await require("./recrutement").decorate(embed, jdr, profile).catch(e => { console.log("[RECRUT]", e.message); return []; });
+    const buttons = await require("./recrutement").decorate(embed, jdr, profile).catch(e => { console.log("[RECRUT]", e.message); return []; });
+    const components = await mjCards().decorate(guild, embed, jdr, buttons).catch(e => { console.log("[FICHE MJ]", e.message); return buttons; });
     const message = { embeds: [embed], components, allowedMentions: { parse: [] } };
 
     let thread = profile?.forumThreadId ? await guild.client.channels.fetch(profile.forumThreadId).catch(() => null) : null;
@@ -148,6 +151,7 @@ async function syncJdrPost(guild, jdr) {
 
 // supprime le sujet d'un JDR (JDR supprimé)
 async function deleteJdrPost(guild, jdrId) {
+  mjCards().soon(guild);
   try {
     const profile = await getProfile(jdrId);
     if (!profile?.forumThreadId) return false;

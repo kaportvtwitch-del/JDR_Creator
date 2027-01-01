@@ -90,4 +90,4 @@ async function draw(o) {
   return cv.encode("jpeg", 90);
 }
 
-module.exports = { W, H, available: () => !!lib(), validBackground, printable, draw };
+module.exports = { W, H, available: () => !!lib(), validBackground, jpegSize, printable, draw };

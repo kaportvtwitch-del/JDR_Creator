@@ -21,6 +21,11 @@ module.exports = (client) => {
     purge();
     setInterval(purge, 60 * 60 * 1000);
 
+    // Fiches des MJ : sujet du forum gardé ouvert et à jour (au démarrage puis chaque heure)
+    const mjs = () => require("./mjCards").refreshAll(client).catch(err => console.log("[FICHE MJ]", err.message));
+    mjs();
+    setInterval(mjs, 60 * 60 * 1000);
+
     // Chaque minute : rappels de sessions + liste des JDR (mise à jour seulement si le contenu a changé)
     let running = false;
     setInterval(async () => {

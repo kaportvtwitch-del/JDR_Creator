@@ -21,6 +21,7 @@ const MENUS = [
       { id: "notifs", group: "commu", label: "Notifications", icon: "🔔", commands: ["__notifs", "jdr_notification_recrutement", "jdr_annonce", "jdr_notification_twitch", "jdr_notification_session", "jdr_twitch_terme"] },
       { id: "planning", group: "commu", label: "Planning de la semaine", icon: "🗓️", commands: ["__planning", "jdr_planning"] },
       { id: "forum", group: "commu", label: "Forum des JDR", icon: "📚", commands: ["__forum", "jdr_forum_set", "jdr_forum_sync"] },
+      { id: "fichesmj", group: "commu", label: "Fiches des MJ", icon: "🎙️", commands: ["__mjcards"] },
       { id: "reseaux", group: "commu", label: "Réseaux sociaux", icon: "📱", commands: ["__reseaux"] },
       { id: "message", group: "commu", label: "Messages du bot", icon: "✉️", commands: ["__messages"] },
       { id: "tickets", group: "commu", label: "Tickets", icon: "🎫", commands: ["__tickets"] },
@@ -57,6 +58,7 @@ const MENUS = [
       { id: "recrutement", label: "Recrutement", icon: "✋", commands: ["__recrutement"] },
       { id: "journal", label: "Journal", icon: "📖", commands: ["__journal"] },
       { id: "mj2", label: "MJ secondaires", icon: "🎙️", level: "mjowner", commands: ["__comj", "jdr_mj2_list", "jdr_mj2_add", "jdr_mj2_del"] },
+      { id: "fiche", label: "Ma fiche de MJ", icon: "🪪", commands: ["__mjcard"] },
       { id: "profil", label: "Profil du JDR", icon: "📖", level: "mjfull", commands: ["__profil", "jdr_profil"] },
       { id: "rappels", label: "Rappels & annonces", icon: "⏰", level: "mjfull", commands: ["__rappels", "jdr_rappel", "jdr_annonce_salon"] }
     ]

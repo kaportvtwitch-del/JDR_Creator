@@ -52,8 +52,17 @@ const HELP_SECTIONS = {
     actions: ["Choisis le salon forum.", "Utilise la mise à jour des sujets pour créer ou rafraîchir ceux des JDR existants."],
     bon: ["Changer de forum supprime les sujets créés par le bot dans l’ancien.", "Les tags ajoutés à la main sont conservés."]
   },
+  "admin/fichesmj": {
+    but: "Choisir où les fiches des MJ s’affichent sur Discord.",
+    actions: [
+      "**Bouton « Le MJ »** : sous la présentation de chaque JDR, dans le forum des JDR. Un bouton par MJ, secondaires compris.",
+      "**Sujet qui réunit tous les MJ** : choisis un forum, ou laisse le bot en créer un. Tu écris le titre et le texte du message.",
+      "Un clic sur un bouton affiche la fiche, visible seulement par la personne qui a cliqué."
+    ],
+    bon: ["Seuls les MJ qui ont rempli leur fiche ont un bouton.", "Le sujet est verrouillé et se met à jour tout seul : nouveau MJ, nouveau groupe, fiche modifiée…", "Changer de forum ou désactiver le sujet supprime l’ancien.", "Pour une page « Nos MJ » sur ton site, active les fiches dans **Intégration site/Discord**."]
+  },
   "admin/calendrier": {
-    but: "Relier le bot à Discord et à ton site : publier le calendrier et la liste des JDR dans un salon, et afficher le calendrier, les JDR, les recrutements et les streamers sur un site.",
+    but: "Relier le bot à Discord et à ton site : publier le calendrier et la liste des JDR dans un salon, et afficher le calendrier, les JDR, les recrutements, les streamers et les fiches des MJ sur un site.",
     actions: [
       "**Calendrier des sessions** : le mois en cours et le suivant, dans le salon choisi.",
       "**Liste des JDR par style** : nom, MJ et descriptif de chaque JDR.",
@@ -61,6 +70,7 @@ const HELP_SECTIONS = {
       "**Liste des JDR sur un site** : tous les JDR, à filtrer par statut et par style ; un clic ouvre la fiche avec le statut, la description et les sessions jouées.",
       "**JDR qui recrutent sur un site** : seulement les recrutements ouverts ; « Je postule » mène à la connexion Discord puis à la page des recrutements.",
       "**Streamers sur un site** : les streamers suivis par le bot, avec leur photo et un lien vers leur chaîne. Pendant un live de jeu de rôle, un cadre rouge et le titre du live s’affichent, selon les mêmes règles que l’annonce Discord : bonne catégorie et terme dans le titre ou les tags.",
+      "**Fiches des MJ sur un site** : photo, présentation, JDR et groupes des MJ qui ont rempli leur fiche et accepté de la montrer sur le site.",
       "**Rôles Discord pour le site** : un lien qui donne à ton site le nom des rôles du serveur, pour régler qui peut le gérer. Il ne montre aucun membre."
     ],
     bon: ["Les messages Discord se mettent à jour tout seuls.", "Depuis `/jdr_panel`, ce menu règle seulement les salons Discord : les liens pour un site se créent ici.", "Sur WordPress, colle le code dans un bloc « HTML personnalisé ».", "Les listes s’activent séparément, et une liste réactivée garde le même lien.", "Tant que la liste des recrutements est active, tous les membres du serveur peuvent postuler depuis le panel.", "« Nouveau lien » rend l’ancien code d’intégration inutilisable."]
@@ -275,9 +285,14 @@ const HELP_SECTIONS = {
     actions: ["Ajoute ou retire un MJ secondaire."],
     bon: ["Il gère les joueurs, les groupes et les sessions, mais pas le profil, les rappels ni le salon d’annonces."]
   },
+  "mj/fiche": {
+    but: "Te présenter aux joueurs : ta photo, ton texte et tes JDR.",
+    actions: ["**Photo** : enregistrée dès que tu la choisis. Sans photo, ta photo de profil Discord est utilisée.", "**Présentation** : ton style de jeu, tes univers… 1 000 caractères, avec mise en forme.", "**Montrer aussi cette fiche sur le site** : à couper si tu veux la garder sur Discord."],
+    bon: ["Tes JDR, tes groupes et les JDR où tu es MJ secondaire s’ajoutent tout seuls.", "Pour retirer ta fiche, vide le texte et retire la photo.", "Les gestionnaires peuvent modifier la fiche de n’importe quel MJ."]
+  },
   "mj/profil": {
     but: "La fiche de présentation de ton JDR, reprise dans la liste des JDR et le forum.",
-    actions: ["**Style** et **description** : sélectionne du texte puis clique sur gras, italique, souligné, barré, encadré ou spoil.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé."],
+    actions: ["**Style** et **description** : sélectionne du texte puis clique sur gras, italique, souligné, barré, encadré ou spoil.", "**Statut** : en cours ou à venir.", "**Recrutement** : ouvert ou fermé.", "**Image du JDR** : un logo ou une illustration, pour la fiche du forum et le site."],
     bon: ["Le style change l’émote de la catégorie Discord (Discord limite à 2 renommages par 10 minutes).", "La description est limitée à 400 caractères, mise en forme comprise (le compteur le montre).", "**Sessions déjà jouées** : calculé d’après le n° de la dernière session terminée, par groupe s’il y en a."]
   },
   "mj/rappels": {

@@ -401,3 +401,8 @@ img.emo { width: 1.4em; height: 1.4em; object-fit: contain; vertical-align: -.35
 .spoil:not(.open) img.emo { visibility: hidden; }
 .card .log-group { margin: 1.4rem 0 .3rem; }
 .acc-role { border: 1px solid var(--line, #3a3b55); border-radius: 8px; padding: .4rem .8rem .7rem; margin: .8rem 0; min-width: 0; } .acc-role legend { font-weight: 700; padding: 0 .3rem; }
+/* fiches des MJ, images des JDR */
+.mjc-photo { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: .8rem 0; } .mjc-photo > div:last-child { flex: 1 1 12rem; }
+.mjc-photo > img, .mjc-vide { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; flex: none; } .mjc-vide { display: grid; place-items: center; font-size: 2.6rem; background: var(--panel2); }
+.mjc-jdr, .site-jdr { margin: .3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; } .mjc-image { margin-top: 1.4rem; } .mjc-image img { display: block; max-width: 100%; max-height: 220px; border-radius: 8px; margin: .6rem 0; }
+.site-image { display: block; max-width: 100%; max-height: 180px; object-fit: contain; border-radius: 8px; align-self: center; } .site-sheet .site-image { max-height: 320px; align-self: flex-start; }
